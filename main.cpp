@@ -1,3 +1,4 @@
+#include "map_viewer.h"
 #include <windows.h>
 #include <commdlg.h>
 #include <string>
@@ -382,7 +383,9 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow) {
     wc.hCursor = LoadCursor(NULL, IDC_ARROW);
     RegisterClassW(&wc);
 
+    CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     RegisterAlarmManagerClass(hInstance);
+    RegisterMapViewerClass(hInstance);
 
     DWORD style = WS_OVERLAPPEDWINDOW;
     RECT wr = { 0, 0, 740, 430 };

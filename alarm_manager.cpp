@@ -1,3 +1,4 @@
+#include "map_viewer.h"
 #include "alarm_manager.h"
 #include <shellapi.h>
 #include <fstream>
@@ -92,7 +93,7 @@ void OpenGoogleMapsTransitRoute(const std::wstring& destination) {
     }
     url += L"&destination=" + UrlEncodeUtf8(destClean);
 
-    ShellExecuteW(NULL, L"open", url.c_str(), NULL, NULL, SW_SHOWNORMAL);
+    ShowMapWebView(hMainWnd, url);
 }
 
 static std::wstring GetExeDirFile(const std::wstring& filename) {

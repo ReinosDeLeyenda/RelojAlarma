@@ -22,14 +22,21 @@ jobs:
       - name: Configurar compilador MSVC (Visual Studio)
         uses: ilammy/msvc-dev-cmd@v1
 
+      - name: Instalar SDK de WebView2 (NuGet)
+        run: nuget install Microsoft.Web.WebView2 -OutputDirectory packages -ExcludeVersion
+
       - name: Compilar proyecto C++
-        run: cl.exe /utf-8 /EHsc /O2 /DUNICODE /D_UNICODE *.cpp /Fe:RelojAlarma.exe /link /SUBSYSTEM:WINDOWS
+        run: |
+          cl.exe /utf-8 /EHsc /O2 /DUNICODE /D_UNICODE /I"packages\Microsoft.Web.WebView2\build\native\include" *.cpp /Fe:RelojAlarma.exe /link /SUBSYSTEM:WINDOWS "packages\Microsoft.Web.WebView2\build\native\x64\WebView2LoaderStatic.lib" ole32.lib oleaut32.lib advapi32.lib version.lib
+          copy /Y "packages\Microsoft.Web.WebView2\build\native\x64\WebView2Loader.dll" .
 
       - name: Subir ejecutable como Artifact
         uses: actions/upload-artifact@v5
         with:
           name: RelojAlarma-Windows
-          path: RelojAlarma.exe
+          path: |
+            RelojAlarma.exe
+            WebView2Loader.dll
 
       - name: Detectar "version x.x.x" en el commit
         id: check_version
@@ -37,7 +44,7 @@ jobs:
         run: |
           $msg = "${{ github.event.head_commit.message }}"
           if ($msg -match '(?i)version\s+(\d+\.\d+\.\d+)') {
-            $ver = $matches[1]
+            $ver = $matches
             echo "is_release=true" >> $env:GITHUB_OUTPUT
             echo "version=$ver" >> $env:GITHUB_OUTPUT
           } else {
@@ -51,4 +58,6 @@ jobs:
           tag_name: v${{ steps.check_version.outputs.version }}
           name: Reloj Alarma v${{ steps.check_version.outputs.version }}
           body: "Compilación automática generada a partir del commit: ${{ github.event.head_commit.message }}"
-          files: RelojAlarma.exe
+          files: |
+            RelojAlarma.exe
+            WebView2Loader.dll

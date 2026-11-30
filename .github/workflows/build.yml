@@ -1,0 +1,51 @@
+name: Compilar y Publicar Release
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v4
+
+      - name: Configurar compilador MSVC (Visual Studio)
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Compilar main.cpp
+        run: cl.exe /EHsc /O2 /DUNICODE /D_UNICODE main.cpp /Fe:RelojAlarma.exe /link /SUBSYSTEM:WINDOWS
+
+      - name: Subir ejecutable como Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: RelojAlarma-Windows
+          path: RelojAlarma.exe
+
+      - name: Detectar "version x.x.x" en el commit
+        id: check_version
+        shell: pwsh
+        run: |
+          $msg = "${{ github.event.head_commit.message }}"
+          if ($msg -match '(?i)version\s+(\d+\.\d+\.\d+)') {
+            $ver = $matches[1]
+            echo "is_release=true" >> $env:GITHUB_OUTPUT
+            echo "version=$ver" >> $env:GITHUB_OUTPUT
+          } else {
+            echo "is_release=false" >> $env:GITHUB_OUTPUT
+          }
+
+      - name: Crear GitHub Release
+        if: steps.check_version.outputs.is_release == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.check_version.outputs.version }}
+          name: Reloj Alarma v${{ steps.check_version.outputs.version }}
+          body: "Compilación automática generada a partir del commit: ${{ github.event.head_commit.message }}"
+          files: RelojAlarma.exe

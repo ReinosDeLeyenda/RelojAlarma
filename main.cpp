@@ -302,41 +302,59 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             RECT alertBox = { margin, margin, W - margin, usableH - 75 };
             DrawBox(memDC, alertBox, RGB(180, 20, 20), RGB(255, 230, 80));
 
-            const auto& photos = alarms[ activeRingingIndex ].photoPaths;
-            if (photos.empty()) {
+            const auto& groups = alarms[ activeRingingIndex ].medGroups;
+            if (groups.empty()) {
                 RECT textArea = { alertBox.left + 20, alertBox.top + 15, alertBox.right - 20, alertBox.bottom - 15 };
                 int alertFontSize = (std::max)(32, (std::min)(usableH / 6, W / 13));
                 DrawCenteredText(memDC, textArea, activeAlertText, alertFontSize, RGB(255, 255, 255), true);
             } else {
                 int boxH = alertBox.bottom - alertBox.top;
-                int textH = (int)(boxH * 0.38);
-                RECT textArea = { alertBox.left + 15, alertBox.top + 10, alertBox.right - 15, alertBox.top + textH };
-                int alertFontSize = (std::max)(26, (std::min)(textH / 3, W / 15));
+                int textH = (int)(boxH * 0.30);
+                RECT textArea = { alertBox.left + 15, alertBox.top + 8, alertBox.right - 15, alertBox.top + textH };
+                int alertFontSize = (std::max)(24, (std::min)(textH / 2, W / 16));
                 DrawCenteredText(memDC, textArea, activeAlertText, alertFontSize, RGB(255, 255, 255), true);
 
-                int photoTop = alertBox.top + textH + 8;
-                int photoBottom = alertBox.bottom - 12;
-                int availH = photoBottom - photoTop;
-                int count = (int)photos.size();
-                int gapP = 12;
-                int totalAvailW = (alertBox.right - alertBox.left - 30) - gapP * (count - 1);
-                int slotW = totalAvailW / count;
+                int areaTop = alertBox.top + textH + 6;
+                int areaBottom = alertBox.bottom - 10;
+                int availH = areaBottom - areaTop;
+                int count = (int)groups.size();
+                int gapCol = 14;
+                int totalW = (alertBox.right - alertBox.left - 24) - gapCol * (count - 1);
+                int colW = totalW / count;
 
-                if (availH > 30 && slotW > 30) {
+                if (availH > 40 && colW > 40) {
                     Gdiplus::Graphics graphics(memDC);
                     graphics.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
-                    for (int pIdx = 0; pIdx < count; ++pIdx) {
-                        Gdiplus::Image img(photos[ pIdx ].c_str());
+
+                    auto drawFit = [&](const std::wstring& path, int rx, int ry, int rw, int rh) {
+                        if (path.empty() || rw <= 10 || rh <= 10) return;
+                        Gdiplus::Image img(path.c_str());
                         if (img.GetLastStatus() == Gdiplus::Ok && img.GetWidth() > 0 && img.GetHeight() > 0) {
-                            double scaleX = (double)slotW / img.GetWidth();
-                            double scaleY = (double)availH / img.GetHeight();
-                            double scale = (std::min)(scaleX, scaleY);
-                            int drawW = (int)(img.GetWidth() * scale);
-                            int drawH = (int)(img.GetHeight() * scale);
-                            int slotX = alertBox.left + 15 + pIdx * (slotW + gapP);
-                            int drawX = slotX + (slotW - drawW) / 2;
-                            int drawY = photoTop + (availH - drawH) / 2;
-                            graphics.DrawImage(&img, drawX, drawY, drawW, drawH);
+                            double sc = (std::min)((double)rw / img.GetWidth(), (double)rh / img.GetHeight());
+                            int dw = (int)(img.GetWidth() * sc);
+                            int dh = (int)(img.GetHeight() * sc);
+                            graphics.DrawImage(&img, rx + (rw - dw) / 2, ry + (rh - dh) / 2, dw, dh);
+                        }
+                    };
+
+                    for (int gIdx = 0; gIdx < count; ++gIdx) {
+                        int colX = alertBox.left + 12 + gIdx * (colW + gapCol);
+                        RECT colBox = { colX, areaTop, colX + colW, areaBottom };
+                        DrawBox(memDC, colBox, RGB(140, 15, 15), RGB(255, 210, 100));
+
+                        bool hasBox = !groups[ gIdx ].boxPhoto.empty();
+                        bool hasPill = !groups[ gIdx ].pillPhoto.empty();
+                        int innerW = colW - 12;
+                        int innerH = availH - 12;
+
+                        if (hasBox && hasPill) {
+                            int halfH = (innerH - 6) / 2;
+                            drawFit(groups[ gIdx ].boxPhoto, colX + 6, areaTop + 6, innerW, halfH);
+                            drawFit(groups[ gIdx ].pillPhoto, colX + 6, areaTop + 6 + halfH + 6, innerW, halfH);
+                        } else if (hasBox) {
+                            drawFit(groups[ gIdx ].boxPhoto, colX + 6, areaTop + 6, innerW, innerH);
+                        } else if (hasPill) {
+                            drawFit(groups[ gIdx ].pillPhoto, colX + 6, areaTop + 6, innerW, innerH);
                         }
                     }
                 }

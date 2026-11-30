@@ -24,7 +24,7 @@ static HWND hMgrComboDest = NULL;
 static HWND hMgrEditMsg = NULL;
 static HWND hMgrLblPhotos = NULL;
 static std::vector<std::wstring> savedDestinations;
-static std::vector<std::wstring> pendingPhotos;
+static std::vector<MedGroup> pendingGroups;
 
 #define ID_MGR_LIST     201
 #define ID_MGR_H        202
@@ -40,6 +40,7 @@ static std::vector<std::wstring> pendingPhotos;
 #define ID_MGR_DEST     212
 #define ID_MGR_GCAL     213
 #define ID_MGR_PHOTOS   214
+#define ID_MGR_CLRGRP   215
 
 static std::string WideToUtf8(const std::wstring& wstr) {
     if (wstr.empty()) return "";
@@ -220,28 +221,32 @@ static std::wstring UnescapeText(const std::wstring& s) {
     return out;
 }
 
-static std::wstring JoinPhotos(const std::vector<std::wstring>& photos) {
+static std::wstring JoinGroups(const std::vector<MedGroup>& groups) {
     std::wstring out;
-    for (size_t i = 0; i < photos.size(); ++i) {
+    for (size_t i = 0; i < groups.size(); ++i) {
         if (i > 0) out += L";";
-        out += photos.at(i);
+        out += groups.at(i).boxPhoto + L">" + groups.at(i).pillPhoto;
     }
     return out;
 }
 
-static std::vector<std::wstring> SplitPhotos(const std::wstring& joined) {
-    std::vector<std::wstring> res;
+static std::vector<MedGroup> SplitGroups(const std::wstring& joined) {
+    std::vector<MedGroup> res;
     if (joined.empty()) return res;
     size_t start = 0;
     while (true) {
         size_t pos = joined.find(L';', start);
-        if (pos == std::wstring::npos) {
-            std::wstring item = TrimWString(joined.substr(start));
-            if (!item.empty()) res.push_back(item);
-            break;
+        std::wstring token = (pos == std::wstring::npos) ? joined.substr(start) : joined.substr(start, pos - start);
+        token = TrimWString(token);
+        if (!token.empty()) {
+            size_t gt = token.find(L'>');
+            if (gt != std::wstring::npos) {
+                res.push_back({ TrimWString(token.substr(0, gt)), TrimWString(token.substr(gt + 1)) });
+            } else {
+                res.push_back({ token, L"" });
+            }
         }
-        std::wstring item = TrimWString(joined.substr(start, pos - start));
-        if (!item.empty()) res.push_back(item);
+        if (pos == std::wstring::npos) break;
         start = pos + 1;
     }
     return res;
@@ -283,7 +288,7 @@ void SaveAlarmsToFile() {
     for (const auto& a : alarms) {
         file << (a.enabled ? 1 : 0) << "|" << a.type << "|" << a.hour << "|" << a.minute << "|"
              << WideToUtf8(EscapeText(a.destination)) << "|" << WideToUtf8(EscapeText(a.message)) << "|"
-             << a.travelMinutes << "|" << WideToUtf8(EscapeText(JoinPhotos(a.photoPaths))) << "\n";
+             << a.travelMinutes << "|" << WideToUtf8(EscapeText(JoinGroups(a.medGroups))) << "\n";
     }
 }
 
@@ -326,7 +331,7 @@ void LoadConfigAndAlarms() {
             std::wstring dest = UnescapeText(Utf8ToWide(line.substr(sep.at(3) + 1, sep.at(4) - sep.at(3) - 1)));
             std::wstring msg = UnescapeText(Utf8ToWide(line.substr(sep.at(4) + 1, sep.at(5) - sep.at(4) - 1)));
             int trav = std::stoi(line.substr(sep.at(5) + 1, sep.at(6) - sep.at(5) - 1));
-            std::vector<std::wstring> photos = SplitPhotos(UnescapeText(Utf8ToWide(line.substr(sep.at(6) + 1))));
+            std::vector<MedGroup> photos = SplitGroups(UnescapeText(Utf8ToWide(line.substr(sep.at(6) + 1))));
             alarms.push_back({ h, m, msg, dest, en, tp, trav, photos });
         } else if (sep.size() >= 5) {
             bool en = (std::stoi(line.substr(0, sep.at(0))) != 0);
@@ -354,10 +359,10 @@ static void RefreshAlarmList() {
                 alarms.at(i).hour, alarms.at(i).minute,
                 alarms.at(i).travelMinutes, alarms.at(i).destination.c_str(), preview.c_str());
         } else if (alarms.at(i).type == 2) {
-            swprintf(line, 512, L"[%s] %02d:%02d (Medicinas, %d fotos) - %s",
+            swprintf(line, 512, L"[%s] %02d:%02d (Medicinas, %d grupos) - %s",
                 alarms.at(i).enabled ? L"ON " : L"OFF",
                 alarms.at(i).hour, alarms.at(i).minute,
-                (int)alarms.at(i).photoPaths.size(), preview.c_str());
+                (int)alarms.at(i).medGroups.size(), preview.c_str());
         } else {
             swprintf(line, 512, L"[%s] %02d:%02d (Normal) - %s",
                 alarms.at(i).enabled ? L"ON " : L"OFF",
@@ -368,10 +373,22 @@ static void RefreshAlarmList() {
     }
 }
 
+static std::wstring PickSingleImage(HWND owner, const wchar_t* title) {
+    OPENFILENAMEW ofn = { sizeof(OPENFILENAMEW) };
+    wchar_t fileBuf[MAX_PATH] = L"";
+    ofn.hwndOwner = owner;
+    ofn.lpstrTitle = title;
+    ofn.lpstrFilter = L"Im\u00E1genes (JPG, PNG, BMP)\0*.jpg;*.jpeg;*.png;*.bmp\0Todos\0*.*\0";
+    ofn.lpstrFile = fileBuf;
+    ofn.nMaxFile = MAX_PATH;
+    ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST;
+    if (GetOpenFileNameW(&ofn)) return std::wstring(fileBuf);
+    return L"";
+}
 static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
     switch (uMsg) {
     case WM_CREATE: {
-        pendingPhotos.clear();
+        pendingGroups.clear();
         CreateWindowW(L"STATIC", L"Direcci\u00F3n de Casa (origen para ruta en autob\u00FAs):", WS_VISIBLE | WS_CHILD,
             15, 10, 420, 20, hwnd, NULL, NULL, NULL);
 
@@ -406,14 +423,16 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
         SendMessageW(hMgrComboType, CB_ADDSTRING, 0, (LPARAM)L"Medicinas");
         SendMessageW(hMgrComboType, CB_SETCURSEL, 0, 0);
 
-        CreateWindowW(L"BUTTON", L"Fotos...", WS_VISIBLE | WS_CHILD,
-            245, 90, 88, 30, hwnd, (HMENU)ID_MGR_PHOTOS, NULL, NULL);
+        CreateWindowW(L"BUTTON", L"+ Grupo", WS_VISIBLE | WS_CHILD,
+            242, 90, 74, 30, hwnd, (HMENU)ID_MGR_PHOTOS, NULL, NULL);
 
         CreateWindowW(L"BUTTON", L"A\u00F1adir Alarma", WS_VISIBLE | WS_CHILD,
-            342, 90, 130, 30, hwnd, (HMENU)ID_MGR_ADD, NULL, NULL);
+            322, 90, 150, 30, hwnd, (HMENU)ID_MGR_ADD, NULL, NULL);
 
-        hMgrLblPhotos = CreateWindowW(L"STATIC", L"Fotos adjuntas: 0 (cajas / pastillas)", WS_VISIBLE | WS_CHILD,
-            15, 124, 450, 18, hwnd, NULL, NULL, NULL);
+        hMgrLblPhotos = CreateWindowW(L"STATIC", L"Grupos (Caja + Pastilla): 0", WS_VISIBLE | WS_CHILD,
+            15, 124, 340, 18, hwnd, NULL, NULL, NULL);
+        CreateWindowW(L"BUTTON", L"Limpiar grupos", WS_VISIBLE | WS_CHILD,
+            362, 122, 110, 22, hwnd, (HMENU)ID_MGR_CLRGRP, NULL, NULL);
 
         CreateWindowW(L"STATIC", L"Destino (solo para Cita):", WS_VISIBLE | WS_CHILD,
             15, 146, 440, 20, hwnd, NULL, NULL, NULL);
@@ -457,32 +476,19 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
     }
     case WM_COMMAND: {
         int id = LOWORD(wParam);
-        if (id == ID_MGR_PHOTOS) {
-            OPENFILENAMEW ofn = { sizeof(OPENFILENAMEW) };
-            wchar_t filesBuf[4096] = L"";
-            ofn.hwndOwner = hwnd;
-            ofn.lpstrFilter = L"Im\u00E1genes (JPG, PNG, BMP)\0*.jpg;*.jpeg;*.png;*.bmp\0Todos\0*.*\0";
-            ofn.lpstrFile = filesBuf;
-            ofn.nMaxFile = 4096;
-            ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_ALLOWMULTISELECT | OFN_EXPLORER;
-
-            if (GetOpenFileNameW(&ofn)) {
-                pendingPhotos.clear();
-                std::wstring dir = filesBuf;
-                wchar_t* p = filesBuf + dir.size() + 1;
-                if (*p == L'\0') {
-                    pendingPhotos.push_back(dir);
-                } else {
-                    while (*p != L'\0') {
-                        std::wstring fname = p;
-                        pendingPhotos.push_back(dir + L"\\" + fname);
-                        p += fname.size() + 1;
-                    }
-                }
+                if (id == ID_MGR_PHOTOS) {
+            std::wstring box = PickSingleImage(hwnd, L"Paso 1: Selecciona la foto de la CAJA (o Cancelar si no hay)");
+            std::wstring pill = PickSingleImage(hwnd, L"Paso 2: Selecciona la foto de la PASTILLA (o Cancelar)");
+            if (!box.empty() || !pill.empty()) {
+                pendingGroups.push_back({ box, pill });
                 wchar_t lbl[128] = {};
-                swprintf(lbl, 128, L"Fotos adjuntas: %d (cajas / pastillas)", (int)pendingPhotos.size());
+                swprintf(lbl, 128, L"Grupos (Caja + Pastilla): %d", (int)pendingGroups.size());
                 SetWindowTextW(hMgrLblPhotos, lbl);
             }
+        }
+        else if (id == ID_MGR_CLRGRP) {
+            pendingGroups.clear();
+            SetWindowTextW(hMgrLblPhotos, L"Grupos (Caja + Pastilla): 0");
         }
         else if (id == ID_MGR_SAVEHOME) {
             wchar_t bHome[256] = {};
@@ -530,8 +536,8 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
             }
 
             alarms.push_back({ h, m, msg, dest, true, tp, (tp == 1 ? 30 : 0), pendingPhotos });
-            pendingPhotos.clear();
-            SetWindowTextW(hMgrLblPhotos, L"Fotos adjuntas: 0 (cajas / pastillas)");
+            pendingGroups.clear();
+            SetWindowTextW(hMgrLblPhotos, L"Grupos (Caja + Pastilla): 0");
 
             SaveAlarmsToFile();
             RefreshAlarmList();

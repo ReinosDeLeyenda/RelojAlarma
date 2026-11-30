@@ -3,15 +3,20 @@
 #include <string>
 #include <vector>
 
+struct MedGroup {
+    std::wstring boxPhoto;
+    std::wstring pillPhoto;
+};
+
 struct AlarmItem {
     int hour;
     int minute;
     std::wstring message;
     std::wstring destination;
     bool enabled;
-    int type;
+    int type; // 0: Normal, 1: Cita, 2: Medicinas
     int travelMinutes;
-    std::vector<std::wstring> photoPaths;
+    std::vector<MedGroup> medGroups;
 };
 
 extern std::vector<AlarmItem> alarms;

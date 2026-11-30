@@ -1,15 +1,13 @@
 #include <windows.h>
 #include <commdlg.h>
-#include <mmsystem.h>
 #include <string>
 #include <cstdio>
 #include <algorithm>
 #include "alarm_manager.h"
+#include "audio_ui.h"
 
 #pragma comment(lib, "user32.lib")
-#pragma comment(lib, "gdi32.lib")
 #pragma comment(lib, "comdlg32.lib")
-#pragma comment(lib, "winmm.lib")
 
 const ULONGLONG MAX_ALARM_DURATION_MS = 5ULL * 60ULL * 1000ULL;
 
@@ -22,112 +20,18 @@ ULONGLONG alarmStartTime = 0;
 ULONGLONG testStartTime = 0;
 int lastTriggeredMinute = -1;
 int lastTriggeredHour = -1;
-
 bool isTestingSound = false;
-std::wstring currentFontName = L"Segoe UI";
-int soundMode = 0;
-std::wstring customAudioPath = L"";
 
 HWND hMainWnd = NULL;
-HWND hBtnManage, hBtnFont, hComboSound, hBtnAudio, hBtnTest, hBtnStopBig;
+HWND hBtnManage, hBtnFont, hComboSound, hBtnAudio, hBtnTest, hBtnStopBig, hBtnRouteBig;
 
-#define ID_BTN_MANAGE  101
-#define ID_BTN_FONT    102
-#define ID_COMBO_SOUND 103
-#define ID_BTN_AUDIO   104
-#define ID_BTN_TEST    105
-#define ID_BTN_STOPBIG 106
-
-void DrawCenteredText(HDC hdc, RECT rect, const std::wstring& text, int fontSize, COLORREF color, bool multiline = false) {
-    if (fontSize < 8) fontSize = 8;
-    HFONT hFont = CreateFontW(
-        fontSize, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
-        DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-        CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, currentFontName.c_str()
-    );
-    HFONT hOldFont = (HFONT)SelectObject(hdc, hFont);
-    SetTextColor(hdc, color);
-    SetBkMode(hdc, TRANSPARENT);
-
-    if (multiline) {
-        RECT calcRect = rect;
-        int textH = DrawTextW(hdc, text.c_str(), -1, &calcRect, DT_CENTER | DT_WORDBREAK | DT_CALCRECT);
-        int boxH = rect.bottom - rect.top;
-        if (textH < boxH) {
-            rect.top += (boxH - textH) / 2;
-        }
-        DrawTextW(hdc, text.c_str(), -1, &rect, DT_CENTER | DT_WORDBREAK);
-    } else {
-        DrawTextW(hdc, text.c_str(), -1, &rect, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-    }
-
-    SelectObject(hdc, hOldFont);
-    DeleteObject(hFont);
-}
-
-void DrawBox(HDC hdc, RECT rect, COLORREF bgColor, COLORREF borderColor) {
-    HBRUSH hBrush = CreateSolidBrush(bgColor);
-    HPEN hPen = CreatePen(PS_SOLID, 2, borderColor);
-    HBRUSH hOldBrush = (HBRUSH)SelectObject(hdc, hBrush);
-    HPEN hOldPen = (HPEN)SelectObject(hdc, hPen);
-
-    Rectangle(hdc, rect.left, rect.top, rect.right, rect.bottom);
-
-    SelectObject(hdc, hOldBrush);
-    SelectObject(hdc, hOldPen);
-    DeleteObject(hBrush);
-    DeleteObject(hPen);
-}
-
-void StopCustomAudio() {
-    mciSendStringW(L"stop alarm_audio", NULL, 0, NULL);
-    mciSendStringW(L"close alarm_audio", NULL, 0, NULL);
-}
-
-void StartCustomAudio() {
-    if (customAudioPath.empty()) return;
-    StopCustomAudio();
-    std::wstring openCmd = L"open \"" + customAudioPath + L"\" alias alarm_audio";
-    if (mciSendStringW(openCmd.c_str(), NULL, 0, NULL) == 0) {
-        mciSendStringW(L"play alarm_audio repeat", NULL, 0, NULL);
-    }
-}
-
-void PlayAlarmStep(int tick) {
-    if (soundMode == 0) {
-        int cycle = (tick / 24) % 4;
-        int step = tick % 24;
-
-        int baseFreqs[ 4 ] = { 420, 580, 740, 500 };
-        int freq = (std::min)(2100, baseFreqs[ cycle ] + step * 55);
-        int dur = (std::max)(65, 190 - step * 4);
-
-        if (cycle == 0) {
-            Beep(freq, dur);
-            if (step > 12) { Sleep(35); Beep(freq + 180, dur); }
-        } else if (cycle == 1) {
-            Beep(freq, dur);
-            Sleep(30);
-            Beep(freq + 250, dur);
-        } else if (cycle == 2) {
-            Beep(freq, dur);
-            Sleep(25);
-            Beep(freq + 150, dur);
-            Sleep(25);
-            Beep(freq + 320, dur);
-        } else {
-            Beep(freq, dur);
-            Sleep(30);
-            Beep((std::max)(350, freq - 220), dur);
-            Sleep(30);
-            Beep(freq + 280, dur);
-        }
-    } else if (soundMode == 1) {
-        Beep(1000, 180);
-    } else if (soundMode == 2 && customAudioPath.empty()) {
-        Beep(1000, 180);
-    }
-}
+#define ID_BTN_MANAGE   101
+#define ID_BTN_FONT     102
+#define ID_COMBO_SOUND  103
+#define ID_BTN_AUDIO    104
+#define ID_BTN_TEST     105
+#define ID_BTN_STOPBIG  106
+#define ID_BTN_ROUTEBIG 107
 
 void RepositionMainControls(int width, int height) {
     int barY = height - 42;
@@ -139,16 +43,21 @@ void RepositionMainControls(int width, int height) {
     MoveWindow(hBtnAudio, 404, barY, 70, 28, TRUE);
     MoveWindow(hBtnTest, 482, barY, 70, 28, TRUE);
 
-    int stopW = (std::min)(420, width - 60);
-    int stopH = 65;
-    MoveWindow(hBtnStopBig, (width - stopW) / 2, height - stopH - 60, stopW, stopH, TRUE);
+    int totalW = (std::min)(620, width - 40);
+    int gap = 15;
+    int btnW = (totalW - gap) / 2;
+    int startX = (width - totalW) / 2;
+    int btnY = height - 65 - 55;
+
+    MoveWindow(hBtnStopBig, startX, btnY, btnW, 60, TRUE);
+    MoveWindow(hBtnRouteBig, startX + btnW + gap, btnY, btnW, 60, TRUE);
 }
 
 LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
     switch (uMsg) {
     case WM_CREATE: {
         SetTimer(hwnd, 1, 500, NULL);
-        LoadAlarmsFromFile();
+        LoadConfigAndAlarms();
 
         hBtnManage = CreateWindowW(L"BUTTON", L"Alarmas...",
             WS_VISIBLE | WS_CHILD, 20, 360, 115, 28, hwnd, (HMENU)ID_BTN_MANAGE, NULL, NULL);
@@ -171,12 +80,17 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
         hBtnTest = CreateWindowW(L"BUTTON", L"Probar",
             WS_VISIBLE | WS_CHILD, 482, 360, 70, 28, hwnd, (HMENU)ID_BTN_TEST, NULL, NULL);
 
-        hBtnStopBig = CreateWindowW(L"BUTTON", L"DETENER ALARMA",
-            WS_CHILD, 150, 260, 320, 65, hwnd, (HMENU)ID_BTN_STOPBIG, NULL, NULL);
-        HFONT hBtnFontBig = CreateFontW(26, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
+        HFONT hBtnFontBig = CreateFontW(22, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
             DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
             CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
+
+        hBtnStopBig = CreateWindowW(L"BUTTON", L"DETENER ALARMA",
+            WS_CHILD, 40, 260, 280, 60, hwnd, (HMENU)ID_BTN_STOPBIG, NULL, NULL);
         SendMessageW(hBtnStopBig, WM_SETFONT, (WPARAM)hBtnFontBig, TRUE);
+
+        hBtnRouteBig = CreateWindowW(L"BUTTON", L"VER RUTA BUS",
+            WS_CHILD, 340, 260, 280, 60, hwnd, (HMENU)ID_BTN_ROUTEBIG, NULL, NULL);
+        SendMessageW(hBtnRouteBig, WM_SETFONT, (WPARAM)hBtnFontBig, TRUE);
 
         break;
     }
@@ -199,6 +113,12 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             ringTicks = 0;
             StopCustomAudio();
             ShowWindow(hBtnStopBig, SW_HIDE);
+            ShowWindow(hBtnRouteBig, SW_HIDE);
+        }
+        else if (id == ID_BTN_ROUTEBIG) {
+            if (activeRingingIndex >= 0 && activeRingingIndex < (int)alarms.size()) {
+                OpenGoogleMapsTransitRoute(alarms[ activeRingingIndex ].message);
+            }
         }
         else if (id == ID_BTN_FONT) {
             CHOOSEFONTW cf = { sizeof(CHOOSEFONTW) };
@@ -253,6 +173,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
         InvalidateRect(hwnd, NULL, FALSE);
         break;
     }
+
     case WM_TIMER: {
         SYSTEMTIME st;
         GetLocalTime(&st);
@@ -276,7 +197,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                         swprintf(buf, 512, L"%02d:%02d\n%s", alarms[ i ].hour, alarms[ i ].minute, alarms[ i ].message.c_str());
                         duration = 5ULL * 60ULL * 1000ULL;
                     }
-                    else if (alarms[ i ].type == 1) { // Cita cerca
+                    else if (alarms[ i ].type == 1) {
                         if (diff == 60) {
                             trigger = true;
                             swprintf(buf, 512, L"Cita en %s a las %02d:%02d", alarms[ i ].message.c_str(), alarms[ i ].hour, alarms[ i ].minute);
@@ -291,7 +212,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                             duration = 60ULL * 1000ULL;
                         }
                     }
-                    else if (alarms[ i ].type == 2) { // Cita lejos
+                    else if (alarms[ i ].type == 2) {
                         if (diff == 120) {
                             trigger = true;
                             swprintf(buf, 512, L"Cita en %s a las %02d:%02d", alarms[ i ].message.c_str(), alarms[ i ].hour, alarms[ i ].minute);
@@ -320,6 +241,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                         lastTriggeredHour = st.wHour;
                         lastTriggeredMinute = st.wMinute;
                         ShowWindow(hBtnStopBig, SW_SHOW);
+                        if (alarms[ i ].type > 0) ShowWindow(hBtnRouteBig, SW_SHOW);
                         if (soundMode == 2 && !customAudioPath.empty()) StartCustomAudio();
                         break;
                     }
@@ -332,6 +254,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             ringTicks = 0;
             StopCustomAudio();
             ShowWindow(hBtnStopBig, SW_HIDE);
+            ShowWindow(hBtnRouteBig, SW_HIDE);
         }
 
         if (isTestingSound && (GetTickCount64() - testStartTime >= MAX_ALARM_DURATION_MS)) {
@@ -348,7 +271,6 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
         InvalidateRect(hwnd, NULL, FALSE);
         break;
     }
-
     case WM_PAINT: {
         PAINTSTRUCT ps;
         HDC hdc = BeginPaint(hwnd, &ps);

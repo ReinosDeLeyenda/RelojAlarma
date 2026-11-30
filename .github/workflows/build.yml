@@ -19,8 +19,8 @@ jobs:
       - name: Configurar compilador MSVC (Visual Studio)
         uses: ilammy/msvc-dev-cmd@v1
 
-      - name: Compilar main.cpp
-        run: cl.exe /utf-8 /EHsc /O2 /DUNICODE /D_UNICODE main.cpp alarm_manager.cpp /Fe:RelojAlarma.exe /link /SUBSYSTEM:WINDOWS
+      - name: Compilar proyecto C++
+        run: cl.exe /utf-8 /EHsc /O2 /DUNICODE /D_UNICODE *.cpp /Fe:RelojAlarma.exe /link /SUBSYSTEM:WINDOWS
 
       - name: Subir ejecutable como Artifact
         uses: actions/upload-artifact@v4

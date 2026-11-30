@@ -12,10 +12,13 @@ struct AlarmItem {
 };
 
 extern std::vector<AlarmItem> alarms;
+extern std::wstring homeAddress;
 extern HWND hMainWnd;
 extern HWND hMgrWnd;
 
-void LoadAlarmsFromFile();
+void LoadConfigAndAlarms();
 void SaveAlarmsToFile();
+void SaveHomeAddressToFile();
+void OpenGoogleMapsTransitRoute(const std::wstring& destination);
 void RegisterAlarmManagerClass(HINSTANCE hInstance);
 void OpenAlarmManagerWindow(HWND parent);

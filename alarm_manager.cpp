@@ -1,32 +1,40 @@
 #include "alarm_manager.h"
+#include <shellapi.h>
 #include <fstream>
 #include <sstream>
 #include <cstdio>
 #include <algorithm>
 
+#pragma comment(lib, "shell32.lib")
+
 std::vector<AlarmItem> alarms;
+std::wstring homeAddress = L"";
 HWND hMgrWnd = NULL;
 
 static HWND hListAlarms = NULL;
+static HWND hMgrEditHome = NULL;
 static HWND hMgrEditH = NULL;
 static HWND hMgrEditM = NULL;
 static HWND hMgrComboType = NULL;
 static HWND hMgrEditMsg = NULL;
 
-#define ID_MGR_LIST    201
-#define ID_MGR_H       202
-#define ID_MGR_M       203
-#define ID_MGR_MSG     204
-#define ID_MGR_ADD     205
-#define ID_MGR_TOGGLE  206
-#define ID_MGR_DEL     207
-#define ID_MGR_TYPE    208
+#define ID_MGR_LIST     201
+#define ID_MGR_H        202
+#define ID_MGR_M        203
+#define ID_MGR_MSG      204
+#define ID_MGR_ADD      205
+#define ID_MGR_TOGGLE   206
+#define ID_MGR_DEL      207
+#define ID_MGR_TYPE     208
+#define ID_MGR_HOME     209
+#define ID_MGR_SAVEHOME 210
+#define ID_MGR_ROUTE    211
 
 static std::string WideToUtf8(const std::wstring& wstr) {
     if (wstr.empty()) return "";
     int size = WideCharToMultiByte(CP_UTF8, 0, wstr.c_str(), -1, NULL, 0, NULL, NULL);
     std::string res(size - 1, 0);
-    WideCharToMultiByte(CP_UTF8, 0, wstr.c_str(), -1, &res[ 0 ], size, NULL, NULL);
+    WideCharToMultiByte(CP_UTF8, 0, wstr.c_str(), -1, &res, size, NULL, NULL);
     return res;
 }
 
@@ -34,8 +42,48 @@ static std::wstring Utf8ToWide(const std::string& str) {
     if (str.empty()) return L"";
     int size = MultiByteToWideChar(CP_UTF8, 0, str.c_str(), -1, NULL, 0);
     std::wstring res(size - 1, 0);
-    MultiByteToWideChar(CP_UTF8, 0, str.c_str(), -1, &res[ 0 ], size);
+    MultiByteToWideChar(CP_UTF8, 0, str.c_str(), -1, &res, size);
     return res;
+}
+
+static std::wstring UrlEncodeUtf8(const std::wstring& wstr) {
+    std::string utf8 = WideToUtf8(wstr);
+    std::wstring encoded;
+    wchar_t hexBuf[ 8 ];
+    for (unsigned char c : utf8) {
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+            (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '~') {
+            encoded += (wchar_t)c;
+        } else if (c == ' ') {
+            encoded += L'+';
+        } else {
+            swprintf(hexBuf, 8, L"%%%02X", c);
+            encoded += hexBuf;
+        }
+    }
+    return encoded;
+}
+
+void OpenGoogleMapsTransitRoute(const std::wstring& destination) {
+    std::wstring url = L"https://google.com";
+    if (!homeAddress.empty()) {
+        url += L"&origin=" + UrlEncodeUtf8(homeAddress);
+    }
+    if (!destination.empty()) {
+        url += L"&destination=" + UrlEncodeUtf8(destination);
+    }
+    ShellExecuteW(NULL, L"open", url.c_str(), NULL, NULL, SW_SHOWNORMAL);
+}
+
+static std::wstring GetExeDirFile(const std::wstring& filename) {
+    wchar_t exePath[ MAX_PATH ] = L"";
+    GetModuleFileNameW(NULL, exePath, MAX_PATH);
+    std::wstring path(exePath);
+    size_t pos = path.find_last_of(L"\\/");
+    if (pos != std::wstring::npos) {
+        return path.substr(0, pos + 1) + filename;
+    }
+    return filename;
 }
 
 static std::wstring EscapeNewlines(std::wstring s) {
@@ -62,19 +110,14 @@ static std::wstring UnescapeNewlines(const std::wstring& s) {
     return out;
 }
 
-static std::wstring GetAlarmsFilePath() {
-    wchar_t exePath[ MAX_PATH ] = L"";
-    GetModuleFileNameW(NULL, exePath, MAX_PATH);
-    std::wstring path(exePath);
-    size_t pos = path.find_last_of(L"\\/");
-    if (pos != std::wstring::npos) {
-        return path.substr(0, pos + 1) + L"alarmas.txt";
-    }
-    return L"alarmas.txt";
+void SaveHomeAddressToFile() {
+    std::ofstream file(GetExeDirFile(L"config.txt"), std::ios::binary);
+    if (!file.is_open()) return;
+    file << WideToUtf8(homeAddress) << "\n";
 }
 
 void SaveAlarmsToFile() {
-    std::ofstream file(GetAlarmsFilePath(), std::ios::binary);
+    std::ofstream file(GetExeDirFile(L"alarmas.txt"), std::ios::binary);
     if (!file.is_open()) return;
 
     for (const auto& a : alarms) {
@@ -86,9 +129,18 @@ void SaveAlarmsToFile() {
     }
 }
 
-void LoadAlarmsFromFile() {
+void LoadConfigAndAlarms() {
+    std::ifstream cfg(GetExeDirFile(L"config.txt"), std::ios::binary);
+    if (cfg.is_open()) {
+        std::string line;
+        if (std::getline(cfg, line)) {
+            if (!line.empty() && line.back() == '\r') line.pop_back();
+            homeAddress = Utf8ToWide(line);
+        }
+    }
+
     alarms.clear();
-    std::ifstream file(GetAlarmsFilePath(), std::ios::binary);
+    std::ifstream file(GetExeDirFile(L"alarmas.txt"), std::ios::binary);
     if (!file.is_open()) {
         alarms.push_back({ 9, 0, L"Es hora de aspirina", true, 0 });
         SaveAlarmsToFile();
@@ -106,18 +158,17 @@ void LoadAlarmsFromFile() {
         }
 
         if (sep.size() >= 4) {
-            bool en = (std::stoi(line.substr(0, sep[ 0 ])) != 0);
-            int tp = std::stoi(line.substr(sep[ 0 ] + 1, sep[ 1 ] - sep[ 0 ] - 1));
-            int h = std::stoi(line.substr(sep[ 1 ] + 1, sep[ 2 ] - sep[ 1 ] - 1));
-            int m = std::stoi(line.substr(sep[ 2 ] + 1, sep[ 3 ] - sep[ 2 ] - 1));
-            std::wstring msg = UnescapeNewlines(Utf8ToWide(line.substr(sep[ 3 ] + 1)));
+            bool en = (std::stoi(line.substr(0, sep)) != 0);
+            int tp = std::stoi(line.substr(sep + 1, sep - sep - 1));
+            int h = std::stoi(line.substr(sep + 1, sep - sep - 1));
+            int m = std::stoi(line.substr(sep + 1, sep - sep - 1));
+            std::wstring msg = UnescapeNewlines(Utf8ToWide(line.substr(sep + 1)));
             alarms.push_back({ h, m, msg, en, tp });
         } else if (sep.size() == 3) {
-            // Compatibilidad con alarmas.txt antiguo
-            bool en = (std::stoi(line.substr(0, sep[ 0 ])) != 0);
-            int h = std::stoi(line.substr(sep[ 0 ] + 1, sep[ 1 ] - sep[ 0 ] - 1));
-            int m = std::stoi(line.substr(sep[ 1 ] + 1, sep[ 2 ] - sep[ 1 ] - 1));
-            std::wstring msg = UnescapeNewlines(Utf8ToWide(line.substr(sep[ 2 ] + 1)));
+            bool en = (std::stoi(line.substr(0, sep)) != 0);
+            int h = std::stoi(line.substr(sep + 1, sep - sep - 1));
+            int m = std::stoi(line.substr(sep + 1, sep - sep - 1));
+            std::wstring msg = UnescapeNewlines(Utf8ToWide(line.substr(sep + 1)));
             alarms.push_back({ h, m, msg, en, 0 });
         }
     }
@@ -147,49 +198,62 @@ static void RefreshAlarmList() {
 static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
     switch (uMsg) {
     case WM_CREATE: {
+        CreateWindowW(L"STATIC", L"Direcci\u00F3n de Casa (origen para autob\u00FAs / tranv\u00EDa):", WS_VISIBLE | WS_CHILD,
+            15, 10, 420, 20, hwnd, NULL, NULL, NULL);
+
+        hMgrEditHome = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", homeAddress.c_str(),
+            WS_VISIBLE | WS_CHILD | ES_AUTOHSCROLL,
+            15, 32, 345, 26, hwnd, (HMENU)ID_MGR_HOME, NULL, NULL);
+
+        CreateWindowW(L"BUTTON", L"Fijar Casa", WS_VISIBLE | WS_CHILD,
+            368, 32, 104, 26, hwnd, (HMENU)ID_MGR_SAVEHOME, NULL, NULL);
+
         CreateWindowW(L"STATIC", L"Hora (HH : MM) y Tipo:", WS_VISIBLE | WS_CHILD,
-            15, 12, 220, 20, hwnd, NULL, NULL, NULL);
+            15, 70, 220, 20, hwnd, NULL, NULL, NULL);
 
         hMgrEditH = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"09",
             WS_VISIBLE | WS_CHILD | ES_NUMBER | ES_CENTER,
-            15, 36, 38, 26, hwnd, (HMENU)ID_MGR_H, NULL, NULL);
+            15, 94, 38, 26, hwnd, (HMENU)ID_MGR_H, NULL, NULL);
         SendMessageW(hMgrEditH, EM_SETLIMITTEXT, 2, 0);
 
         CreateWindowW(L"STATIC", L":", WS_VISIBLE | WS_CHILD | SS_CENTER,
-            55, 38, 12, 22, hwnd, NULL, NULL, NULL);
+            55, 96, 12, 22, hwnd, NULL, NULL, NULL);
 
         hMgrEditM = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"00",
             WS_VISIBLE | WS_CHILD | ES_NUMBER | ES_CENTER,
-            69, 36, 38, 26, hwnd, (HMENU)ID_MGR_M, NULL, NULL);
+            69, 94, 38, 26, hwnd, (HMENU)ID_MGR_M, NULL, NULL);
         SendMessageW(hMgrEditM, EM_SETLIMITTEXT, 2, 0);
 
         hMgrComboType = CreateWindowW(L"COMBOBOX", L"",
             WS_VISIBLE | WS_CHILD | CBS_DROPDOWNLIST,
-            118, 36, 130, 120, hwnd, (HMENU)ID_MGR_TYPE, NULL, NULL);
+            118, 94, 130, 120, hwnd, (HMENU)ID_MGR_TYPE, NULL, NULL);
         SendMessageW(hMgrComboType, CB_ADDSTRING, 0, (LPARAM)L"Normal");
         SendMessageW(hMgrComboType, CB_ADDSTRING, 0, (LPARAM)L"Cita cerca");
         SendMessageW(hMgrComboType, CB_ADDSTRING, 0, (LPARAM)L"Cita lejos");
         SendMessageW(hMgrComboType, CB_SETCURSEL, 0, 0);
 
         CreateWindowW(L"BUTTON", L"A\u00F1adir Alarma", WS_VISIBLE | WS_CHILD,
-            342, 34, 130, 30, hwnd, (HMENU)ID_MGR_ADD, NULL, NULL);
+            342, 92, 130, 30, hwnd, (HMENU)ID_MGR_ADD, NULL, NULL);
 
-        CreateWindowW(L"STATIC", L"Mensaje (o lugar de la cita si es Cita cerca/lejos):", WS_VISIBLE | WS_CHILD,
-            15, 72, 420, 20, hwnd, NULL, NULL, NULL);
+        CreateWindowW(L"STATIC", L"Mensaje (o destino de la cita si es Cita cerca/lejos):", WS_VISIBLE | WS_CHILD,
+            15, 130, 420, 20, hwnd, NULL, NULL, NULL);
 
-        hMgrEditMsg = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"Es hora de aspirina",
+        hMgrEditMsg = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"Hospital Universitario Araba",
             WS_VISIBLE | WS_CHILD | ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL,
-            15, 95, 457, 75, hwnd, (HMENU)ID_MGR_MSG, NULL, NULL);
+            15, 152, 457, 68, hwnd, (HMENU)ID_MGR_MSG, NULL, NULL);
 
         hListAlarms = CreateWindowExW(WS_EX_CLIENTEDGE, L"LISTBOX", L"",
             WS_VISIBLE | WS_CHILD | LBS_NOTIFY | WS_VSCROLL,
-            15, 182, 457, 145, hwnd, (HMENU)ID_MGR_LIST, NULL, NULL);
+            15, 232, 457, 135, hwnd, (HMENU)ID_MGR_LIST, NULL, NULL);
 
         CreateWindowW(L"BUTTON", L"Activar / Desactivar", WS_VISIBLE | WS_CHILD,
-            15, 336, 155, 30, hwnd, (HMENU)ID_MGR_TOGGLE, NULL, NULL);
+            15, 376, 145, 30, hwnd, (HMENU)ID_MGR_TOGGLE, NULL, NULL);
 
-        CreateWindowW(L"BUTTON", L"Eliminar seleccionada", WS_VISIBLE | WS_CHILD,
-            180, 336, 165, 30, hwnd, (HMENU)ID_MGR_DEL, NULL, NULL);
+        CreateWindowW(L"BUTTON", L"Eliminar", WS_VISIBLE | WS_CHILD,
+            168, 376, 95, 30, hwnd, (HMENU)ID_MGR_DEL, NULL, NULL);
+
+        CreateWindowW(L"BUTTON", L"Ruta Google Maps", WS_VISIBLE | WS_CHILD,
+            271, 376, 201, 30, hwnd, (HMENU)ID_MGR_ROUTE, NULL, NULL);
 
         RefreshAlarmList();
         break;
@@ -197,7 +261,14 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
 
     case WM_COMMAND: {
         int id = LOWORD(wParam);
-        if (id == ID_MGR_ADD) {
+        if (id == ID_MGR_SAVEHOME) {
+            wchar_t bHome[ 256 ] = {};
+            GetWindowTextW(hMgrEditHome, bHome, 256);
+            homeAddress = bHome;
+            SaveHomeAddressToFile();
+            MessageBoxW(hwnd, L"Direcci\u00F3n de Casa guardada correctamente.", L"Casa fijada", MB_OK | MB_ICONINFORMATION);
+        }
+        else if (id == ID_MGR_ADD) {
             wchar_t bH[ 8 ] = {}, bM[ 8 ] = {}, bMsg[ 512 ] = {};
             GetWindowTextW(hMgrEditH, bH, 8);
             GetWindowTextW(hMgrEditM, bM, 8);
@@ -233,6 +304,16 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
                 InvalidateRect(hMainWnd, NULL, FALSE);
             }
         }
+        else if (id == ID_MGR_ROUTE) {
+            int sel = (int)SendMessageW(hListAlarms, LB_GETCURSEL, 0, 0);
+            if (sel >= 0 && sel < (int)alarms.size()) {
+                OpenGoogleMapsTransitRoute(alarms[ sel ].message);
+            } else {
+                wchar_t bMsg[ 512 ] = {};
+                GetWindowTextW(hMgrEditMsg, bMsg, 512);
+                OpenGoogleMapsTransitRoute(bMsg);
+            }
+        }
         break;
     }
 
@@ -258,7 +339,7 @@ void OpenAlarmManagerWindow(HWND parent) {
     if (!hMgrWnd) {
         hMgrWnd = CreateWindowExW(0, L"AlarmManagerClass", L"Administraci\u00F3n de Alarmas",
             WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU,
-            CW_USEDEFAULT, CW_USEDEFAULT, 505, 415, parent, NULL, GetModuleHandle(NULL), NULL);
+            CW_USEDEFAULT, CW_USEDEFAULT, 505, 455, parent, NULL, GetModuleHandle(NULL), NULL);
         ShowWindow(hMgrWnd, SW_SHOW);
     } else {
         SetForegroundWindow(hMgrWnd);

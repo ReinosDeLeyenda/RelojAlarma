@@ -20,7 +20,7 @@ jobs:
         uses: ilammy/msvc-dev-cmd@v1
 
       - name: Compilar main.cpp
-        run: cl.exe /EHsc /O2 /DUNICODE /D_UNICODE main.cpp /Fe:RelojAlarma.exe /link /SUBSYSTEM:WINDOWS
+        run: cl.exe /utf-8 /EHsc /O2 /DUNICODE /D_UNICODE main.cpp /Fe:RelojAlarma.exe /link /SUBSYSTEM:WINDOWS
 
       - name: Subir ejecutable como Artifact
         uses: actions/upload-artifact@v4

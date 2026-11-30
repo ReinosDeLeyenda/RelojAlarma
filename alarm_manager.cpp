@@ -1,3 +1,4 @@
+#include "group_editor.h"
 #include "alarm_manager.h"
 #include "map_viewer.h"
 #include <commdlg.h>
@@ -225,7 +226,14 @@ static std::wstring JoinGroups(const std::vector<MedGroup>& groups) {
     std::wstring out;
     for (size_t i = 0; i < groups.size(); ++i) {
         if (i > 0) out += L";";
-        out += groups.at(i).boxPhoto + L">" + groups.at(i).pillPhoto;
+        std::wstring cleanName = groups.at(i).name;
+        std::replace(cleanName.begin(), cleanName.end(), L'^', L' ');
+        std::replace(cleanName.begin(), cleanName.end(), L';', L' ');
+        out += cleanName + L"^";
+        for (size_t p = 0; p < groups.at(i).photos.size(); ++p) {
+            if (p > 0) out += L"*";
+            out += groups.at(i).photos.at(p);
+        }
     }
     return out;
 }
@@ -239,12 +247,20 @@ static std::vector<MedGroup> SplitGroups(const std::wstring& joined) {
         std::wstring token = (pos == std::wstring::npos) ? joined.substr(start) : joined.substr(start, pos - start);
         token = TrimWString(token);
         if (!token.empty()) {
-            size_t gt = token.find(L'>');
-            if (gt != std::wstring::npos) {
-                res.push_back({ TrimWString(token.substr(0, gt)), TrimWString(token.substr(gt + 1)) });
-            } else {
-                res.push_back({ token, L"" });
+            size_t hat = token.find(L'^');
+            std::wstring gName = (hat != std::wstring::npos) ? token.substr(0, hat) : L"";
+            std::wstring pList = (hat != std::wstring::npos) ? token.substr(hat + 1) : token;
+            std::vector<std::wstring> photos;
+            size_t pStart = 0;
+            while (!pList.empty()) {
+                size_t star = pList.find(L'*', pStart);
+                std::wstring item = (star == std::wstring::npos) ? pList.substr(pStart) : pList.substr(pStart, star - pStart);
+                item = TrimWString(item);
+                if (!item.empty()) photos.push_back(item);
+                if (star == std::wstring::npos) break;
+                pStart = star + 1;
             }
+            res.push_back({ gName, photos });
         }
         if (pos == std::wstring::npos) break;
         start = pos + 1;
@@ -477,14 +493,7 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
     case WM_COMMAND: {
         int id = LOWORD(wParam);
                 if (id == ID_MGR_PHOTOS) {
-            std::wstring box = PickSingleImage(hwnd, L"Paso 1: Selecciona la foto de la CAJA (o Cancelar si no hay)");
-            std::wstring pill = PickSingleImage(hwnd, L"Paso 2: Selecciona la foto de la PASTILLA (o Cancelar)");
-            if (!box.empty() || !pill.empty()) {
-                pendingGroups.push_back({ box, pill });
-                wchar_t lbl[128] = {};
-                swprintf(lbl, 128, L"Grupos (Caja + Pastilla): %d", (int)pendingGroups.size());
-                SetWindowTextW(hMgrLblPhotos, lbl);
-            }
+            OpenGroupEditorWindow(hwnd, &pendingGroups, hwnd);
         }
         else if (id == ID_MGR_CLRGRP) {
             pendingGroups.clear();
@@ -602,6 +611,13 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
             }
         }
         break;
+    }
+
+    case WM_USER + 2: {
+        wchar_t lbl[128] = {};
+        swprintf(lbl, 128, L"Grupos (Caja + Pastilla): %d", (int)pendingGroups.size());
+        SetWindowTextW(hMgrLblPhotos, lbl);
+        return 0;
     }
 
     case WM_USER + 1:

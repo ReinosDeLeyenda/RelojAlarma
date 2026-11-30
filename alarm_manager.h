@@ -4,8 +4,8 @@
 #include <vector>
 
 struct MedGroup {
-    std::wstring boxPhoto;
-    std::wstring pillPhoto;
+    std::wstring name;
+    std::vector<std::wstring> photos;
 };
 
 struct AlarmItem {

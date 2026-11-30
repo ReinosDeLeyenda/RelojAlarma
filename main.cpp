@@ -1,3 +1,4 @@
+#include "group_editor.h"
 #include "map_viewer.h"
 #include <windows.h>
 #include <gdiplus.h>
@@ -342,19 +343,22 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                         RECT colBox = { colX, areaTop, colX + colW, areaBottom };
                         DrawBox(memDC, colBox, RGB(140, 15, 15), RGB(255, 210, 100));
 
-                        bool hasBox = !groups[ gIdx ].boxPhoto.empty();
-                        bool hasPill = !groups[ gIdx ].pillPhoto.empty();
-                        int innerW = colW - 12;
-                        int innerH = availH - 12;
+                        int topOffset = areaTop + 6;
+                        if (!groups[ gIdx ].name.empty()) {
+                            RECT titleR = { colX + 6, topOffset, colX + colW - 6, topOffset + 34 };
+                            DrawCenteredText(memDC, titleR, groups[ gIdx ].name, 22, RGB(255, 240, 120), false);
+                            topOffset += 38;
+                        }
 
-                        if (hasBox && hasPill) {
-                            int halfH = (innerH - 6) / 2;
-                            drawFit(groups[ gIdx ].boxPhoto, colX + 6, areaTop + 6, innerW, halfH);
-                            drawFit(groups[ gIdx ].pillPhoto, colX + 6, areaTop + 6 + halfH + 6, innerW, halfH);
-                        } else if (hasBox) {
-                            drawFit(groups[ gIdx ].boxPhoto, colX + 6, areaTop + 6, innerW, innerH);
-                        } else if (hasPill) {
-                            drawFit(groups[ gIdx ].pillPhoto, colX + 6, areaTop + 6, innerW, innerH);
+                        const auto& pList = groups[ gIdx ].photos;
+                        int pCount = (int)pList.size();
+                        if (pCount > 0) {
+                            int innerW = colW - 12;
+                            int innerH = (areaBottom - 6) - topOffset - 6 * (pCount - 1);
+                            int slotH = (std::max)(20, innerH / pCount);
+                            for (int p = 0; p < pCount; ++p) {
+                                drawFit(pList[ p ], colX + 6, topOffset + p * (slotH + 6), innerW, slotH);
+                            }
                         }
                     }
                 }
@@ -445,6 +449,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow) {
 
     
     RegisterAlarmManagerClass(hInstance);
+    RegisterGroupEditorClass(hInstance);
     RegisterMapViewerClass(hInstance);
 
     DWORD style = WS_OVERLAPPEDWINDOW;

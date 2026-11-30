@@ -1,7 +1,9 @@
 #include "map_viewer.h"
 #include "WebView2.h"
+#include "WebView2EnvironmentOptions.h"
 #include <wrl.h>
 #include <shlobj.h>
+#include <shellapi.h>
 #include <cstdio>
 
 using namespace Microsoft::WRL;
@@ -11,6 +13,7 @@ static ComPtr<ICoreWebView2Controller> webviewController;
 static ComPtr<ICoreWebView2> webviewWindow;
 static std::wstring pendingUrl;
 static std::wstring statusMessage = L"Iniciando visor de mapas...";
+static bool webviewReady = false;
 
 static std::wstring GetWebViewUserDataFolder() {
     wchar_t path[MAX_PATH] = L"";
@@ -36,11 +39,16 @@ static void ResizeWebView(HWND hwnd) {
 }
 
 static void InitWebView(HWND hwnd) {
+    webviewReady = false;
+    SetTimer(hwnd, 99, 8000, NULL);
     std::wstring userData = GetWebViewUserDataFolder();
     statusMessage = L"Conectando con WebView2...";
     InvalidateRect(hwnd, NULL, TRUE);
 
-    HRESULT hr = CreateCoreWebView2EnvironmentWithOptions(nullptr, userData.c_str(), nullptr,
+    auto options = Microsoft::WRL::Make<CoreWebView2EnvironmentOptions>();
+    options->put_AdditionalBrowserArguments(L"--disable-gpu --disable-gpu-compositing");
+
+    HRESULT hr = CreateCoreWebView2EnvironmentWithOptions(nullptr, userData.c_str(), options.Get(),
         Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
             [hwnd](HRESULT result, ICoreWebView2Environment* env) -> HRESULT {
                 if (FAILED(result) || !env) {
@@ -50,9 +58,6 @@ static void InitWebView(HWND hwnd) {
                     InvalidateRect(hwnd, NULL, TRUE);
                     return result;
                 }
-
-                statusMessage = L"Creando controlador de navegador...";
-                InvalidateRect(hwnd, NULL, TRUE);
 
                 env->CreateCoreWebView2Controller(hwnd,
                     Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
@@ -64,11 +69,14 @@ static void InitWebView(HWND hwnd) {
                                 InvalidateRect(hwnd, NULL, TRUE);
                                 return result;
                             }
+                            webviewReady = true;
+                            KillTimer(hwnd, 99);
                             webviewController = controller;
                             webviewController->get_CoreWebView2(&webviewWindow);
                             ResizeWebView(hwnd);
 
                             if (webviewWindow && !pendingUrl.empty()) {
+                                SetWindowTextW(hwnd, pendingUrl.c_str());
                                 webviewWindow->Navigate(pendingUrl.c_str());
                             }
                             return S_OK;
@@ -102,6 +110,17 @@ static LRESULT CALLBACK MapWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM l
         ResizeWebView(hwnd);
         return 0;
 
+    case WM_TIMER:
+        if (wParam == 99) {
+            KillTimer(hwnd, 99);
+            if (!webviewReady) {
+                statusMessage = L"WebView2 no respondi\u00F3. Abriendo en navegador...";
+                InvalidateRect(hwnd, NULL, TRUE);
+                ShellExecuteW(NULL, L"open", pendingUrl.c_str(), NULL, NULL, SW_SHOWNORMAL);
+            }
+        }
+        return 0;
+
     case WM_CLOSE:
         if (webviewController) {
             webviewController->Close();
@@ -129,7 +148,7 @@ void ShowMapWebView(HWND parent, const std::wstring& url) {
     (void)parent;
     pendingUrl = url;
     if (!hMapWnd) {
-        hMapWnd = CreateWindowExW(0, L"MapViewerWebViewClass", L"Ruta en Transporte P\u00FAblico - Google Maps",
+        hMapWnd = CreateWindowExW(0, L"MapViewerWebViewClass", pendingUrl.c_str(),
             WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT, CW_USEDEFAULT, 1024, 720,
             NULL, NULL, GetModuleHandle(NULL), NULL);
@@ -141,6 +160,7 @@ void ShowMapWebView(HWND parent, const std::wstring& url) {
         SetForegroundWindow(hMapWnd);
         ResizeWebView(hMapWnd);
         if (webviewWindow) {
+            SetWindowTextW(hMapWnd, pendingUrl.c_str());
             webviewWindow->Navigate(pendingUrl.c_str());
         }
     }

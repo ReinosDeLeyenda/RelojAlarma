@@ -41,8 +41,8 @@ jobs:
         shell: pwsh
         run: |
           $msg = "${{ github.event.head_commit.message }}"
-          if ($msg -match '(?i)version\s+(\d+\.\d+\.\d+)') {
-            $ver = $matches
+          if ($msg -match '(?i)version\s+(\d+(?:\.\d+)+)') {
+            $ver = $matches[1]
             echo "is_release=true" >> $env:GITHUB_OUTPUT
             echo "version=$ver" >> $env:GITHUB_OUTPUT
           } else {

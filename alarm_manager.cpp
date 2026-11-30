@@ -81,7 +81,9 @@ void OpenGoogleMapsTransitRoute(const std::wstring& destination) {
         return;
     }
 
-    std::wstring url = L"https://google.com";
+    std::wstring url = L"https://";
+    url += L"://google.com";
+    url += L"/maps/dir/?api=1";
     url += L"&travelmode=transit";
 
     std::wstring homeClean = TrimWString(homeAddress);
@@ -311,7 +313,7 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
         for (const auto& d : savedDestinations) {
             SendMessageW(hMgrComboDest, CB_ADDSTRING, 0, (LPARAM)d.c_str());
         }
-        EnableWindow(hMgrComboDest, FALSE);
+        EnableWindow(hMgrComboDest, TRUE);
 
         CreateWindowW(L"STATIC", L"Texto del aviso (notas adicionales):", WS_VISIBLE | WS_CHILD,
             15, 184, 420, 20, hwnd, NULL, NULL, NULL);

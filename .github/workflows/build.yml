@@ -8,13 +8,16 @@ on:
 permissions:
   contents: write
 
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
 jobs:
   build:
     runs-on: windows-latest
 
     steps:
       - name: Descargar código
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Configurar compilador MSVC (Visual Studio)
         uses: ilammy/msvc-dev-cmd@v1
@@ -23,7 +26,7 @@ jobs:
         run: cl.exe /utf-8 /EHsc /O2 /DUNICODE /D_UNICODE *.cpp /Fe:RelojAlarma.exe /link /SUBSYSTEM:WINDOWS
 
       - name: Subir ejecutable como Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: RelojAlarma-Windows
           path: RelojAlarma.exe

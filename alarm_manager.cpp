@@ -116,6 +116,40 @@ void SaveHomeAddressToFile() {
     file << WideToUtf8(homeAddress) << "\n";
 }
 
+static std::vector<std::wstring> savedDestinations;
+
+static void LoadDestinations() {
+    savedDestinations.clear();
+    std::ifstream file(GetExeDirFile(L"destinos.txt"), std::ios::binary);
+    if (!file.is_open()) return;
+
+    std::string line;
+    while (std::getline(file, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        std::wstring d = TrimWString(Utf8ToWide(line));
+        if (!d.empty()) {
+            savedDestinations.push_back(d);
+        }
+    }
+}
+
+static void AddAndSaveDestination(const std::wstring& dest) {
+    std::wstring clean = TrimWString(dest);
+    if (clean.empty()) return;
+
+    for (const auto& d : savedDestinations) {
+        if (_wcsicmp(d.c_str(), clean.c_str()) == 0) return;
+    }
+
+    savedDestinations.push_back(clean);
+    std::ofstream file(GetExeDirFile(L"destinos.txt"), std::ios::binary);
+    if (!file.is_open()) return;
+
+    for (const auto& d : savedDestinations) {
+        file << WideToUtf8(d) << "\n";
+    }
+}
+
 void SaveAlarmsToFile() {
     std::ofstream file(GetExeDirFile(L"alarmas.txt"), std::ios::binary);
     if (!file.is_open()) return;
@@ -130,6 +164,7 @@ void SaveAlarmsToFile() {
 }
 
 void LoadConfigAndAlarms() {
+    LoadDestinations();
     std::ifstream cfg(GetExeDirFile(L"config.txt"), std::ios::binary);
     if (cfg.is_open()) {
         std::string line;

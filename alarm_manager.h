@@ -7,6 +7,7 @@ struct AlarmItem {
     int hour;
     int minute;
     std::wstring message;
+    std::wstring destination;
     bool enabled;
     int type; // 0: Normal, 1: Cita cerca, 2: Cita lejos
 };
@@ -22,3 +23,4 @@ void SaveHomeAddressToFile();
 void OpenGoogleMapsTransitRoute(const std::wstring& destination);
 void RegisterAlarmManagerClass(HINSTANCE hInstance);
 void OpenAlarmManagerWindow(HWND parent);
+

@@ -34,7 +34,7 @@ static std::string WideToUtf8(const std::wstring& wstr) {
     if (wstr.empty()) return "";
     int size = WideCharToMultiByte(CP_UTF8, 0, wstr.c_str(), -1, NULL, 0, NULL, NULL);
     std::string res(size - 1, 0);
-    WideCharToMultiByte(CP_UTF8, 0, wstr.c_str(), -1, &res, size, NULL, NULL);
+    WideCharToMultiByte(CP_UTF8, 0, wstr.c_str(), -1, res.data(), size, NULL, NULL);
     return res;
 }
 
@@ -42,7 +42,7 @@ static std::wstring Utf8ToWide(const std::string& str) {
     if (str.empty()) return L"";
     int size = MultiByteToWideChar(CP_UTF8, 0, str.c_str(), -1, NULL, 0);
     std::wstring res(size - 1, 0);
-    MultiByteToWideChar(CP_UTF8, 0, str.c_str(), -1, &res, size);
+    MultiByteToWideChar(CP_UTF8, 0, str.c_str(), -1, res.data(), size);
     return res;
 }
 

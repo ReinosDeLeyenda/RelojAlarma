@@ -188,7 +188,7 @@ static LRESULT CALLBACK GroupEditorProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPA
             if (PtInRect(&card, pt) && !editGroups.at(g).photos.empty()) {
                 int countP = (int)editGroups.at(g).photos.size();
                 int slotH = (card.bottom - card.top - 10) / countP;
-                int pIdx = (std::max)(0, (std::min)(countP - 1, (my - card.top - 5) / (std::max)(1, slotH)));
+                int pIdx = (std::max)(0, (std::min)(countP - 1, ((int)(my - card.top - 5)) / (std::max)(1, slotH)));
                 isDragging = true;
                 dragPhotoPath = editGroups.at(g).photos.at(pIdx);
                 dragFromGroup = g;

@@ -20,6 +20,6 @@ extern HWND hMgrWnd;
 void LoadConfigAndAlarms();
 void SaveAlarmsToFile();
 void SaveHomeAddressToFile();
-void OpenGoogleMapsTransitRoute(const std::wstring& destination);
+void OpenGoogleMapsTransitRoute(const std::wstring& destination, int arrivalHour = -1, int arrivalMinute = -1);
 void RegisterAlarmManagerClass(HINSTANCE hInstance);
 void OpenAlarmManagerWindow(HWND parent);

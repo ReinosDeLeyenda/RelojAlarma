@@ -1,3 +1,4 @@
+#include <ctime>
 #include "map_viewer.h"
 #include "alarm_manager.h"
 #include <shellapi.h>

@@ -138,6 +138,7 @@ void RegisterOptionsClass(HINSTANCE hInstance) {
     wc.lpszClassName = L"OptionsWindowClass";
     wc.hbrBackground = (HBRUSH)(COLOR_WINDOW + 1);
     wc.hCursor = LoadCursor(NULL, IDC_ARROW);
+    wc.hIcon = LoadIconW(hInstance, MAKEINTRESOURCEW(101));
     RegisterClassW(&wc);
 }
 
@@ -145,7 +146,7 @@ void OpenOptionsWindow(HWND parent) {
     if (!hOptWnd) {
         hOptWnd = CreateWindowExW(0, L"OptionsWindowClass", L"Opciones del Reloj",
             WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU,
-            CW_USEDEFAULT, CW_USEDEFAULT, 430, 215, parent, NULL, GetModuleHandle(NULL), NULL);
+            CW_USEDEFAULT, CW_USEDEFAULT, 430, 215, NULL, NULL, GetModuleHandle(NULL), NULL);
         ShowWindow(hOptWnd, SW_SHOW);
     } else {
         SetForegroundWindow(hOptWnd);

@@ -13,90 +13,142 @@ static HWND hNotifyTarget = NULL;
 static std::vector<MedGroup>* pOutGroups = nullptr;
 
 static std::vector<std::wstring> trayPhotos;
-static std::vector<MedGroup> editGroups;
 static std::vector<HWND> groupNameEdits;
 static std::vector<HWND> groupDelBtns;
 static std::vector<HWND> groupLeftBtns;
 static std::vector<HWND> groupRightBtns;
+static std::vector<HWND> groupAlarmCombos;
+static std::vector<HWND> groupAssignBtns;
+static std::vector<HWND> groupUnassignBtns;
 
-// Estado de arrastre con el ratón
 static bool isDragging = false;
 static std::wstring dragPhotoPath;
-static int dragFromGroup = -1; // -1 = bandeja, >=0 = índice de grupo
+static int dragFromGroup = -1;
 static int dragFromPhotoIdx = -1;
 static POINT dragCursorPos = { 0, 0 };
 
-#define ID_GE_ADDFILES 301
-#define ID_GE_NEWGRP   302
-#define ID_GE_SAVE     303
-#define ID_GE_EDITBASE 400
-#define ID_GE_DELBASE  500
-#define ID_GE_LEFTBASE 600
-#define ID_GE_RGHTBASE 700
-#define ID_GE_LEFTBASE 600
-#define ID_GE_RGHTBASE 700
+#define ID_GE_ADDFILES    301
+#define ID_GE_NEWGRP      302
+#define ID_GE_SAVE        303
+#define ID_GE_EDITBASE    400
+#define ID_GE_DELBASE     500
+#define ID_GE_LEFTBASE    600
+#define ID_GE_RGHTBASE    700
+#define ID_GE_COMBOBASE   800
+#define ID_GE_ASSIGNBASE  900
+#define ID_GE_UNASSGNBASE 1000
+
+static bool AreGroupsEqual(const MedGroup& a, const MedGroup& b) {
+    return (a.name == b.name && a.photos == b.photos);
+}
 
 static void SyncNamesFromEdits() {
-    for (size_t i = 0; i < editGroups.size() && i < groupNameEdits.size(); ++i) {
+    for (size_t i = 0; i < libraryGroups.size() && i < groupNameEdits.size(); ++i) {
         if (groupNameEdits.at(i)) {
             wchar_t buf[256] = {};
             GetWindowTextW(groupNameEdits.at(i), buf, 256);
-            editGroups.at(i).name = buf;
+            std::wstring newName = buf;
+            if (libraryGroups.at(i).name != newName) {
+                for (auto& al : alarms) {
+                    for (auto& ag : al.medGroups) {
+                        if (AreGroupsEqual(ag, libraryGroups.at(i))) {
+                            ag.name = newName;
+                        }
+                    }
+                }
+                libraryGroups.at(i).name = newName;
+            }
         }
     }
 }
 
-static void RebuildGroupNameEdits(HWND hwnd) {
-    for (HWND hEd : groupNameEdits) {
-        if (hEd) DestroyWindow(hEd);
-    }
+static void DestroyDynamicGroupControls() {
+    for (HWND h : groupNameEdits) if (h) DestroyWindow(h);
+    for (HWND h : groupDelBtns) if (h) DestroyWindow(h);
+    for (HWND h : groupLeftBtns) if (h) DestroyWindow(h);
+    for (HWND h : groupRightBtns) if (h) DestroyWindow(h);
+    for (HWND h : groupAlarmCombos) if (h) DestroyWindow(h);
+    for (HWND h : groupAssignBtns) if (h) DestroyWindow(h);
+    for (HWND h : groupUnassignBtns) if (h) DestroyWindow(h);
     groupNameEdits.clear();
-
-    RECT rc;
-    GetClientRect(hwnd, &rc);
-    int W = rc.right;
-    int cols = (std::max)(1, (int)editGroups.size());
-    int margin = 15;
-    int gap = 12;
-    int availW = W - 2 * margin - gap * (cols - 1);
-    int colW = (std::max)(120, availW / cols);
-
-    HFONT hFont = CreateFontW(18, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
-        DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-        CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
-
-    for (HWND hBtn : groupDelBtns) if (hBtn) DestroyWindow(hBtn);
-    for (HWND hBtn : groupLeftBtns) if (hBtn) DestroyWindow(hBtn);
-    for (HWND hBtn : groupRightBtns) if (hBtn) DestroyWindow(hBtn);
     groupDelBtns.clear();
     groupLeftBtns.clear();
     groupRightBtns.clear();
+    groupAlarmCombos.clear();
+    groupAssignBtns.clear();
+    groupUnassignBtns.clear();
+}
 
-    for (size_t i = 0; i < editGroups.size(); ++i) {
+static void RebuildGroupControls(HWND hwnd) {
+    DestroyDynamicGroupControls();
+
+    RECT rc;
+    GetClientRect(hwnd, &rc);
+    int W = rc.right, H = rc.bottom;
+    int cols = (std::max)(1, (int)libraryGroups.size());
+    int margin = 15, gap = 12;
+    int availW = W - 2 * margin - gap * (cols - 1);
+    int colW = (std::max)(150, availW / cols);
+
+    HFONT hFont = CreateFontW(17, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
+        DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+        CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
+
+    HFONT hSmall = CreateFontW(15, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
+        DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+        CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
+
+    int bottomCtrlY = H - 64;
+
+    for (size_t i = 0; i < libraryGroups.size(); ++i) {
         int x = margin + (int)i * (colW + gap);
         int btnW = 24;
         int editW = (std::max)(40, colW - (btnW * 3 + 6));
 
         HWND hL = CreateWindowW(L"BUTTON", L"<", WS_VISIBLE | WS_CHILD,
-            x, 185, btnW, 28, hwnd, (HMENU)(UINT_PTR)(ID_GE_LEFTBASE + i), NULL, NULL);
+            x, 175, btnW, 28, hwnd, (HMENU)(UINT_PTR)(ID_GE_LEFTBASE + i), NULL, NULL);
         EnableWindow(hL, i > 0);
         groupLeftBtns.push_back(hL);
 
-        HWND hEd = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", editGroups.at(i).name.c_str(),
+        HWND hEd = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", libraryGroups.at(i).name.c_str(),
             WS_VISIBLE | WS_CHILD | ES_AUTOHSCROLL | ES_CENTER,
-            x + btnW + 2, 185, editW, 28, hwnd, (HMENU)(UINT_PTR)(ID_GE_EDITBASE + i), NULL, NULL);
+            x + btnW + 2, 175, editW, 28, hwnd, (HMENU)(UINT_PTR)(ID_GE_EDITBASE + i), NULL, NULL);
         SendMessageW(hEd, WM_SETFONT, (WPARAM)hFont, TRUE);
         groupNameEdits.push_back(hEd);
 
         HWND hR = CreateWindowW(L"BUTTON", L">", WS_VISIBLE | WS_CHILD,
-            x + btnW + 2 + editW + 2, 185, btnW, 28, hwnd, (HMENU)(UINT_PTR)(ID_GE_RGHTBASE + i), NULL, NULL);
-        EnableWindow(hR, i + 1 < editGroups.size());
+            x + btnW + 2 + editW + 2, 175, btnW, 28, hwnd, (HMENU)(UINT_PTR)(ID_GE_RGHTBASE + i), NULL, NULL);
+        EnableWindow(hR, i + 1 < libraryGroups.size());
         groupRightBtns.push_back(hR);
 
         HWND hDel = CreateWindowW(L"BUTTON", L"X", WS_VISIBLE | WS_CHILD,
-            x + btnW * 2 + 4 + editW + 2, 185, btnW, 28, hwnd, (HMENU)(UINT_PTR)(ID_GE_DELBASE + i), NULL, NULL);
+            x + btnW * 2 + 4 + editW + 2, 175, btnW, 28, hwnd, (HMENU)(UINT_PTR)(ID_GE_DELBASE + i), NULL, NULL);
         SendMessageW(hDel, WM_SETFONT, (WPARAM)hFont, TRUE);
         groupDelBtns.push_back(hDel);
+
+        // Desplegable de alarmas numeradas (#1, #2...) + botones +Asignar / -Quitar
+        HWND hCb = CreateWindowW(L"COMBOBOX", L"",
+            WS_VISIBLE | WS_CHILD | CBS_DROPDOWNLIST | WS_VSCROLL,
+            x, bottomCtrlY, colW, 160, hwnd, (HMENU)(UINT_PTR)(ID_GE_COMBOBASE + i), NULL, NULL);
+        SendMessageW(hCb, WM_SETFONT, (WPARAM)hSmall, TRUE);
+        for (int aIdx = 0; aIdx < (int)alarms.size(); ++aIdx) {
+            wchar_t alTxt[128] = {};
+            swprintf(alTxt, 128, L"#%d (%02d:%02d) %s", aIdx + 1, alarms.at(aIdx).hour, alarms.at(aIdx).minute, alarms.at(aIdx).message.c_str());
+            SendMessageW(hCb, CB_ADDSTRING, 0, (LPARAM)alTxt);
+        }
+        if (!alarms.empty()) SendMessageW(hCb, CB_SETCURSEL, 0, 0);
+        groupAlarmCombos.push_back(hCb);
+
+        int halfW = (colW - 4) / 2;
+        HWND hAddA = CreateWindowW(L"BUTTON", L"+ Asignar", WS_VISIBLE | WS_CHILD,
+            x, bottomCtrlY + 26, halfW, 26, hwnd, (HMENU)(UINT_PTR)(ID_GE_ASSIGNBASE + i), NULL, NULL);
+        SendMessageW(hAddA, WM_SETFONT, (WPARAM)hSmall, TRUE);
+        groupAssignBtns.push_back(hAddA);
+
+        HWND hRemA = CreateWindowW(L"BUTTON", L"- Quitar", WS_VISIBLE | WS_CHILD,
+            x + halfW + 4, bottomCtrlY + 26, halfW, 26, hwnd, (HMENU)(UINT_PTR)(ID_GE_UNASSGNBASE + i), NULL, NULL);
+        SendMessageW(hRemA, WM_SETFONT, (WPARAM)hSmall, TRUE);
+        groupUnassignBtns.push_back(hRemA);
     }
 }
 
@@ -121,26 +173,42 @@ static void PickMultipleTrayImages(HWND hwnd) {
                 p += fname.size() + 1;
             }
         }
-        if (editGroups.empty()) {
-            editGroups.push_back({ L"Toma 1", {} });
-            RebuildGroupNameEdits(hwnd);
+        if (libraryGroups.empty()) {
+            libraryGroups.push_back({ L"Medicamento 1", {} });
+            RebuildGroupControls(hwnd);
         }
         InvalidateRect(hwnd, NULL, FALSE);
     }
 }
 static RECT GetTrayItemRect(int idx) {
-    int thumbW = 84, thumbH = 84, gap = 10;
+    int thumbW = 80, thumbH = 80, gap = 10;
     int x = 15 + idx * (thumbW + gap);
-    return { x, 72, x + thumbW, 72 + thumbH };
+    return { x, 70, x + thumbW, 70 + thumbH };
 }
 
 static RECT GetGroupCardRect(int gIdx, int totalGroups, int winW, int winH) {
     int margin = 15, gap = 12;
     int cols = (std::max)(1, totalGroups);
     int availW = winW - 2 * margin - gap * (cols - 1);
-    int colW = (std::max)(120, availW / cols);
+    int colW = (std::max)(150, availW / cols);
     int x = margin + gIdx * (colW + gap);
-    return { x, 218, x + colW, winH - 55 };
+    return { x, 208, x + colW, winH - 72 };
+}
+
+static std::wstring GetAssignedAlarmNumbersText(const MedGroup& grp) {
+    std::wstring res = L"";
+    for (int i = 0; i < (int)alarms.size(); ++i) {
+        for (const auto& ag : alarms.at(i).medGroups) {
+            if (AreGroupsEqual(ag, grp)) {
+                if (!res.empty()) res += L", ";
+                wchar_t num[16] = {};
+                swprintf(num, 16, L"#%d", i + 1);
+                res += num;
+                break;
+            }
+        }
+    }
+    return res.empty() ? L"Sin asignar" : (L"Alarmas: " + res);
 }
 
 static LRESULT CALLBACK GroupEditorProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
@@ -149,76 +217,99 @@ static LRESULT CALLBACK GroupEditorProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPA
         CreateWindowW(L"BUTTON", L"+ A\u00F1adir Fotos...", WS_VISIBLE | WS_CHILD,
             15, 12, 145, 30, hwnd, (HMENU)ID_GE_ADDFILES, NULL, NULL);
 
-        CreateWindowW(L"BUTTON", L"+ Nuevo Grupo", WS_VISIBLE | WS_CHILD,
-            170, 12, 135, 30, hwnd, (HMENU)ID_GE_NEWGRP, NULL, NULL);
+        CreateWindowW(L"BUTTON", L"+ Nueva Medicina", WS_VISIBLE | WS_CHILD,
+            170, 12, 145, 30, hwnd, (HMENU)ID_GE_NEWGRP, NULL, NULL);
 
-        CreateWindowW(L"BUTTON", L"Guardar Grupos", WS_VISIBLE | WS_CHILD,
-            315, 12, 145, 30, hwnd, (HMENU)ID_GE_SAVE, NULL, NULL);
+        CreateWindowW(L"BUTTON", L"Guardar Todo", WS_VISIBLE | WS_CHILD,
+            325, 12, 145, 30, hwnd, (HMENU)ID_GE_SAVE, NULL, NULL);
 
-        CreateWindowW(L"STATIC", L"1) A\u00F1ade fotos   2) Arrastra cada foto con el rat\u00F3n dentro de su grupo   3) Pon nombre arriba de cada columna:",
-            WS_VISIBLE | WS_CHILD, 15, 48, 780, 20, hwnd, NULL, NULL, NULL);
+        CreateWindowW(L"STATIC", L"Organiza tus medicinas (arrastra fotos con el rat\u00F3n) y as\u00EDgnalas a cualquier alarma (#1, #2...):",
+            WS_VISIBLE | WS_CHILD, 15, 46, 860, 20, hwnd, NULL, NULL, NULL);
 
-        RebuildGroupNameEdits(hwnd);
+        RebuildGroupControls(hwnd);
         break;
     }
 
     case WM_SIZE:
         SyncNamesFromEdits();
-        RebuildGroupNameEdits(hwnd);
+        RebuildGroupControls(hwnd);
         InvalidateRect(hwnd, NULL, FALSE);
         break;
 
     case WM_COMMAND: {
         int id = LOWORD(wParam);
-        if (id >= ID_GE_LEFTBASE && id < ID_GE_LEFTBASE + (int)editGroups.size()) {
+        int totalG = (int)libraryGroups.size();
+
+        if (id >= ID_GE_LEFTBASE && id < ID_GE_LEFTBASE + totalG) {
             int gIdx = id - ID_GE_LEFTBASE;
             if (gIdx > 0) {
                 SyncNamesFromEdits();
-                std::swap(editGroups.at(gIdx), editGroups.at(gIdx - 1));
-                RebuildGroupNameEdits(hwnd);
+                std::swap(libraryGroups.at(gIdx), libraryGroups.at(gIdx - 1));
+                RebuildGroupControls(hwnd);
                 InvalidateRect(hwnd, NULL, FALSE);
             }
             break;
         }
-        if (id >= ID_GE_RGHTBASE && id < ID_GE_RGHTBASE + (int)editGroups.size()) {
+        if (id >= ID_GE_RGHTBASE && id < ID_GE_RGHTBASE + totalG) {
             int gIdx = id - ID_GE_RGHTBASE;
-            if (gIdx + 1 < (int)editGroups.size()) {
+            if (gIdx + 1 < totalG) {
                 SyncNamesFromEdits();
-                std::swap(editGroups.at(gIdx), editGroups.at(gIdx + 1));
-                RebuildGroupNameEdits(hwnd);
+                std::swap(libraryGroups.at(gIdx), libraryGroups.at(gIdx + 1));
+                RebuildGroupControls(hwnd);
                 InvalidateRect(hwnd, NULL, FALSE);
             }
             break;
         }
-        if (id >= ID_GE_LEFTBASE && id < ID_GE_LEFTBASE + (int)editGroups.size()) {
-            int gIdx = id - ID_GE_LEFTBASE;
-            if (gIdx > 0) {
-                SyncNamesFromEdits();
-                std::swap(editGroups.at(gIdx), editGroups.at(gIdx - 1));
-                RebuildGroupNameEdits(hwnd);
-                InvalidateRect(hwnd, NULL, FALSE);
-            }
-            break;
-        }
-        if (id >= ID_GE_RGHTBASE && id < ID_GE_RGHTBASE + (int)editGroups.size()) {
-            int gIdx = id - ID_GE_RGHTBASE;
-            if (gIdx + 1 < (int)editGroups.size()) {
-                SyncNamesFromEdits();
-                std::swap(editGroups.at(gIdx), editGroups.at(gIdx + 1));
-                RebuildGroupNameEdits(hwnd);
-                InvalidateRect(hwnd, NULL, FALSE);
-            }
-            break;
-        }
-        if (id >= ID_GE_DELBASE && id < ID_GE_DELBASE + (int)editGroups.size()) {
+        if (id >= ID_GE_DELBASE && id < ID_GE_DELBASE + totalG) {
             SyncNamesFromEdits();
             int gIdx = id - ID_GE_DELBASE;
-            editGroups.erase(editGroups.begin() + gIdx);
-            if (editGroups.empty()) {
-                editGroups.push_back({ L"Medicamento 1", {} });
+            MedGroup removed = libraryGroups.at(gIdx);
+            libraryGroups.erase(libraryGroups.begin() + gIdx);
+            for (auto& al : alarms) {
+                al.medGroups.erase(
+                    std::remove_if(al.medGroups.begin(), al.medGroups.end(),
+                        [&](const MedGroup& x) { return AreGroupsEqual(x, removed); }),
+                    al.medGroups.end());
             }
-            RebuildGroupNameEdits(hwnd);
+            SaveLibraryGroupsToFile();
+            SaveAlarmsToFile();
+            RebuildGroupControls(hwnd);
             InvalidateRect(hwnd, NULL, FALSE);
+            break;
+        }
+        if (id >= ID_GE_ASSIGNBASE && id < ID_GE_ASSIGNBASE + totalG) {
+            SyncNamesFromEdits();
+            int gIdx = id - ID_GE_ASSIGNBASE;
+            int aSel = (int)SendMessageW(groupAlarmCombos.at(gIdx), CB_GETCURSEL, 0, 0);
+            if (aSel >= 0 && aSel < (int)alarms.size()) {
+                bool exists = false;
+                for (const auto& ag : alarms.at(aSel).medGroups) {
+                    if (AreGroupsEqual(ag, libraryGroups.at(gIdx))) { exists = true; break; }
+                }
+                if (!exists) {
+                    alarms.at(aSel).medGroups.push_back(libraryGroups.at(gIdx));
+                    if (alarms.at(aSel).type == 0) alarms.at(aSel).type = 2;
+                    SaveAlarmsToFile();
+                    if (hMgrWnd) SendMessageW(hMgrWnd, WM_USER + 1, 0, 0);
+                }
+                InvalidateRect(hwnd, NULL, FALSE);
+            }
+            break;
+        }
+        if (id >= ID_GE_UNASSGNBASE && id < ID_GE_UNASSGNBASE + totalG) {
+            SyncNamesFromEdits();
+            int gIdx = id - ID_GE_UNASSGNBASE;
+            int aSel = (int)SendMessageW(groupAlarmCombos.at(gIdx), CB_GETCURSEL, 0, 0);
+            if (aSel >= 0 && aSel < (int)alarms.size()) {
+                auto& vec = alarms.at(aSel).medGroups;
+                vec.erase(
+                    std::remove_if(vec.begin(), vec.end(),
+                        [&](const MedGroup& x) { return AreGroupsEqual(x, libraryGroups.at(gIdx)); }),
+                    vec.end());
+                SaveAlarmsToFile();
+                if (hMgrWnd) SendMessageW(hMgrWnd, WM_USER + 1, 0, 0);
+                InvalidateRect(hwnd, NULL, FALSE);
+            }
             break;
         }
         if (id == ID_GE_ADDFILES) {
@@ -226,20 +317,15 @@ static LRESULT CALLBACK GroupEditorProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPA
         } else if (id == ID_GE_NEWGRP) {
             SyncNamesFromEdits();
             wchar_t defName[64] = {};
-            swprintf(defName, 64, L"Medicamento %d", (int)editGroups.size() + 1);
-            editGroups.push_back({ defName, {} });
-            RebuildGroupNameEdits(hwnd);
+            swprintf(defName, 64, L"Medicamento %d", (int)libraryGroups.size() + 1);
+            libraryGroups.push_back({ defName, {} });
+            RebuildGroupControls(hwnd);
             InvalidateRect(hwnd, NULL, FALSE);
         } else if (id == ID_GE_SAVE) {
             SyncNamesFromEdits();
-            if (pOutGroups) {
-                pOutGroups->clear();
-                for (const auto& g : editGroups) {
-                    if (!g.photos.empty() || !g.name.empty()) {
-                        pOutGroups->push_back(g);
-                    }
-                }
-            }
+            SaveLibraryGroupsToFile();
+            SaveAlarmsToFile();
+            if (hMgrWnd) SendMessageW(hMgrWnd, WM_USER + 1, 0, 0);
             if (hNotifyTarget) PostMessageW(hNotifyTarget, WM_USER + 2, 0, 0);
             DestroyWindow(hwnd);
             hGeWnd = NULL;
@@ -267,14 +353,14 @@ static LRESULT CALLBACK GroupEditorProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPA
 
         RECT rc;
         GetClientRect(hwnd, &rc);
-        for (int g = 0; g < (int)editGroups.size(); ++g) {
-            RECT card = GetGroupCardRect(g, (int)editGroups.size(), rc.right, rc.bottom);
-            if (PtInRect(&card, pt) && !editGroups.at(g).photos.empty()) {
-                int countP = (int)editGroups.at(g).photos.size();
-                int slotH = (card.bottom - card.top - 10) / countP;
-                int pIdx = (std::max)(0, (std::min)(countP - 1, ((int)(my - card.top - 5)) / (std::max)(1, slotH)));
+        for (int g = 0; g < (int)libraryGroups.size(); ++g) {
+            RECT card = GetGroupCardRect(g, (int)libraryGroups.size(), rc.right, rc.bottom);
+            if (PtInRect(&card, pt) && !libraryGroups.at(g).photos.empty()) {
+                int countP = (int)libraryGroups.at(g).photos.size();
+                int slotH = ((int)(card.bottom - card.top - 30)) / countP;
+                int pIdx = (std::max)(0, (std::min)(countP - 1, ((int)(my - card.top - 26)) / (std::max)(1, slotH)));
                 isDragging = true;
-                dragPhotoPath = editGroups.at(g).photos.at(pIdx);
+                dragPhotoPath = libraryGroups.at(g).photos.at(pIdx);
                 dragFromGroup = g;
                 dragFromPhotoIdx = pIdx;
                 dragCursorPos = pt;
@@ -303,11 +389,11 @@ static LRESULT CALLBACK GroupEditorProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPA
             GetClientRect(hwnd, &rc);
 
             int targetGroup = -2;
-            if (pt.y >= 65 && pt.y <= 165) {
+            if (pt.y >= 65 && pt.y <= 160) {
                 targetGroup = -1;
             } else {
-                for (int g = 0; g < (int)editGroups.size(); ++g) {
-                    RECT card = GetGroupCardRect(g, (int)editGroups.size(), rc.right, rc.bottom);
+                for (int g = 0; g < (int)libraryGroups.size(); ++g) {
+                    RECT card = GetGroupCardRect(g, (int)libraryGroups.size(), rc.right, rc.bottom);
                     if (PtInRect(&card, pt)) {
                         targetGroup = g;
                         break;
@@ -316,18 +402,32 @@ static LRESULT CALLBACK GroupEditorProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPA
             }
 
             if (targetGroup != -2 && targetGroup != dragFromGroup) {
+                MedGroup oldBefore = (dragFromGroup >= 0) ? libraryGroups.at(dragFromGroup) : MedGroup{};
+
                 if (dragFromGroup == -1 && dragFromPhotoIdx >= 0 && dragFromPhotoIdx < (int)trayPhotos.size()) {
                     trayPhotos.erase(trayPhotos.begin() + dragFromPhotoIdx);
-                } else if (dragFromGroup >= 0 && dragFromGroup < (int)editGroups.size()) {
-                    auto& vec = editGroups.at(dragFromGroup).photos;
+                } else if (dragFromGroup >= 0 && dragFromGroup < (int)libraryGroups.size()) {
+                    auto& vec = libraryGroups.at(dragFromGroup).photos;
                     if (dragFromPhotoIdx >= 0 && dragFromPhotoIdx < (int)vec.size()) {
                         vec.erase(vec.begin() + dragFromPhotoIdx);
                     }
+                    for (auto& al : alarms) {
+                        for (auto& ag : al.medGroups) {
+                            if (AreGroupsEqual(ag, oldBefore)) ag = libraryGroups.at(dragFromGroup);
+                        }
+                    }
                 }
+
                 if (targetGroup == -1) {
                     trayPhotos.push_back(dragPhotoPath);
-                } else if (targetGroup >= 0 && targetGroup < (int)editGroups.size()) {
-                    editGroups.at(targetGroup).photos.push_back(dragPhotoPath);
+                } else if (targetGroup >= 0 && targetGroup < (int)libraryGroups.size()) {
+                    MedGroup targetBefore = libraryGroups.at(targetGroup);
+                    libraryGroups.at(targetGroup).photos.push_back(dragPhotoPath);
+                    for (auto& al : alarms) {
+                        for (auto& ag : al.medGroups) {
+                            if (AreGroupsEqual(ag, targetBefore)) ag = libraryGroups.at(targetGroup);
+                        }
+                    }
                 }
             }
             InvalidateRect(hwnd, NULL, FALSE);
@@ -349,7 +449,7 @@ static LRESULT CALLBACK GroupEditorProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPA
         FillRect(memDC, &rc, bg);
         DeleteObject(bg);
 
-        RECT trayBox = { 12, 68, W - 12, 162 };
+        RECT trayBox = { 12, 66, W - 12, 156 };
         HBRUSH trayBr = CreateSolidBrush(RGB(42, 45, 55));
         FillRect(memDC, &trayBox, trayBr);
         DeleteObject(trayBr);
@@ -375,18 +475,24 @@ static LRESULT CALLBACK GroupEditorProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPA
         HBRUSH cardBr = CreateSolidBrush(RGB(45, 25, 25));
         SelectObject(memDC, cardPen);
         SelectObject(memDC, cardBr);
+        SetBkMode(memDC, TRANSPARENT);
+        SetTextColor(memDC, RGB(120, 230, 140));
 
-        for (int g = 0; g < (int)editGroups.size(); ++g) {
-            RECT card = GetGroupCardRect(g, (int)editGroups.size(), W, H);
+        for (int g = 0; g < (int)libraryGroups.size(); ++g) {
+            RECT card = GetGroupCardRect(g, (int)libraryGroups.size(), W, H);
             Rectangle(memDC, card.left, card.top, card.right, card.bottom);
 
-            const auto& photos = editGroups.at(g).photos;
+            std::wstring badge = GetAssignedAlarmNumbersText(libraryGroups.at(g));
+            RECT badgeR = { card.left + 4, card.top + 3, card.right - 4, card.top + 24 };
+            DrawTextW(memDC, badge.c_str(), -1, &badgeR, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+
+            const auto& photos = libraryGroups.at(g).photos;
             if (!photos.empty()) {
                 int countP = (int)photos.size();
-                int innerH = (card.bottom - card.top - 12) - 6 * (countP - 1);
-                int slotH = innerH / countP;
+                int innerH = (card.bottom - card.top - 30) - 6 * (countP - 1);
+                int slotH = (std::max)(20, innerH / countP);
                 for (int p = 0; p < countP; ++p) {
-                    int y0 = card.top + 6 + p * (slotH + 6);
+                    int y0 = card.top + 26 + p * (slotH + 6);
                     RECT pr = { card.left + 6, y0, card.right - 6, y0 + slotH };
                     drawThumb(photos.at(p), pr);
                 }
@@ -396,7 +502,7 @@ static LRESULT CALLBACK GroupEditorProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPA
         DeleteObject(cardBr);
 
         if (isDragging && !dragPhotoPath.empty()) {
-            RECT floatR = { dragCursorPos.x - 42, dragCursorPos.y - 42, dragCursorPos.x + 42, dragCursorPos.y + 42 };
+            RECT floatR = { dragCursorPos.x - 40, dragCursorPos.y - 40, dragCursorPos.x + 40, dragCursorPos.y + 40 };
             drawThumb(dragPhotoPath, floatR);
         }
 
@@ -409,6 +515,9 @@ static LRESULT CALLBACK GroupEditorProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPA
     }
 
     case WM_CLOSE:
+        SyncNamesFromEdits();
+        SaveLibraryGroupsToFile();
+        SaveAlarmsToFile();
         DestroyWindow(hwnd);
         hGeWnd = NULL;
         return 0;
@@ -423,25 +532,27 @@ void RegisterGroupEditorClass(HINSTANCE hInstance) {
     wc.lpszClassName = L"GroupEditorWndClass";
     wc.hbrBackground = (HBRUSH)(COLOR_WINDOW + 1);
     wc.hCursor = LoadCursor(NULL, IDC_ARROW);
+    wc.hIcon = LoadIconW(hInstance, MAKEINTRESOURCEW(101));
     RegisterClassW(&wc);
 }
 
 void OpenGroupEditorWindow(HWND parent, std::vector<MedGroup>* targetGroups, HWND notifyHwnd) {
+    (void)parent;
     pOutGroups = targetGroups;
     hNotifyTarget = notifyHwnd;
     trayPhotos.clear();
-    editGroups = targetGroups ? *targetGroups : std::vector<MedGroup>();
-    if (editGroups.empty()) {
-        editGroups.push_back({ L"Medicamento 1", {} });
+
+    if (libraryGroups.empty()) {
+        libraryGroups.push_back({ L"Medicamento 1", {} });
     }
 
     if (!hGeWnd) {
-        hGeWnd = CreateWindowExW(0, L"GroupEditorWndClass", L"Organizador Visual de Cajas y Pastillas (Arrastrar con rat\u00F3n)",
+        hGeWnd = CreateWindowExW(0, L"GroupEditorWndClass", L"Biblioteca Visual de Medicinas (Arrastrar y Asignar a Alarmas)",
             WS_OVERLAPPEDWINDOW | WS_VISIBLE,
-            CW_USEDEFAULT, CW_USEDEFAULT, 820, 560, parent, NULL, GetModuleHandle(NULL), NULL);
+            CW_USEDEFAULT, CW_USEDEFAULT, 920, 620, NULL, NULL, GetModuleHandle(NULL), NULL);
         ShowWindow(hGeWnd, SW_SHOW);
     } else {
-        RebuildGroupNameEdits(hGeWnd);
+        RebuildGroupControls(hGeWnd);
         ShowWindow(hGeWnd, SW_RESTORE);
         SetForegroundWindow(hGeWnd);
         InvalidateRect(hGeWnd, NULL, FALSE);

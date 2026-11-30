@@ -13,6 +13,7 @@
 #pragma comment(lib, "comdlg32.lib")
 
 std::vector<AlarmItem> alarms;
+std::vector<MedGroup> libraryGroups;
 std::wstring homeAddress = L"";
 HWND hMgrWnd = NULL;
 
@@ -308,6 +309,32 @@ static void AddAndSaveDestination(const std::wstring& dest) {
     }
 }
 
+void SaveLibraryGroupsToFile() {
+    std::ofstream file(GetExeDirFile(L"medicinas.txt"), std::ios::binary);
+    if (!file.is_open()) return;
+    file << WideToUtf8(EscapeText(JoinGroups(libraryGroups))) << "\n";
+}
+
+static void LoadLibraryGroupsFromFile() {
+    libraryGroups.clear();
+    std::ifstream file(GetExeDirFile(L"medicinas.txt"), std::ios::binary);
+    if (file.is_open()) {
+        std::string line;
+        if (std::getline(file, line)) {
+            if (!line.empty() && line.back() == '\r') line.pop_back();
+            libraryGroups = SplitGroups(UnescapeText(Utf8ToWide(line)));
+        }
+    }
+    for (const auto& al : alarms) {
+        for (const auto& ag : al.medGroups) {
+            bool found = false;
+            for (const auto& lg : libraryGroups) {
+                if (lg.name == ag.name && lg.photos == ag.photos) { found = true; break; }
+            }
+            if (!found) libraryGroups.push_back(ag);
+        }
+    }
+}
 void SaveAlarmsToFile() {
     std::ofstream file(GetExeDirFile(L"alarmas.txt"), std::ios::binary);
     if (!file.is_open()) return;
@@ -369,6 +396,7 @@ void LoadConfigAndAlarms() {
             alarms.push_back({ h, m, msg, dest, en, tp, 30, {} });
         }
     }
+    LoadLibraryGroupsFromFile();
 }
 static void RefreshAlarmList() {
     if (!hListAlarms) return;
@@ -380,18 +408,18 @@ static void RefreshAlarmList() {
 
         wchar_t line[512] = {};
         if (alarms.at(i).type == 1) {
-            swprintf(line, 512, L"[%s] %02d:%02d (Cita, bus ~%d min -> %s) - %s",
-                alarms.at(i).enabled ? L"ON " : L"OFF",
+            swprintf(line, 512, L"#%d [%s] %02d:%02d (Cita, bus ~%d min -> %s) - %s",
+                (int)(i + 1), alarms.at(i).enabled ? L"ON " : L"OFF",
                 alarms.at(i).hour, alarms.at(i).minute,
                 alarms.at(i).travelMinutes, alarms.at(i).destination.c_str(), preview.c_str());
         } else if (alarms.at(i).type == 2) {
-            swprintf(line, 512, L"[%s] %02d:%02d (Medicinas, %d grupos) - %s",
-                alarms.at(i).enabled ? L"ON " : L"OFF",
+            swprintf(line, 512, L"#%d [%s] %02d:%02d (Medicinas, %d grupos) - %s",
+                (int)(i + 1), alarms.at(i).enabled ? L"ON " : L"OFF",
                 alarms.at(i).hour, alarms.at(i).minute,
                 (int)alarms.at(i).medGroups.size(), preview.c_str());
         } else {
-            swprintf(line, 512, L"[%s] %02d:%02d (Normal) - %s",
-                alarms.at(i).enabled ? L"ON " : L"OFF",
+            swprintf(line, 512, L"#%d [%s] %02d:%02d (Normal) - %s",
+                (int)(i + 1), alarms.at(i).enabled ? L"ON " : L"OFF",
                 alarms.at(i).hour, alarms.at(i).minute,
                 preview.c_str());
         }
@@ -776,6 +804,7 @@ void RegisterAlarmManagerClass(HINSTANCE hInstance) {
     wcMgr.lpszClassName = L"AlarmManagerClass";
     wcMgr.hbrBackground = (HBRUSH)(COLOR_WINDOW + 1);
     wcMgr.hCursor = LoadCursor(NULL, IDC_ARROW);
+    wcMgr.hIcon = LoadIconW(hInstance, MAKEINTRESOURCEW(101));
     RegisterClassW(&wcMgr);
 }
 
@@ -783,7 +812,7 @@ void OpenAlarmManagerWindow(HWND parent) {
     if (!hMgrWnd) {
         hMgrWnd = CreateWindowExW(0, L"AlarmManagerClass", L"Administraci\u00F3n de Alarmas",
             WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU,
-            CW_USEDEFAULT, CW_USEDEFAULT, 505, 515, parent, NULL, GetModuleHandle(NULL), NULL);
+            CW_USEDEFAULT, CW_USEDEFAULT, 505, 515, NULL, NULL, GetModuleHandle(NULL), NULL);
         ShowWindow(hMgrWnd, SW_SHOW);
     } else {
         SetForegroundWindow(hMgrWnd);

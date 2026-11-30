@@ -166,6 +166,7 @@ void RegisterMapViewerClass(HINSTANCE hInstance) {
     wc.lpszClassName = L"MapViewerWebViewClass";
     wc.hbrBackground = (HBRUSH)(COLOR_WINDOW + 1);
     wc.hCursor = LoadCursor(NULL, IDC_ARROW);
+    wc.hIcon = LoadIconW(hInstance, MAKEINTRESOURCEW(101));
     RegisterClassW(&wc);
 }
 

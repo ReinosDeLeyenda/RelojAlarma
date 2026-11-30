@@ -20,12 +20,14 @@ struct AlarmItem {
 };
 
 extern std::vector<AlarmItem> alarms;
+extern std::vector<MedGroup> libraryGroups;
 extern std::wstring homeAddress;
 extern HWND hMainWnd;
 extern HWND hMgrWnd;
 
 void LoadConfigAndAlarms();
 void SaveAlarmsToFile();
+void SaveLibraryGroupsToFile();
 void SaveHomeAddressToFile();
 void UpdateAlarmTravelTime(int alarmIndex, int minutes);
 void TriggerTestAlarm(int alarmIndex);

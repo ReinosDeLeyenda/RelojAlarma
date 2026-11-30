@@ -1,7 +1,7 @@
-#include <gdiplus.h>
-#pragma comment(lib, "gdiplus.lib")
 #include "map_viewer.h"
 #include <windows.h>
+#include <gdiplus.h>
+#pragma comment(lib, "gdiplus.lib")
 #include <commdlg.h>
 #include <string>
 #include <cstdio>

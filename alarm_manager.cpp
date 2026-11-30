@@ -631,7 +631,7 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
                 MessageBoxW(hwnd, L"Direcci\u00F3n de Casa guardada correctamente.", L"Casa fijada", MB_OK | MB_ICONINFORMATION);
             }
         }
-        else if (id == ID_MGR_ADD) {
+                else if (id == ID_MGR_ADD) {
             wchar_t bH[8] = {}, bM[8] = {}, bMsg[512] = {}, bDest[256] = {};
             GetWindowTextW(hMgrEditH, bH, 8);
             GetWindowTextW(hMgrEditM, bM, 8);
@@ -662,19 +662,31 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
                 }
                 SetWindowTextW(hMgrComboDest, dest.c_str());
             }
+            int targetIdx = -1;
+            if (editingIndex >= 0 && editingIndex < (int)alarms.size()) {
+                int oldTravel = alarms.at(editingIndex).travelMinutes;
+                bool oldEnabled = alarms.at(editingIndex).enabled;
+                alarms.at(editingIndex) = { h, m, msg, dest, oldEnabled, tp, (tp == 1 ? (oldTravel > 0 ? oldTravel : 30) : 0), pendingGroups };
+                targetIdx = editingIndex;
+                editingIndex = -1;
+            } else {
+                alarms.push_back({ h, m, msg, dest, true, tp, (tp == 1 ? 30 : 0), pendingGroups });
+                targetIdx = (int)alarms.size() - 1;
+            }
 
-            alarms.push_back({ h, m, msg, dest, true, tp, (tp == 1 ? 30 : 0), pendingGroups });
             pendingGroups.clear();
-        editingIndex = -1;
             SetWindowTextW(hMgrLblPhotos, L"Grupos (Caja + Pastilla): 0");
+            if (hMgrBtnAdd) SetWindowTextW(hMgrBtnAdd, L"A\u00F1adir Alarma");
+            if (hMgrBtnCancelEdit) ShowWindow(hMgrBtnCancelEdit, SW_HIDE);
 
             SaveAlarmsToFile();
             RefreshAlarmList();
             RefreshCopySourceCombo();
+            if (targetIdx >= 0) SendMessageW(hListAlarms, LB_SETCURSEL, targetIdx, 0);
             InvalidateRect(hMainWnd, NULL, FALSE);
 
-            if (tp == 1) {
-                OpenGoogleMapsTransitRoute(dest, h, m, (int)alarms.size() - 1);
+            if (tp == 1 && targetIdx >= 0) {
+                OpenGoogleMapsTransitRoute(dest, h, m, targetIdx);
             }
         }
         else if (id == ID_MGR_TOGGLE) {

@@ -58,8 +58,20 @@ void RemoveTrayIcon() {
 }
 
 void RestoreFromTray(HWND hwnd) {
-    ShowWindow(hwnd, SW_RESTORE);
+    if (IsIconic(hwnd) || !IsWindowVisible(hwnd)) {
+        ShowWindow(hwnd, SW_RESTORE);
+    }
     SetForegroundWindow(hwnd);
+}
+
+void BringAlarmToFrontMaximized(HWND hwnd) {
+    ShowWindow(hwnd, SW_MAXIMIZE);
+    SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+    SetForegroundWindow(hwnd);
+}
+
+void ClearAlarmTopMost(HWND hwnd) {
+    SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
 }
 HWND hBtnManage, hBtnFont, hComboSound, hBtnAudio, hBtnTest, hBtnOptions, hBtnStopBig, hBtnRouteBig;
 
@@ -91,7 +103,7 @@ void TriggerTestAlarm(int alarmIndex) {
     ringTicks = 0;
     alarmStartTime = GetTickCount64();
 
-    RestoreFromTray(hMainWnd);
+    BringAlarmToFrontMaximized(hMainWnd);
     ShowWindow(hBtnStopBig, SW_SHOW);
     if (alarms[ alarmIndex ].type == 1) ShowWindow(hBtnRouteBig, SW_SHOW);
     if (soundMode == 2 && !customAudioPath.empty()) StartCustomAudio();
@@ -186,7 +198,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
 
     case WM_TRAYICON: {
         if (lParam == WM_LBUTTONDBLCLK) {
-            RestoreFromTray(hwnd);
+            BringAlarmToFrontMaximized(hwnd);
         } else if (lParam == WM_RBUTTONUP) {
             POINT pt;
             GetCursorPos(&pt);
@@ -198,7 +210,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             int cmd = TrackPopupMenu(hMenu, TPM_RETURNCMD | TPM_NONOTIFY, pt.x, pt.y, 0, hwnd, NULL);
             DestroyMenu(hMenu);
             if (cmd == ID_TRAY_OPEN) {
-                RestoreFromTray(hwnd);
+                BringAlarmToFrontMaximized(hwnd);
             } else if (cmd == ID_TRAY_EXIT) {
                 RemoveTrayIcon();
                 DestroyWindow(hwnd);
@@ -223,6 +235,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             StopCustomAudio();
             ShowWindow(hBtnStopBig, SW_HIDE);
             ShowWindow(hBtnRouteBig, SW_HIDE);
+            ClearAlarmTopMost(hwnd);
         }
         else if (id == ID_BTN_ROUTEBIG) {
             if (activeRingingIndex >= 0 && activeRingingIndex < (int)alarms.size()) {
@@ -349,7 +362,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                         alarmStartTime = GetTickCount64();
                         lastTriggeredHour = st.wHour;
                         lastTriggeredMinute = st.wMinute;
-                        RestoreFromTray(hwnd);
+                        BringAlarmToFrontMaximized(hwnd);
                         ShowWindow(hBtnStopBig, SW_SHOW);
                         if (alarms[ i ].type == 1) ShowWindow(hBtnRouteBig, SW_SHOW);
                         if (soundMode == 2 && !customAudioPath.empty()) StartCustomAudio();
@@ -365,6 +378,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             StopCustomAudio();
             ShowWindow(hBtnStopBig, SW_HIDE);
             ShowWindow(hBtnRouteBig, SW_HIDE);
+            ClearAlarmTopMost(hwnd);
         }
 
         if (isTestingSound && (GetTickCount64() - testStartTime >= MAX_ALARM_DURATION_MS)) {

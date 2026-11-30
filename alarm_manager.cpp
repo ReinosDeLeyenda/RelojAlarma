@@ -16,7 +16,9 @@ static HWND hMgrEditHome = NULL;
 static HWND hMgrEditH = NULL;
 static HWND hMgrEditM = NULL;
 static HWND hMgrComboType = NULL;
+static HWND hMgrComboDest = NULL;
 static HWND hMgrEditMsg = NULL;
+static std::vector<std::wstring> savedDestinations;
 
 #define ID_MGR_LIST     201
 #define ID_MGR_H        202
@@ -29,6 +31,7 @@ static HWND hMgrEditMsg = NULL;
 #define ID_MGR_HOME     209
 #define ID_MGR_SAVEHOME 210
 #define ID_MGR_ROUTE    211
+#define ID_MGR_DEST     212
 
 static std::string WideToUtf8(const std::wstring& wstr) {
     if (wstr.empty()) return "";
@@ -46,10 +49,17 @@ static std::wstring Utf8ToWide(const std::string& str) {
     return std::wstring(buf.data());
 }
 
+static std::wstring TrimWString(const std::wstring& s) {
+    size_t start = s.find_first_not_of(L" \t\r\n");
+    if (start == std::wstring::npos) return L"";
+    size_t end = s.find_last_not_of(L" \t\r\n");
+    return s.substr(start, end - start + 1);
+}
+
 static std::wstring UrlEncodeUtf8(const std::wstring& wstr) {
     std::string utf8 = WideToUtf8(wstr);
     std::wstring encoded;
-    wchar_t hexBuf[ 8 ];
+    wchar_t hexBuf = {};
     for (unsigned char c : utf8) {
         if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
             (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '~') {
@@ -65,13 +75,21 @@ static std::wstring UrlEncodeUtf8(const std::wstring& wstr) {
 }
 
 void OpenGoogleMapsTransitRoute(const std::wstring& destination) {
+    std::wstring destClean = TrimWString(destination);
+    if (destClean.empty()) {
+        MessageBoxW(NULL, L"Escribe o elige un destino primero.", L"Falta destino", MB_OK | MB_ICONWARNING);
+        return;
+    }
+
     std::wstring url = L"https://google.com";
-    if (!homeAddress.empty()) {
-        url += L"&origin=" + UrlEncodeUtf8(homeAddress);
+    url += L"&travelmode=transit";
+
+    std::wstring homeClean = TrimWString(homeAddress);
+    if (!homeClean.empty()) {
+        url += L"&origin=" + UrlEncodeUtf8(homeClean);
     }
-    if (!destination.empty()) {
-        url += L"&destination=" + UrlEncodeUtf8(destination);
-    }
+    url += L"&destination=" + UrlEncodeUtf8(destClean);
+
     ShellExecuteW(NULL, L"open", url.c_str(), NULL, NULL, SW_SHOWNORMAL);
 }
 
@@ -86,7 +104,7 @@ static std::wstring GetExeDirFile(const std::wstring& filename) {
     return filename;
 }
 
-static std::wstring EscapeNewlines(std::wstring s) {
+static std::wstring EscapeText(std::wstring s) {
     std::wstring out;
     for (wchar_t c : s) {
         if (c == L'\r') continue;
@@ -97,14 +115,14 @@ static std::wstring EscapeNewlines(std::wstring s) {
     return out;
 }
 
-static std::wstring UnescapeNewlines(const std::wstring& s) {
+static std::wstring UnescapeText(const std::wstring& s) {
     std::wstring out;
     for (size_t i = 0; i < s.size(); ++i) {
-        if (s[ i ] == L'\\' && i + 1 < s.size() && s[ i + 1 ] == L'n') {
+        if (s.at(i) == L'\\' && i + 1 < s.size() && s.at(i + 1) == L'n') {
             out += L'\n';
             i++;
         } else {
-            out += s[ i ];
+            out += s.at(i);
         }
     }
     return out;
@@ -115,8 +133,6 @@ void SaveHomeAddressToFile() {
     if (!file.is_open()) return;
     file << WideToUtf8(homeAddress) << "\n";
 }
-
-static std::vector<std::wstring> savedDestinations;
 
 static void LoadDestinations() {
     savedDestinations.clear();
@@ -159,18 +175,20 @@ void SaveAlarmsToFile() {
              << a.type << "|"
              << a.hour << "|"
              << a.minute << "|"
-             << WideToUtf8(EscapeNewlines(a.message)) << "\n";
+             << WideToUtf8(EscapeText(a.destination)) << "|"
+             << WideToUtf8(EscapeText(a.message)) << "\n";
     }
 }
 
 void LoadConfigAndAlarms() {
     LoadDestinations();
+
     std::ifstream cfg(GetExeDirFile(L"config.txt"), std::ios::binary);
     if (cfg.is_open()) {
         std::string line;
         if (std::getline(cfg, line)) {
             if (!line.empty() && line.back() == '\r') line.pop_back();
-            homeAddress = Utf8ToWide(line);
+            homeAddress = TrimWString(Utf8ToWide(line));
         }
     }
 
@@ -216,24 +234,30 @@ void LoadConfigAndAlarms() {
         }
     }
 }
-
 static void RefreshAlarmList() {
     if (!hListAlarms) return;
     SendMessageW(hListAlarms, LB_RESETCONTENT, 0, 0);
     for (size_t i = 0; i < alarms.size(); ++i) {
-        std::wstring preview = alarms[ i ].message;
+        std::wstring preview = alarms.at(i).message;
         std::replace(preview.begin(), preview.end(), L'\n', L' ');
         std::replace(preview.begin(), preview.end(), L'\r', L' ');
 
         const wchar_t* typeLabel = L"Normal";
-        if (alarms[ i ].type == 1) typeLabel = L"Cita cerca";
-        else if (alarms[ i ].type == 2) typeLabel = L"Cita lejos";
+        if (alarms.at(i).type == 1) typeLabel = L"Cita cerca";
+        else if (alarms.at(i).type == 2) typeLabel = L"Cita lejos";
 
-        wchar_t line[ 512 ];
-        swprintf(line, 512, L"[%s] %02d:%02d (%s) - %s",
-            alarms[ i ].enabled ? L"ON " : L"OFF",
-            alarms[ i ].hour, alarms[ i ].minute,
-            typeLabel, preview.c_str());
+        wchar_t line = {};
+        if (alarms.at(i).type > 0 && !alarms.at(i).destination.empty()) {
+            swprintf(line, 512, L"[%s] %02d:%02d (%s -> %s) - %s",
+                alarms.at(i).enabled ? L"ON " : L"OFF",
+                alarms.at(i).hour, alarms.at(i).minute,
+                typeLabel, alarms.at(i).destination.c_str(), preview.c_str());
+        } else {
+            swprintf(line, 512, L"[%s] %02d:%02d (%s) - %s",
+                alarms.at(i).enabled ? L"ON " : L"OFF",
+                alarms.at(i).hour, alarms.at(i).minute,
+                typeLabel, preview.c_str());
+        }
         SendMessageW(hListAlarms, LB_ADDSTRING, 0, (LPARAM)line);
     }
 }
@@ -241,7 +265,7 @@ static void RefreshAlarmList() {
 static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
     switch (uMsg) {
     case WM_CREATE: {
-        CreateWindowW(L"STATIC", L"Direcci\u00F3n de Casa (origen para autob\u00FAs / tranv\u00EDa):", WS_VISIBLE | WS_CHILD,
+        CreateWindowW(L"STATIC", L"Direcci\u00F3n de Casa (obligatoria para calcular ruta):", WS_VISIBLE | WS_CHILD,
             15, 10, 420, 20, hwnd, NULL, NULL, NULL);
 
         hMgrEditHome = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", homeAddress.c_str(),
@@ -252,51 +276,62 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
             368, 32, 104, 26, hwnd, (HMENU)ID_MGR_SAVEHOME, NULL, NULL);
 
         CreateWindowW(L"STATIC", L"Hora (HH : MM) y Tipo:", WS_VISIBLE | WS_CHILD,
-            15, 70, 220, 20, hwnd, NULL, NULL, NULL);
+            15, 68, 220, 20, hwnd, NULL, NULL, NULL);
 
         hMgrEditH = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"09",
             WS_VISIBLE | WS_CHILD | ES_NUMBER | ES_CENTER,
-            15, 94, 38, 26, hwnd, (HMENU)ID_MGR_H, NULL, NULL);
+            15, 92, 38, 26, hwnd, (HMENU)ID_MGR_H, NULL, NULL);
         SendMessageW(hMgrEditH, EM_SETLIMITTEXT, 2, 0);
 
         CreateWindowW(L"STATIC", L":", WS_VISIBLE | WS_CHILD | SS_CENTER,
-            55, 96, 12, 22, hwnd, NULL, NULL, NULL);
+            55, 94, 12, 22, hwnd, NULL, NULL, NULL);
 
         hMgrEditM = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"00",
             WS_VISIBLE | WS_CHILD | ES_NUMBER | ES_CENTER,
-            69, 94, 38, 26, hwnd, (HMENU)ID_MGR_M, NULL, NULL);
+            69, 92, 38, 26, hwnd, (HMENU)ID_MGR_M, NULL, NULL);
         SendMessageW(hMgrEditM, EM_SETLIMITTEXT, 2, 0);
 
         hMgrComboType = CreateWindowW(L"COMBOBOX", L"",
             WS_VISIBLE | WS_CHILD | CBS_DROPDOWNLIST,
-            118, 94, 130, 120, hwnd, (HMENU)ID_MGR_TYPE, NULL, NULL);
+            118, 92, 130, 120, hwnd, (HMENU)ID_MGR_TYPE, NULL, NULL);
         SendMessageW(hMgrComboType, CB_ADDSTRING, 0, (LPARAM)L"Normal");
         SendMessageW(hMgrComboType, CB_ADDSTRING, 0, (LPARAM)L"Cita cerca");
         SendMessageW(hMgrComboType, CB_ADDSTRING, 0, (LPARAM)L"Cita lejos");
         SendMessageW(hMgrComboType, CB_SETCURSEL, 0, 0);
 
         CreateWindowW(L"BUTTON", L"A\u00F1adir Alarma", WS_VISIBLE | WS_CHILD,
-            342, 92, 130, 30, hwnd, (HMENU)ID_MGR_ADD, NULL, NULL);
+            342, 90, 130, 30, hwnd, (HMENU)ID_MGR_ADD, NULL, NULL);
 
-        CreateWindowW(L"STATIC", L"Mensaje (o destino de la cita si es Cita cerca/lejos):", WS_VISIBLE | WS_CHILD,
-            15, 130, 420, 20, hwnd, NULL, NULL, NULL);
+        CreateWindowW(L"STATIC", L"Destino (elige de tu historial o escribe cualquier direcci\u00F3n):", WS_VISIBLE | WS_CHILD,
+            15, 128, 440, 20, hwnd, NULL, NULL, NULL);
 
-        hMgrEditMsg = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"Hospital Universitario Araba",
+        hMgrComboDest = CreateWindowW(L"COMBOBOX", L"",
+            WS_VISIBLE | WS_CHILD | CBS_DROPDOWN | CBS_AUTOHSCROLL | WS_VSCROLL,
+            15, 150, 457, 180, hwnd, (HMENU)ID_MGR_DEST, NULL, NULL);
+        for (const auto& d : savedDestinations) {
+            SendMessageW(hMgrComboDest, CB_ADDSTRING, 0, (LPARAM)d.c_str());
+        }
+        EnableWindow(hMgrComboDest, FALSE);
+
+        CreateWindowW(L"STATIC", L"Texto del aviso (notas adicionales):", WS_VISIBLE | WS_CHILD,
+            15, 184, 420, 20, hwnd, NULL, NULL, NULL);
+
+        hMgrEditMsg = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"Es hora de aspirina",
             WS_VISIBLE | WS_CHILD | ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL,
-            15, 152, 457, 68, hwnd, (HMENU)ID_MGR_MSG, NULL, NULL);
+            15, 206, 457, 56, hwnd, (HMENU)ID_MGR_MSG, NULL, NULL);
 
         hListAlarms = CreateWindowExW(WS_EX_CLIENTEDGE, L"LISTBOX", L"",
             WS_VISIBLE | WS_CHILD | LBS_NOTIFY | WS_VSCROLL,
-            15, 232, 457, 135, hwnd, (HMENU)ID_MGR_LIST, NULL, NULL);
+            15, 272, 457, 125, hwnd, (HMENU)ID_MGR_LIST, NULL, NULL);
 
         CreateWindowW(L"BUTTON", L"Activar / Desactivar", WS_VISIBLE | WS_CHILD,
-            15, 376, 145, 30, hwnd, (HMENU)ID_MGR_TOGGLE, NULL, NULL);
+            15, 406, 145, 30, hwnd, (HMENU)ID_MGR_TOGGLE, NULL, NULL);
 
         CreateWindowW(L"BUTTON", L"Eliminar", WS_VISIBLE | WS_CHILD,
-            168, 376, 95, 30, hwnd, (HMENU)ID_MGR_DEL, NULL, NULL);
+            168, 406, 95, 30, hwnd, (HMENU)ID_MGR_DEL, NULL, NULL);
 
         CreateWindowW(L"BUTTON", L"Ruta Google Maps", WS_VISIBLE | WS_CHILD,
-            271, 376, 201, 30, hwnd, (HMENU)ID_MGR_ROUTE, NULL, NULL);
+            271, 406, 201, 30, hwnd, (HMENU)ID_MGR_ROUTE, NULL, NULL);
 
         RefreshAlarmList();
         break;
@@ -304,24 +339,54 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
 
     case WM_COMMAND: {
         int id = LOWORD(wParam);
-        if (id == ID_MGR_SAVEHOME) {
-            wchar_t bHome[ 256 ] = {};
+        int code = HIWORD(wParam);
+
+        if (id == ID_MGR_TYPE && code == CBN_SELCHANGE) {
+            int tp = (int)SendMessageW(hMgrComboType, CB_GETCURSEL, 0, 0);
+            EnableWindow(hMgrComboDest, tp > 0);
+        }
+        else if (id == ID_MGR_SAVEHOME) {
+            wchar_t bHome = {};
             GetWindowTextW(hMgrEditHome, bHome, 256);
-            homeAddress = bHome;
-            SaveHomeAddressToFile();
-            MessageBoxW(hwnd, L"Direcci\u00F3n de Casa guardada correctamente.", L"Casa fijada", MB_OK | MB_ICONINFORMATION);
+            std::wstring trimmed = TrimWString(bHome);
+            if (trimmed.empty()) {
+                MessageBoxW(hwnd, L"No puedes fijar una direcci\u00F3n de Casa en blanco.\nEscribe tu calle y ciudad.", L"Direcci\u00F3n vac\u00EDa", MB_OK | MB_ICONWARNING);
+            } else {
+                homeAddress = trimmed;
+                SetWindowTextW(hMgrEditHome, homeAddress.c_str());
+                SaveHomeAddressToFile();
+                MessageBoxW(hwnd, L"Direcci\u00F3n de Casa guardada correctamente.", L"Casa fijada", MB_OK | MB_ICONINFORMATION);
+            }
         }
         else if (id == ID_MGR_ADD) {
-            wchar_t bH[ 8 ] = {}, bM[ 8 ] = {}, bMsg[ 512 ] = {};
+            wchar_t bH = {}, bM = {}, bMsg = {}, bDest = {};
             GetWindowTextW(hMgrEditH, bH, 8);
             GetWindowTextW(hMgrEditM, bM, 8);
             GetWindowTextW(hMgrEditMsg, bMsg, 512);
+            GetWindowTextW(hMgrComboDest, bDest, 256);
 
             int h = (std::max)(0, (std::min)(23, _wtoi(bH)));
             int m = (std::max)(0, (std::min)(59, _wtoi(bM)));
             int tp = (int)SendMessageW(hMgrComboType, CB_GETCURSEL, 0, 0);
-            std::wstring msg = bMsg;
-            if (msg.empty()) msg = (tp == 0) ? L"Alarma" : L"M\u00E9dico";
+            std::wstring dest = TrimWString(bDest);
+            std::wstring msg = TrimWString(bMsg);
+
+            if (tp > 0 && dest.empty()) {
+                MessageBoxW(hwnd, L"Para una alarma de Cita debes elegir o escribir un Destino.", L"Falta destino", MB_OK | MB_ICONWARNING);
+                break;
+            }
+            if (msg.empty()) {
+                msg = (tp == 0) ? L"Alarma" : dest;
+            }
+
+            if (tp > 0) {
+                AddAndSaveDestination(dest);
+                SendMessageW(hMgrComboDest, CB_RESETCONTENT, 0, 0);
+                for (const auto& d : savedDestinations) {
+                    SendMessageW(hMgrComboDest, CB_ADDSTRING, 0, (LPARAM)d.c_str());
+                }
+                SetWindowTextW(hMgrComboDest, dest.c_str());
+            }
 
             alarms.push_back({ h, m, msg, dest, true, tp });
             SaveAlarmsToFile();
@@ -331,7 +396,7 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
         else if (id == ID_MGR_TOGGLE) {
             int sel = (int)SendMessageW(hListAlarms, LB_GETCURSEL, 0, 0);
             if (sel >= 0 && sel < (int)alarms.size()) {
-                alarms[ sel ].enabled = !alarms[ sel ].enabled;
+                alarms.at(sel).enabled = !alarms.at(sel).enabled;
                 SaveAlarmsToFile();
                 RefreshAlarmList();
                 SendMessageW(hListAlarms, LB_SETCURSEL, sel, 0);
@@ -349,12 +414,12 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
         }
         else if (id == ID_MGR_ROUTE) {
             int sel = (int)SendMessageW(hListAlarms, LB_GETCURSEL, 0, 0);
-            if (sel >= 0 && sel < (int)alarms.size()) {
-                OpenGoogleMapsTransitRoute(alarms[ sel ].message);
+            if (sel >= 0 && sel < (int)alarms.size() && !alarms.at(sel).destination.empty()) {
+                OpenGoogleMapsTransitRoute(alarms.at(sel).destination);
             } else {
-                wchar_t bMsg[ 512 ] = {};
-                GetWindowTextW(hMgrEditMsg, bMsg, 512);
-                OpenGoogleMapsTransitRoute(bMsg);
+                wchar_t bDest = {};
+                GetWindowTextW(hMgrComboDest, bDest, 256);
+                OpenGoogleMapsTransitRoute(bDest);
             }
         }
         break;
@@ -382,7 +447,7 @@ void OpenAlarmManagerWindow(HWND parent) {
     if (!hMgrWnd) {
         hMgrWnd = CreateWindowExW(0, L"AlarmManagerClass", L"Administraci\u00F3n de Alarmas",
             WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU,
-            CW_USEDEFAULT, CW_USEDEFAULT, 505, 455, parent, NULL, GetModuleHandle(NULL), NULL);
+            CW_USEDEFAULT, CW_USEDEFAULT, 505, 485, parent, NULL, GetModuleHandle(NULL), NULL);
         ShowWindow(hMgrWnd, SW_SHOW);
     } else {
         SetForegroundWindow(hMgrWnd);

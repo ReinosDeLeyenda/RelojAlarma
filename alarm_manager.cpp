@@ -76,21 +76,50 @@ static std::wstring UrlEncodeUtf8(const std::wstring& wstr) {
     return encoded;
 }
 
-void OpenGoogleMapsTransitRoute(const std::wstring& destination) {
+static long long GetNextAlarmUnixTimestamp(int targetHour, int targetMinute) {
+    std::time_t now = std::time(nullptr);
+    std::tm localTm = {};
+    localtime_s(&localTm, &now);
+
+    int nowMins = localTm.tm_hour * 60 + localTm.tm_min;
+    int targetMins = targetHour * 60 + targetMinute;
+
+    localTm.tm_hour = targetHour;
+    localTm.tm_min = targetMinute;
+    localTm.tm_sec = 0;
+
+    std::time_t targetTime = std::mktime(&localTm);
+    if (targetMins <= nowMins) {
+        targetTime += 86400;
+    }
+    return (long long)targetTime;
+}
+
+void OpenGoogleMapsTransitRoute(const std::wstring& destination, int arrivalHour, int arrivalMinute) {
     std::wstring destClean = TrimWString(destination);
     if (destClean.empty()) {
         MessageBoxW(NULL, L"Escribe o elige un destino primero.", L"Falta destino", MB_OK | MB_ICONWARNING);
         return;
     }
 
+    std::wstring homeClean = TrimWString(homeAddress);
+    std::wstring originEnc = homeClean.empty() ? L"" : UrlEncodeUtf8(homeClean);
+    std::wstring destEnc = UrlEncodeUtf8(destClean);
+
     std::wstring url = L"https://";
     url += L"www.";
     url += L"google.";
-    url += L"com/maps/dir/?api=1";std::wstring homeClean = TrimWString(homeAddress);
-    if (!homeClean.empty()) {
-        url += L"&origin=" + UrlEncodeUtf8(homeClean);
+    url += L"com/maps/dir/";
+    url += originEnc + L"/" + destEnc + L"/";
+
+    if (arrivalHour >= 0 && arrivalHour <= 23 && arrivalMinute >= 0 && arrivalMinute <= 59) {
+        long long ts = GetNextAlarmUnixTimestamp(arrivalHour, arrivalMinute);
+        wchar_t dataBuf[128] = {};
+        swprintf(dataBuf, 128, L"data=!4m6!4m5!2m3!6e1!7e2!8j%lld!3e3", ts);
+        url += dataBuf;
+    } else {
+        url += L"data=!4m2!4m1!3e3";
     }
-    url += L"&destination=" + UrlEncodeUtf8(destClean);
 
     ShowMapWebView(hMainWnd, url);
 }
@@ -421,17 +450,22 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
         else if (id == ID_MGR_ROUTE) {
             int sel = (int)SendMessageW(hListAlarms, LB_GETCURSEL, 0, 0);
             if (sel >= 0 && sel < (int)alarms.size() && !alarms.at(sel).destination.empty()) {
-                OpenGoogleMapsTransitRoute(alarms.at(sel).destination);
+                OpenGoogleMapsTransitRoute(alarms.at(sel).destination, alarms.at(sel).hour, alarms.at(sel).minute);
             } else {
-                wchar_t bDest[256] = {};
+                wchar_t bH[8] = {}, bM[8] = {}, bDest[256] = {};
+                GetWindowTextW(hMgrEditH, bH, 8);
+                GetWindowTextW(hMgrEditM, bM, 8);
                 GetWindowTextW(hMgrComboDest, bDest, 256);
+                int h = (std::max)(0, (std::min)(23, _wtoi(bH)));
+                int m = (std::max)(0, (std::min)(59, _wtoi(bM)));
+
                 AddAndSaveDestination(bDest);
                 SendMessageW(hMgrComboDest, CB_RESETCONTENT, 0, 0);
                 for (const auto& d : savedDestinations) {
                     SendMessageW(hMgrComboDest, CB_ADDSTRING, 0, (LPARAM)d.c_str());
                 }
                 SetWindowTextW(hMgrComboDest, bDest);
-                OpenGoogleMapsTransitRoute(bDest);
+                OpenGoogleMapsTransitRoute(bDest, h, m);
             }
         }
         break;

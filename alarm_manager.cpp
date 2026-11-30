@@ -535,7 +535,7 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
                 SetWindowTextW(hMgrComboDest, dest.c_str());
             }
 
-            alarms.push_back({ h, m, msg, dest, true, tp, (tp == 1 ? 30 : 0), pendingPhotos });
+            alarms.push_back({ h, m, msg, dest, true, tp, (tp == 1 ? 30 : 0), pendingGroups });
             pendingGroups.clear();
             SetWindowTextW(hMgrLblPhotos, L"Grupos (Caja + Pastilla): 0");
 
@@ -582,7 +582,7 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
                 std::wstring dest = (tp == 1) ? TrimWString(bDest) : L"";
                 std::wstring msg = TrimWString(bMsg);
                 if (msg.empty()) msg = (tp == 1) ? dest : L"Alarma";
-                AlarmItem temp = { h, m, msg, dest, true, tp, (tp == 1 ? 30 : 0), pendingPhotos };
+                AlarmItem temp = { h, m, msg, dest, true, tp, (tp == 1 ? 30 : 0), pendingGroups };
                 OpenGoogleCalendarEvent(temp);
             }
         }

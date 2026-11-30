@@ -128,7 +128,7 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
             392, 36, 80, 26, hwnd, (HMENU)ID_MGR_ADD, NULL, NULL);
 
         hListAlarms = CreateWindowExW(WS_EX_CLIENTEDGE, L"LISTBOX", L"",
-            WS_VISIBLE | WS_CHILD | LBS_NOTIFY | LBS_VSCROLL,
+            WS_VISIBLE | WS_CHILD | LBS_NOTIFY | WS_VSCROLL,
             15, 75, 457, 175, hwnd, (HMENU)ID_MGR_LIST, NULL, NULL);
 
         CreateWindowW(L"BUTTON", L"Activar / Desactivar", WS_VISIBLE | WS_CHILD,

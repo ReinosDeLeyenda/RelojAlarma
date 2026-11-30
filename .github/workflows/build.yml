@@ -28,7 +28,6 @@ jobs:
       - name: Compilar proyecto C++
         run: |
           cl.exe /utf-8 /EHsc /O2 /DUNICODE /D_UNICODE /I"packages\Microsoft.Web.WebView2\build\native\include" *.cpp /Fe:RelojAlarma.exe /link /SUBSYSTEM:WINDOWS "packages\Microsoft.Web.WebView2\build\native\x64\WebView2LoaderStatic.lib" ole32.lib oleaut32.lib advapi32.lib version.lib
-          copy /Y "packages\Microsoft.Web.WebView2\build\native\x64\WebView2Loader.dll" .
 
       - name: Subir ejecutable como Artifact
         uses: actions/upload-artifact@v5
@@ -36,7 +35,6 @@ jobs:
           name: RelojAlarma-Windows
           path: |
             RelojAlarma.exe
-            WebView2Loader.dll
 
       - name: Detectar "version x.x.x" en el commit
         id: check_version
@@ -60,4 +58,3 @@ jobs:
           body: "Compilación automática generada a partir del commit: ${{ github.event.head_commit.message }}"
           files: |
             RelojAlarma.exe
-            WebView2Loader.dll

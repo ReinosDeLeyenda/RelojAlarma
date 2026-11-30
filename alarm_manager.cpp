@@ -146,7 +146,9 @@ void OpenGoogleCalendarEvent(const AlarmItem& item) {
     }
 
     std::wstring url = L"https://";
-    url += L"://google.com";
+    url += L"calendar.";
+    url += L"google.";
+    url += L"com/calendar/render?action=TEMPLATE";
     url += L"&text=" + UrlEncodeUtf8(title);
     url += L"&dates=" + std::wstring(startBuf) + L"/" + std::wstring(endBuf);
     if (!item.destination.empty()) {

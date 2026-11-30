@@ -1,3 +1,4 @@
+#include "options_window.h"
 #include <shellapi.h>
 #pragma comment(lib, "shell32.lib")
 #include "group_editor.h"
@@ -60,7 +61,7 @@ void RestoreFromTray(HWND hwnd) {
     ShowWindow(hwnd, SW_RESTORE);
     SetForegroundWindow(hwnd);
 }
-HWND hBtnManage, hBtnFont, hComboSound, hBtnAudio, hBtnTest, hBtnStopBig, hBtnRouteBig;
+HWND hBtnManage, hBtnFont, hComboSound, hBtnAudio, hBtnTest, hBtnOptions, hBtnStopBig, hBtnRouteBig;
 
 #define ID_BTN_MANAGE   101
 #define ID_BTN_FONT     102
@@ -69,16 +70,18 @@ HWND hBtnManage, hBtnFont, hComboSound, hBtnAudio, hBtnTest, hBtnStopBig, hBtnRo
 #define ID_BTN_TEST     105
 #define ID_BTN_STOPBIG  106
 #define ID_BTN_ROUTEBIG 107
+#define ID_BTN_OPTIONS  108
 
 void RepositionMainControls(int width, int height) {
     int barY = height - 42;
     if (barY < 50) barY = 50;
 
-    MoveWindow(hBtnManage, 20, barY, 115, 28, TRUE);
-    MoveWindow(hBtnFont, 143, barY, 80, 28, TRUE);
-    MoveWindow(hComboSound, 231, barY, 165, 120, TRUE);
-    MoveWindow(hBtnAudio, 404, barY, 70, 28, TRUE);
-    MoveWindow(hBtnTest, 482, barY, 70, 28, TRUE);
+    MoveWindow(hBtnManage, 15, barY, 95, 28, TRUE);
+    MoveWindow(hBtnFont, 116, barY, 72, 28, TRUE);
+    MoveWindow(hComboSound, 194, barY, 150, 120, TRUE);
+    MoveWindow(hBtnAudio, 350, barY, 64, 28, TRUE);
+    MoveWindow(hBtnTest, 420, barY, 64, 28, TRUE);
+    MoveWindow(hBtnOptions, 490, barY, 82, 28, TRUE);
 
     int totalW = (std::min)(620, width - 40);
     int gap = 15;
@@ -116,7 +119,10 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
         EnableWindow(hBtnAudio, FALSE);
 
         hBtnTest = CreateWindowW(L"BUTTON", L"Probar",
-            WS_VISIBLE | WS_CHILD, 482, 360, 70, 28, hwnd, (HMENU)ID_BTN_TEST, NULL, NULL);
+            WS_VISIBLE | WS_CHILD, 420, 360, 64, 28, hwnd, (HMENU)ID_BTN_TEST, NULL, NULL);
+
+        hBtnOptions = CreateWindowW(L"BUTTON", L"Opciones...",
+            WS_VISIBLE | WS_CHILD, 490, 360, 82, 28, hwnd, (HMENU)ID_BTN_OPTIONS, NULL, NULL);
 
         HFONT hBtnFontBig = CreateFontW(22, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
             DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
@@ -175,7 +181,10 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
         int id = LOWORD(wParam);
         int code = HIWORD(wParam);
 
-        if (id == ID_BTN_MANAGE) {
+        if (id == ID_BTN_OPTIONS) {
+            OpenOptionsWindow(hwnd);
+        }
+        else if (id == ID_BTN_MANAGE) {
             OpenAlarmManagerWindow(hwnd);
         }
         else if (id == ID_BTN_STOPBIG) {
@@ -470,7 +479,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
         if (W > 680) {
             int activeCount = 0;
             for (const auto& a : alarms) if (a.enabled) activeCount++;
-            RECT rectStatus = { 560, H - 42, W - 20, H - 14 };
+            RECT rectStatus = { 580, H - 42, W - 20, H - 14 };
             wchar_t statusText[ 64 ];
             swprintf(statusText, 64, L"Alarmas activas: %d", activeCount);
             DrawCenteredText(memDC, rectStatus, statusText, 16, activeCount > 0 ? RGB(80, 220, 120) : RGB(140, 140, 140));
@@ -518,6 +527,8 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow) {
     
     RegisterAlarmManagerClass(hInstance);
     RegisterGroupEditorClass(hInstance);
+    RegisterOptionsClass(hInstance);
+    LoadOptionsFromFile();
     RegisterMapViewerClass(hInstance);
 
     DWORD style = WS_OVERLAPPEDWINDOW;
@@ -532,7 +543,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow) {
 
     if (hMainWnd == NULL) return 0;
 
-    ShowWindow(hMainWnd, nCmdShow);
+    ShowWindow(hMainWnd, optStartMinimized ? SW_HIDE : nCmdShow);
 
     MSG msg = {};
     while (GetMessage(&msg, NULL, 0, 0) > 0) {

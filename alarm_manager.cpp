@@ -83,11 +83,9 @@ void OpenGoogleMapsTransitRoute(const std::wstring& destination) {
     }
 
     std::wstring url = L"https://";
-    url += L"://google.com";
-    url += L"/maps/dir/?api=1";
-    url += L"&travelmode=transit";
-
-    std::wstring homeClean = TrimWString(homeAddress);
+    url += L"www.";
+    url += L"google.";
+    url += L"com/maps/dir/?api=1";std::wstring homeClean = TrimWString(homeAddress);
     if (!homeClean.empty()) {
         url += L"&origin=" + UrlEncodeUtf8(homeClean);
     }
@@ -308,11 +306,15 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
         CreateWindowW(L"STATIC", L"Destino (elige de tu historial o escribe cualquier direcci\u00F3n):", WS_VISIBLE | WS_CHILD,
             15, 128, 440, 20, hwnd, NULL, NULL, NULL);
 
+        LoadDestinations();
         hMgrComboDest = CreateWindowW(L"COMBOBOX", L"",
             WS_VISIBLE | WS_CHILD | CBS_DROPDOWN | CBS_AUTOHSCROLL | WS_VSCROLL,
             15, 150, 457, 180, hwnd, (HMENU)ID_MGR_DEST, NULL, NULL);
         for (const auto& d : savedDestinations) {
             SendMessageW(hMgrComboDest, CB_ADDSTRING, 0, (LPARAM)d.c_str());
+        }
+        if (!savedDestinations.empty()) {
+            SendMessageW(hMgrComboDest, CB_SETCURSEL, (WPARAM)(savedDestinations.size() - 1), 0);
         }
         EnableWindow(hMgrComboDest, TRUE);
 
@@ -422,6 +424,12 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
             } else {
                 wchar_t bDest[256] = {};
                 GetWindowTextW(hMgrComboDest, bDest, 256);
+                AddAndSaveDestination(bDest);
+                SendMessageW(hMgrComboDest, CB_RESETCONTENT, 0, 0);
+                for (const auto& d : savedDestinations) {
+                    SendMessageW(hMgrComboDest, CB_ADDSTRING, 0, (LPARAM)d.c_str());
+                }
+                SetWindowTextW(hMgrComboDest, bDest);
                 OpenGoogleMapsTransitRoute(bDest);
             }
         }

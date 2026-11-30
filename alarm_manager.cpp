@@ -33,17 +33,17 @@ static HWND hMgrEditMsg = NULL;
 static std::string WideToUtf8(const std::wstring& wstr) {
     if (wstr.empty()) return "";
     int size = WideCharToMultiByte(CP_UTF8, 0, wstr.c_str(), -1, NULL, 0, NULL, NULL);
-    std::string res(size - 1, 0);
-    WideCharToMultiByte(CP_UTF8, 0, wstr.c_str(), -1, res.data(), size, NULL, NULL);
-    return res;
+    std::vector<char> buf(size, 0);
+    WideCharToMultiByte(CP_UTF8, 0, wstr.c_str(), -1, buf.data(), size, NULL, NULL);
+    return std::string(buf.data());
 }
 
 static std::wstring Utf8ToWide(const std::string& str) {
     if (str.empty()) return L"";
     int size = MultiByteToWideChar(CP_UTF8, 0, str.c_str(), -1, NULL, 0);
-    std::wstring res(size - 1, 0);
-    MultiByteToWideChar(CP_UTF8, 0, str.c_str(), -1, res.data(), size);
-    return res;
+    std::vector<wchar_t> buf(size, 0);
+    MultiByteToWideChar(CP_UTF8, 0, str.c_str(), -1, buf.data(), size);
+    return std::wstring(buf.data());
 }
 
 static std::wstring UrlEncodeUtf8(const std::wstring& wstr) {

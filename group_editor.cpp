@@ -18,8 +18,6 @@ static std::vector<HWND> groupNameEdits;
 static std::vector<HWND> groupDelBtns;
 static std::vector<HWND> groupLeftBtns;
 static std::vector<HWND> groupRightBtns;
-static std::vector<HWND> groupLeftBtns;
-static std::vector<HWND> groupRightBtns;
 
 // Estado de arrastre con el ratón
 static bool isDragging = false;

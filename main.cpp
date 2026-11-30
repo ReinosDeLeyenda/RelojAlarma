@@ -1,3 +1,5 @@
+#include <shellapi.h>
+#pragma comment(lib, "shell32.lib")
 #include "group_editor.h"
 #include "map_viewer.h"
 #include <windows.h>
@@ -27,6 +29,37 @@ int lastTriggeredHour = -1;
 bool isTestingSound = false;
 
 HWND hMainWnd = NULL;
+#define WM_TRAYICON     (WM_USER + 50)
+#define ID_TRAY_ICON    1001
+#define ID_TRAY_OPEN    1002
+#define ID_TRAY_EXIT    1003
+
+NOTIFYICONDATAW nid = {};
+bool trayAdded = false;
+
+void AddTrayIcon(HWND hwnd) {
+    if (trayAdded) return;
+    nid.cbSize = sizeof(NOTIFYICONDATAW);
+    nid.hWnd = hwnd;
+    nid.uID = ID_TRAY_ICON;
+    nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
+    nid.uCallbackMessage = WM_TRAYICON;
+    nid.hIcon = LoadIcon(NULL, IDI_APPLICATION);
+    wcscpy_s(nid.szTip, L"Reloj y Alarma Digital");
+    Shell_NotifyIconW(NIM_ADD, &nid);
+    trayAdded = true;
+}
+
+void RemoveTrayIcon() {
+    if (!trayAdded) return;
+    Shell_NotifyIconW(NIM_DELETE, &nid);
+    trayAdded = false;
+}
+
+void RestoreFromTray(HWND hwnd) {
+    ShowWindow(hwnd, SW_RESTORE);
+    SetForegroundWindow(hwnd);
+}
 HWND hBtnManage, hBtnFont, hComboSound, hBtnAudio, hBtnTest, hBtnStopBig, hBtnRouteBig;
 
 #define ID_BTN_MANAGE   101
@@ -61,6 +94,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
     switch (uMsg) {
     case WM_CREATE: {
         SetTimer(hwnd, 1, 500, NULL);
+        AddTrayIcon(hwnd);
         LoadConfigAndAlarms();
 
         hBtnManage = CreateWindowW(L"BUTTON", L"Alarmas...",
@@ -100,9 +134,41 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
     }
 
     case WM_SIZE: {
+        if (wParam == SIZE_MINIMIZED) {
+            ShowWindow(hwnd, SW_HIDE);
+            break;
+        }
         RepositionMainControls(LOWORD(lParam), HIWORD(lParam));
         InvalidateRect(hwnd, NULL, FALSE);
         break;
+    }
+
+    case WM_CLOSE: {
+        ShowWindow(hwnd, SW_HIDE);
+        return 0;
+    }
+
+    case WM_TRAYICON: {
+        if (lParam == WM_LBUTTONDBLCLK) {
+            RestoreFromTray(hwnd);
+        } else if (lParam == WM_RBUTTONUP) {
+            POINT pt;
+            GetCursorPos(&pt);
+            HMENU hMenu = CreatePopupMenu();
+            AppendMenuW(hMenu, MF_STRING, ID_TRAY_OPEN, L"Abrir Reloj");
+            AppendMenuW(hMenu, MF_SEPARATOR, 0, NULL);
+            AppendMenuW(hMenu, MF_STRING, ID_TRAY_EXIT, L"Salir del programa");
+            SetForegroundWindow(hwnd);
+            int cmd = TrackPopupMenu(hMenu, TPM_RETURNCMD | TPM_NONOTIFY, pt.x, pt.y, 0, hwnd, NULL);
+            DestroyMenu(hMenu);
+            if (cmd == ID_TRAY_OPEN) {
+                RestoreFromTray(hwnd);
+            } else if (cmd == ID_TRAY_EXIT) {
+                RemoveTrayIcon();
+                DestroyWindow(hwnd);
+            }
+        }
+        return 0;
     }
 
     case WM_COMMAND: {
@@ -244,6 +310,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                         alarmStartTime = GetTickCount64();
                         lastTriggeredHour = st.wHour;
                         lastTriggeredMinute = st.wMinute;
+                        RestoreFromTray(hwnd);
                         ShowWindow(hBtnStopBig, SW_SHOW);
                         if (alarms[ i ].type == 1) ShowWindow(hBtnRouteBig, SW_SHOW);
                         if (soundMode == 2 && !customAudioPath.empty()) StartCustomAudio();
@@ -427,6 +494,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
     }
 
     case WM_DESTROY:
+        RemoveTrayIcon();
         StopCustomAudio();
         KillTimer(hwnd, 1);
         PostQuitMessage(0);

@@ -9,7 +9,8 @@ struct AlarmItem {
     std::wstring message;
     std::wstring destination;
     bool enabled;
-    int type; // 0: Normal, 1: Cita cerca, 2: Cita lejos
+    int type; // 0: Normal, 1: Cita
+    int travelMinutes; // Duración estimada del trayecto en bus
 };
 
 extern std::vector<AlarmItem> alarms;
@@ -20,6 +21,7 @@ extern HWND hMgrWnd;
 void LoadConfigAndAlarms();
 void SaveAlarmsToFile();
 void SaveHomeAddressToFile();
-void OpenGoogleMapsTransitRoute(const std::wstring& destination, int arrivalHour = -1, int arrivalMinute = -1);
+void UpdateAlarmTravelTime(int alarmIndex, int minutes);
+void OpenGoogleMapsTransitRoute(const std::wstring& destination, int arrivalHour = -1, int arrivalMinute = -1, int alarmIndex = -1);
 void RegisterAlarmManagerClass(HINSTANCE hInstance);
 void OpenAlarmManagerWindow(HWND parent);

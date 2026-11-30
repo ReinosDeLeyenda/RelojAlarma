@@ -95,7 +95,17 @@ static long long GetNextAlarmUnixTimestamp(int targetHour, int targetMinute) {
     return (long long)targetTime;
 }
 
-void OpenGoogleMapsTransitRoute(const std::wstring& destination, int arrivalHour, int arrivalMinute) {
+void UpdateAlarmTravelTime(int alarmIndex, int minutes) {
+    if (alarmIndex >= 0 && alarmIndex < (int)alarms.size()) {
+        alarms.at(alarmIndex).travelMinutes = minutes;
+        SaveAlarmsToFile();
+        if (hMgrWnd) {
+            SendMessageW(hMgrWnd, WM_USER + 1, 0, 0);
+        }
+    }
+}
+
+void OpenGoogleMapsTransitRoute(const std::wstring& destination, int arrivalHour, int arrivalMinute, int alarmIndex) {
     std::wstring destClean = TrimWString(destination);
     if (destClean.empty()) {
         MessageBoxW(NULL, L"Escribe o elige un destino primero.", L"Falta destino", MB_OK | MB_ICONWARNING);
@@ -121,7 +131,7 @@ void OpenGoogleMapsTransitRoute(const std::wstring& destination, int arrivalHour
         url += L"data=!4m2!4m1!3e3";
     }
 
-    ShowMapWebView(hMainWnd, url);
+    ShowMapWebView(hMainWnd, url, alarmIndex);
 }
 
 static std::wstring GetExeDirFile(const std::wstring& filename) {
@@ -207,7 +217,7 @@ void SaveAlarmsToFile() {
              << a.hour << "|"
              << a.minute << "|"
              << WideToUtf8(EscapeText(a.destination)) << "|"
-             << WideToUtf8(EscapeText(a.message)) << "\n";
+             << WideToUtf8(EscapeText(a.message)) << "|" << a.travelMinutes << "\n";
     }
 }
 
@@ -226,7 +236,7 @@ void LoadConfigAndAlarms() {
     alarms.clear();
     std::ifstream file(GetExeDirFile(L"alarmas.txt"), std::ios::binary);
     if (!file.is_open()) {
-        alarms.push_back({ 9, 0, L"Es hora de aspirina", L"", true, 0 });
+        alarms.push_back({ 9, 0, L"Es hora de aspirina", L"", true, 0, 0 });
         SaveAlarmsToFile();
         return;
     }
@@ -241,27 +251,36 @@ void LoadConfigAndAlarms() {
             if (line.at(i) == '|') sep.push_back(i);
         }
 
-        if (sep.size() >= 5) {
+        if (sep.size() >= 6) {
+            bool en = (std::stoi(line.substr(0, sep.at(0))) != 0);
+            int tp = std::stoi(line.substr(sep.at(0) + 1, sep.at(1) - sep.at(0) - 1));
+            int h = std::stoi(line.substr(sep.at(1) + 1, sep.at(2) - sep.at(1) - 1));
+            int m = std::stoi(line.substr(sep.at(2) + 1, sep.at(3) - sep.at(2) - 1));
+            std::wstring dest = UnescapeText(Utf8ToWide(line.substr(sep.at(3) + 1, sep.at(4) - sep.at(3) - 1)));
+            std::wstring msg = UnescapeText(Utf8ToWide(line.substr(sep.at(4) + 1, sep.at(5) - sep.at(4) - 1)));
+            int trav = std::stoi(line.substr(sep.at(5) + 1));
+            alarms.push_back({ h, m, msg, dest, en, tp, trav });
+        } else if (sep.size() == 5) {
             bool en = (std::stoi(line.substr(0, sep.at(0))) != 0);
             int tp = std::stoi(line.substr(sep.at(0) + 1, sep.at(1) - sep.at(0) - 1));
             int h = std::stoi(line.substr(sep.at(1) + 1, sep.at(2) - sep.at(1) - 1));
             int m = std::stoi(line.substr(sep.at(2) + 1, sep.at(3) - sep.at(2) - 1));
             std::wstring dest = UnescapeText(Utf8ToWide(line.substr(sep.at(3) + 1, sep.at(4) - sep.at(3) - 1)));
             std::wstring msg = UnescapeText(Utf8ToWide(line.substr(sep.at(4) + 1)));
-            alarms.push_back({ h, m, msg, dest, en, tp });
+            alarms.push_back({ h, m, msg, dest, en, tp, 30 });
         } else if (sep.size() == 4) {
             bool en = (std::stoi(line.substr(0, sep.at(0))) != 0);
             int tp = std::stoi(line.substr(sep.at(0) + 1, sep.at(1) - sep.at(0) - 1));
             int h = std::stoi(line.substr(sep.at(1) + 1, sep.at(2) - sep.at(1) - 1));
             int m = std::stoi(line.substr(sep.at(2) + 1, sep.at(3) - sep.at(2) - 1));
             std::wstring msg = UnescapeText(Utf8ToWide(line.substr(sep.at(3) + 1)));
-            alarms.push_back({ h, m, msg, (tp > 0 ? msg : L""), en, tp });
+            alarms.push_back({ h, m, msg, (tp > 0 ? msg : L""), en, tp, 30 });
         } else if (sep.size() == 3) {
             bool en = (std::stoi(line.substr(0, sep.at(0))) != 0);
             int h = std::stoi(line.substr(sep.at(0) + 1, sep.at(1) - sep.at(0) - 1));
             int m = std::stoi(line.substr(sep.at(1) + 1, sep.at(2) - sep.at(1) - 1));
             std::wstring msg = UnescapeText(Utf8ToWide(line.substr(sep.at(2) + 1)));
-            alarms.push_back({ h, m, msg, L"", en, 0 });
+            alarms.push_back({ h, m, msg, L"", en, 0, 0 });
         }
     }
 }
@@ -279,10 +298,10 @@ static void RefreshAlarmList() {
 
         wchar_t line[512] = {};
         if (alarms.at(i).type > 0 && !alarms.at(i).destination.empty()) {
-            swprintf(line, 512, L"[%s] %02d:%02d (%s -> %s) - %s",
+            swprintf(line, 512, L"[%s] %02d:%02d (%s, bus ~%d min -> %s) - %s",
                 alarms.at(i).enabled ? L"ON " : L"OFF",
                 alarms.at(i).hour, alarms.at(i).minute,
-                typeLabel, alarms.at(i).destination.c_str(), preview.c_str());
+                typeLabel, alarms.at(i).travelMinutes, alarms.at(i).destination.c_str(), preview.c_str());
         } else {
             swprintf(line, 512, L"[%s] %02d:%02d (%s) - %s",
                 alarms.at(i).enabled ? L"ON " : L"OFF",
@@ -423,7 +442,8 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
                 SetWindowTextW(hMgrComboDest, dest.c_str());
             }
 
-            alarms.push_back({ h, m, msg, dest, true, tp });
+            alarms.push_back({ h, m, msg, dest, true, tp, 30 });
+            if (tp > 0) { OpenGoogleMapsTransitRoute(dest, h, m, (int)alarms.size() - 1); }
             SaveAlarmsToFile();
             RefreshAlarmList();
             InvalidateRect(hMainWnd, NULL, FALSE);
@@ -450,7 +470,7 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
         else if (id == ID_MGR_ROUTE) {
             int sel = (int)SendMessageW(hListAlarms, LB_GETCURSEL, 0, 0);
             if (sel >= 0 && sel < (int)alarms.size() && !alarms.at(sel).destination.empty()) {
-                OpenGoogleMapsTransitRoute(alarms.at(sel).destination, alarms.at(sel).hour, alarms.at(sel).minute);
+                OpenGoogleMapsTransitRoute(alarms.at(sel).destination, alarms.at(sel).hour, alarms.at(sel).minute, sel);
             } else {
                 wchar_t bH[8] = {}, bM[8] = {}, bDest[256] = {};
                 GetWindowTextW(hMgrEditH, bH, 8);
@@ -470,6 +490,10 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
         }
         break;
     }
+
+    case WM_USER + 1:
+        RefreshAlarmList();
+        return 0;
 
     case WM_CLOSE:
         DestroyWindow(hwnd);

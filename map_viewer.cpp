@@ -1,4 +1,5 @@
 #include "map_viewer.h"
+#include "alarm_manager.h"
 #include "WebView2.h"
 #include "WebView2EnvironmentOptions.h"
 #include <wrl.h>
@@ -12,6 +13,7 @@ static HWND hMapWnd = NULL;
 static ComPtr<ICoreWebView2Controller> webviewController;
 static ComPtr<ICoreWebView2> webviewWindow;
 static std::wstring pendingUrl;
+static int currentAlarmIdx = -1;
 static std::wstring statusMessage = L"Iniciando visor de mapas...";
 static bool webviewReady = false;
 
@@ -38,6 +40,40 @@ static void ResizeWebView(HWND hwnd) {
     }
 }
 
+static void ExtractTransitDurationFromPage(HWND hwnd) {
+    if (!webviewWindow || currentAlarmIdx < 0) return;
+
+    // Script JS que busca el primer tiempo de trayecto en la lista de rutas de Google Maps (ej. "1 h 15 min" o "35 min")
+    const wchar_t* js = LR"(
+        (function() {
+            const text = document.body.innerText || '';
+            const m = text.match(/(?:(\d+)\s*h(?:\s*(\d+)\s*min)?|(\d+)\s*min)/i);
+            if (!m) return -1;
+            if (m) {
+                const hrs = parseInt(m, 10) || 0;
+                const mins = parseInt(m, 10) || 0;
+                return hrs * 60 + mins;
+            }
+            return parseInt(m, 10) || -1;
+        })();
+    )";
+
+    webviewWindow->ExecuteScript(js,
+        Callback<ICoreWebView2ExecuteScriptCompletedHandler>(
+            [hwnd](HRESULT errorCode, LPCWSTR resultObjectAsJson) -> HRESULT {
+                if (SUCCEEDED(errorCode) && resultObjectAsJson) {
+                    int mins = _wtoi(resultObjectAsJson);
+                    if (mins > 0 && mins < 600 && currentAlarmIdx >= 0) {
+                        UpdateAlarmTravelTime(currentAlarmIdx, mins);
+                        wchar_t title[256] = {};
+                        swprintf(title, 256, L"Ruta Google Maps - Trayecto detectado: %d min", mins);
+                        SetWindowTextW(hwnd, title);
+                    }
+                }
+                return S_OK;
+            }).Get());
+}
+
 static void InitWebView(HWND hwnd) {
     webviewReady = false;
     SetTimer(hwnd, 99, 8000, NULL);
@@ -48,48 +84,36 @@ static void InitWebView(HWND hwnd) {
     auto options = Microsoft::WRL::Make<CoreWebView2EnvironmentOptions>();
     options->put_AdditionalBrowserArguments(L"--disable-gpu --disable-gpu-compositing");
 
-    HRESULT hr = CreateCoreWebView2EnvironmentWithOptions(nullptr, userData.c_str(), options.Get(),
+    CreateCoreWebView2EnvironmentWithOptions(nullptr, userData.c_str(), options.Get(),
         Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
             [hwnd](HRESULT result, ICoreWebView2Environment* env) -> HRESULT {
-                if (FAILED(result) || !env) {
-                    wchar_t err[160] = {};
-                    swprintf(err, 160, L"Fallo Environment WebView2: 0x%08X", result);
-                    statusMessage = err;
-                    InvalidateRect(hwnd, NULL, TRUE);
-                    return result;
-                }
+                if (FAILED(result) || !env) return result;
 
                 env->CreateCoreWebView2Controller(hwnd,
                     Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
                         [hwnd](HRESULT result, ICoreWebView2Controller* controller) -> HRESULT {
-                            if (FAILED(result) || !controller) {
-                                wchar_t err[160] = {};
-                                swprintf(err, 160, L"Fallo Controller WebView2: 0x%08X", result);
-                                statusMessage = err;
-                                InvalidateRect(hwnd, NULL, TRUE);
-                                return result;
-                            }
+                            if (FAILED(result) || !controller) return result;
                             webviewReady = true;
                             KillTimer(hwnd, 99);
                             webviewController = controller;
                             webviewController->get_CoreWebView2(&webviewWindow);
                             ResizeWebView(hwnd);
 
+                            // Cuando termine de cargar la página, esperar 3s a que rendericen los horarios y extraer duración
+                            webviewWindow->add_NavigationCompleted(
+                                Callback<ICoreWebView2NavigationCompletedEventHandler>(
+                                    [hwnd](ICoreWebView2*, ICoreWebView2NavigationCompletedEventArgs*) -> HRESULT {
+                                        SetTimer(hwnd, 100, 3000, NULL);
+                                        return S_OK;
+                                    }).Get(), nullptr);
+
                             if (webviewWindow && !pendingUrl.empty()) {
-                                SetWindowTextW(hwnd, pendingUrl.c_str());
                                 webviewWindow->Navigate(pendingUrl.c_str());
                             }
                             return S_OK;
                         }).Get());
                 return S_OK;
             }).Get());
-
-    if (FAILED(hr)) {
-        wchar_t err[160] = {};
-        swprintf(err, 160, L"Error llamando a WebView2Loader: 0x%08X", hr);
-        statusMessage = err;
-        InvalidateRect(hwnd, NULL, TRUE);
-    }
 }
 
 static LRESULT CALLBACK MapWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
@@ -114,10 +138,11 @@ static LRESULT CALLBACK MapWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM l
         if (wParam == 99) {
             KillTimer(hwnd, 99);
             if (!webviewReady) {
-                statusMessage = L"WebView2 no respondi\u00F3. Abriendo en navegador...";
-                InvalidateRect(hwnd, NULL, TRUE);
                 ShellExecuteW(NULL, L"open", pendingUrl.c_str(), NULL, NULL, SW_SHOWNORMAL);
             }
+        } else if (wParam == 100) {
+            KillTimer(hwnd, 100);
+            ExtractTransitDurationFromPage(hwnd);
         }
         return 0;
 
@@ -144,11 +169,12 @@ void RegisterMapViewerClass(HINSTANCE hInstance) {
     RegisterClassW(&wc);
 }
 
-void ShowMapWebView(HWND parent, const std::wstring& url) {
+void ShowMapWebView(HWND parent, const std::wstring& url, int alarmIndex) {
     (void)parent;
     pendingUrl = url;
+    currentAlarmIdx = alarmIndex;
     if (!hMapWnd) {
-        hMapWnd = CreateWindowExW(0, L"MapViewerWebViewClass", pendingUrl.c_str(),
+        hMapWnd = CreateWindowExW(0, L"MapViewerWebViewClass", L"Ruta en Transporte P\u00FAblico - Calculando tiempo...",
             WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT, CW_USEDEFAULT, 1024, 720,
             NULL, NULL, GetModuleHandle(NULL), NULL);
@@ -160,7 +186,6 @@ void ShowMapWebView(HWND parent, const std::wstring& url) {
         SetForegroundWindow(hMapWnd);
         ResizeWebView(hMapWnd);
         if (webviewWindow) {
-            SetWindowTextW(hMapWnd, pendingUrl.c_str());
             webviewWindow->Navigate(pendingUrl.c_str());
         }
     }

@@ -8,6 +8,7 @@ struct AlarmItem {
     int minute;
     std::wstring message;
     bool enabled;
+    int type; // 0: Normal, 1: Cita cerca, 2: Cita lejos
 };
 
 extern std::vector<AlarmItem> alarms;

@@ -11,9 +11,15 @@
 #pragma comment(lib, "comdlg32.lib")
 #pragma comment(lib, "winmm.lib")
 
+const ULONGLONG MAX_ALARM_DURATION_MS = 5ULL * 60ULL * 1000ULL;
+
 int activeRingingIndex = -1;
+std::wstring activeAlertText = L"";
+ULONGLONG activeMaxDurationMs = MAX_ALARM_DURATION_MS;
+
 int ringTicks = 0;
 ULONGLONG alarmStartTime = 0;
+ULONGLONG testStartTime = 0;
 int lastTriggeredMinute = -1;
 int lastTriggeredHour = -1;
 
@@ -92,8 +98,8 @@ void PlayAlarmStep(int tick) {
         int cycle = (tick / 24) % 4;
         int step = tick % 24;
 
-        int baseFreqs[4] = { 420, 580, 740, 500 };
-        int freq = (std::min)(2100, baseFreqs[cycle] + step * 55);
+        int baseFreqs[ 4 ] = { 420, 580, 740, 500 };
+        int freq = (std::min)(2100, baseFreqs[ cycle ] + step * 55);
         int dur = (std::max)(65, 190 - step * 4);
 
         if (cycle == 0) {
@@ -217,7 +223,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
         }
         else if (id == ID_BTN_AUDIO) {
             OPENFILENAMEW ofn = { sizeof(OPENFILENAMEW) };
-            wchar_t fileName[MAX_PATH] = L"";
+            wchar_t fileName[ MAX_PATH ] = L"";
             ofn.hwndOwner = hwnd;
             ofn.lpstrFilter = L"Audio (MP3, WAV)\0*.mp3;*.wav\0Todos los archivos\0*.*\0";
             ofn.lpstrFile = fileName;
@@ -237,6 +243,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             } else {
                 isTestingSound = true;
                 ringTicks = 0;
+                testStartTime = GetTickCount64();
                 SetWindowTextW(hBtnTest, L"Parar");
                 if (soundMode == 2 && !customAudioPath.empty()) StartCustomAudio();
                 else PlayAlarmStep(ringTicks++);
@@ -252,13 +259,62 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
 
         if (activeRingingIndex == -1 && st.wSecond == 0) {
             if (lastTriggeredHour != st.wHour || lastTriggeredMinute != st.wMinute) {
+                int nowMins = st.wHour * 60 + st.wMinute;
+
                 for (size_t i = 0; i < alarms.size(); ++i) {
-                    if (alarms[i].enabled && alarms[i].hour == st.wHour && alarms[i].minute == st.wMinute) {
+                    if (!alarms[ i ].enabled) continue;
+
+                    int alarmMins = alarms[ i ].hour * 60 + alarms[ i ].minute;
+                    int diff = (alarmMins - nowMins + 1440) % 1440;
+
+                    bool trigger = false;
+                    wchar_t buf[ 512 ] = {};
+                    ULONGLONG duration = MAX_ALARM_DURATION_MS;
+
+                    if (alarms[ i ].type == 0 && diff == 0) {
+                        trigger = true;
+                        swprintf(buf, 512, L"%02d:%02d\n%s", alarms[ i ].hour, alarms[ i ].minute, alarms[ i ].message.c_str());
+                        duration = 5ULL * 60ULL * 1000ULL;
+                    }
+                    else if (alarms[ i ].type == 1) { // Cita cerca
+                        if (diff == 60) {
+                            trigger = true;
+                            swprintf(buf, 512, L"Cita en %s a las %02d:%02d", alarms[ i ].message.c_str(), alarms[ i ].hour, alarms[ i ].minute);
+                            duration = 60ULL * 1000ULL;
+                        } else if (diff == 45) {
+                            trigger = true;
+                            swprintf(buf, 512, L"Tendr\u00EDas que prepararte\n(Cita en %s a las %02d:%02d)", alarms[ i ].message.c_str(), alarms[ i ].hour, alarms[ i ].minute);
+                            duration = 60ULL * 1000ULL;
+                        } else if (diff == 30) {
+                            trigger = true;
+                            swprintf(buf, 512, L"Ve saliendo\n(Cita en %s a las %02d:%02d)", alarms[ i ].message.c_str(), alarms[ i ].hour, alarms[ i ].minute);
+                            duration = 60ULL * 1000ULL;
+                        }
+                    }
+                    else if (alarms[ i ].type == 2) { // Cita lejos
+                        if (diff == 120) {
+                            trigger = true;
+                            swprintf(buf, 512, L"Cita en %s a las %02d:%02d", alarms[ i ].message.c_str(), alarms[ i ].hour, alarms[ i ].minute);
+                            duration = 60ULL * 1000ULL;
+                        } else if (diff == 105) {
+                            trigger = true;
+                            swprintf(buf, 512, L"Tendr\u00EDas que prepararte\n(Cita en %s a las %02d:%02d)", alarms[ i ].message.c_str(), alarms[ i ].hour, alarms[ i ].minute);
+                            duration = 60ULL * 1000ULL;
+                        } else if (diff == 90) {
+                            trigger = true;
+                            swprintf(buf, 512, L"Ve saliendo\n(Cita en %s a las %02d:%02d)", alarms[ i ].message.c_str(), alarms[ i ].hour, alarms[ i ].minute);
+                            duration = 60ULL * 1000ULL;
+                        }
+                    }
+
+                    if (trigger) {
                         if (isTestingSound) {
                             isTestingSound = false;
                             SetWindowTextW(hBtnTest, L"Probar");
                         }
                         activeRingingIndex = (int)i;
+                        activeAlertText = buf;
+                        activeMaxDurationMs = duration;
                         ringTicks = 0;
                         alarmStartTime = GetTickCount64();
                         lastTriggeredHour = st.wHour;
@@ -271,11 +327,18 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             }
         }
 
-        if (activeRingingIndex != -1 && (GetTickCount64() - alarmStartTime >= 300000ULL)) {
+        if (activeRingingIndex != -1 && (GetTickCount64() - alarmStartTime >= activeMaxDurationMs)) {
             activeRingingIndex = -1;
             ringTicks = 0;
             StopCustomAudio();
             ShowWindow(hBtnStopBig, SW_HIDE);
+        }
+
+        if (isTestingSound && (GetTickCount64() - testStartTime >= MAX_ALARM_DURATION_MS)) {
+            isTestingSound = false;
+            ringTicks = 0;
+            StopCustomAudio();
+            SetWindowTextW(hBtnTest, L"Probar");
         }
 
         if (activeRingingIndex != -1 || isTestingSound) {
@@ -314,20 +377,14 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             RECT alertBox = { margin, margin, W - margin, usableH - 75 };
             DrawBox(memDC, alertBox, RGB(180, 20, 20), RGB(255, 230, 80));
 
-            wchar_t fullAlert[512];
-            swprintf(fullAlert, 512, L"%02d:%02d\n%s",
-                alarms[activeRingingIndex].hour,
-                alarms[activeRingingIndex].minute,
-                alarms[activeRingingIndex].message.c_str());
-
             RECT textArea = { alertBox.left + 20, alertBox.top + 15, alertBox.right - 20, alertBox.bottom - 15 };
-            int alertFontSize = (std::max)(36, (std::min)(usableH / 5, W / 11));
-            DrawCenteredText(memDC, textArea, fullAlert, alertFontSize, RGB(255, 255, 255), true);
+            int alertFontSize = (std::max)(32, (std::min)(usableH / 6, W / 13));
+            DrawCenteredText(memDC, textArea, activeAlertText, alertFontSize, RGB(255, 255, 255), true);
         } else {
             SYSTEMTIME st;
             GetLocalTime(&st);
 
-            wchar_t bufH[4], bufM[4], bufS[4];
+            wchar_t bufH[ 4 ], bufM[ 4 ], bufS[ 4 ];
             swprintf(bufH, 4, L"%02d", st.wHour);
             swprintf(bufM, 4, L"%02d", st.wMinute);
             swprintf(bufS, 4, L"%02d", st.wSecond);
@@ -364,7 +421,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             int activeCount = 0;
             for (const auto& a : alarms) if (a.enabled) activeCount++;
             RECT rectStatus = { 560, H - 42, W - 20, H - 14 };
-            wchar_t statusText[64];
+            wchar_t statusText[ 64 ];
             swprintf(statusText, 64, L"Alarmas activas: %d", activeCount);
             DrawCenteredText(memDC, rectStatus, statusText, 16, activeCount > 0 ? RGB(80, 220, 120) : RGB(140, 140, 140));
         }

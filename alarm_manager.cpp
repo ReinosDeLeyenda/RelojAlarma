@@ -59,7 +59,7 @@ static std::wstring TrimWString(const std::wstring& s) {
 static std::wstring UrlEncodeUtf8(const std::wstring& wstr) {
     std::string utf8 = WideToUtf8(wstr);
     std::wstring encoded;
-    wchar_t hexBuf = {};
+    wchar_t hexBuf[8] = {};
     for (unsigned char c : utf8) {
         if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
             (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '~') {
@@ -246,7 +246,7 @@ static void RefreshAlarmList() {
         if (alarms.at(i).type == 1) typeLabel = L"Cita cerca";
         else if (alarms.at(i).type == 2) typeLabel = L"Cita lejos";
 
-        wchar_t line = {};
+        wchar_t line[512] = {};
         if (alarms.at(i).type > 0 && !alarms.at(i).destination.empty()) {
             swprintf(line, 512, L"[%s] %02d:%02d (%s -> %s) - %s",
                 alarms.at(i).enabled ? L"ON " : L"OFF",
@@ -346,7 +346,7 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
             EnableWindow(hMgrComboDest, tp > 0);
         }
         else if (id == ID_MGR_SAVEHOME) {
-            wchar_t bHome = {};
+            wchar_t bHome[256] = {};
             GetWindowTextW(hMgrEditHome, bHome, 256);
             std::wstring trimmed = TrimWString(bHome);
             if (trimmed.empty()) {
@@ -359,7 +359,7 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
             }
         }
         else if (id == ID_MGR_ADD) {
-            wchar_t bH = {}, bM = {}, bMsg = {}, bDest = {};
+            wchar_t bH[8] = {}, bM[8] = {}, bMsg[512] = {}, bDest[256] = {};
             GetWindowTextW(hMgrEditH, bH, 8);
             GetWindowTextW(hMgrEditM, bM, 8);
             GetWindowTextW(hMgrEditMsg, bMsg, 512);
@@ -417,7 +417,7 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
             if (sel >= 0 && sel < (int)alarms.size() && !alarms.at(sel).destination.empty()) {
                 OpenGoogleMapsTransitRoute(alarms.at(sel).destination);
             } else {
-                wchar_t bDest = {};
+                wchar_t bDest[256] = {};
                 GetWindowTextW(hMgrComboDest, bDest, 256);
                 OpenGoogleMapsTransitRoute(bDest);
             }

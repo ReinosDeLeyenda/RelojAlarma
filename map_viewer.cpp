@@ -2,6 +2,7 @@
 #include "WebView2.h"
 #include <wrl.h>
 #include <shlobj.h>
+#include <cstdio>
 
 using namespace Microsoft::WRL;
 
@@ -20,26 +21,44 @@ static std::wstring GetWebViewUserDataFolder() {
     return L"RelojAlarmaWebView2";
 }
 
+static void ResizeWebView(HWND hwnd) {
+    if (webviewController) {
+        RECT bounds;
+        GetClientRect(hwnd, &bounds);
+        if (bounds.right > 0 && bounds.bottom > 0) {
+            webviewController->put_Bounds(bounds);
+            webviewController->put_IsVisible(TRUE);
+        }
+    }
+}
+
 static void InitWebView(HWND hwnd) {
+    CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     std::wstring userData = GetWebViewUserDataFolder();
 
-    CreateCoreWebView2EnvironmentWithOptions(nullptr, userData.c_str(), nullptr,
+    HRESULT hr = CreateCoreWebView2EnvironmentWithOptions(nullptr, userData.c_str(), nullptr,
         Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
             [hwnd](HRESULT result, ICoreWebView2Environment* env) -> HRESULT {
-                if (FAILED(result) || !env) return result;
+                if (FAILED(result) || !env) {
+                    wchar_t err[128] = {};
+                    swprintf(err, 128, L"Error creando entorno WebView2 (0x%08X).\nAseg\u00FArate de tener Microsoft Edge WebView2 Runtime instalado.", result);
+                    MessageBoxW(hwnd, err, L"Error WebView2", MB_OK | MB_ICONERROR);
+                    return result;
+                }
 
                 env->CreateCoreWebView2Controller(hwnd,
                     Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
                         [hwnd](HRESULT result, ICoreWebView2Controller* controller) -> HRESULT {
-                            if (controller != nullptr) {
-                                webviewController = controller;
-                                webviewController->get_CoreWebView2(&webviewWindow);
+                            if (FAILED(result) || !controller) {
+                                wchar_t err[128] = {};
+                                swprintf(err, 128, L"Error creando controlador WebView2 (0x%08X).", result);
+                                MessageBoxW(hwnd, err, L"Error WebView2", MB_OK | MB_ICONERROR);
+                                return result;
                             }
-                            if (webviewController) {
-                                RECT bounds;
-                                GetClientRect(hwnd, &bounds);
-                                webviewController->put_Bounds(bounds);
-                            }
+                            webviewController = controller;
+                            webviewController->get_CoreWebView2(&webviewWindow);
+                            ResizeWebView(hwnd);
+
                             if (webviewWindow && !pendingUrl.empty()) {
                                 webviewWindow->Navigate(pendingUrl.c_str());
                             }
@@ -47,16 +66,18 @@ static void InitWebView(HWND hwnd) {
                         }).Get());
                 return S_OK;
             }).Get());
+
+    if (FAILED(hr)) {
+        wchar_t err[128] = {};
+        swprintf(err, 128, L"No se pudo iniciar WebView2 (0x%08X).", hr);
+        MessageBoxW(hwnd, err, L"Error WebView2", MB_OK | MB_ICONERROR);
+    }
 }
 
 static LRESULT CALLBACK MapWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
     switch (uMsg) {
     case WM_SIZE:
-        if (webviewController != nullptr) {
-            RECT bounds;
-            GetClientRect(hwnd, &bounds);
-            webviewController->put_Bounds(bounds);
-        }
+        ResizeWebView(hwnd);
         return 0;
 
     case WM_CLOSE:
@@ -83,17 +104,20 @@ void RegisterMapViewerClass(HINSTANCE hInstance) {
 }
 
 void ShowMapWebView(HWND parent, const std::wstring& url) {
+    (void)parent;
     pendingUrl = url;
     if (!hMapWnd) {
         hMapWnd = CreateWindowExW(0, L"MapViewerWebViewClass", L"Ruta en Transporte P\u00FAblico - Google Maps",
-            WS_OVERLAPPEDWINDOW,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT, CW_USEDEFAULT, 1024, 720,
-            parent, NULL, GetModuleHandle(NULL), NULL);
+            NULL, NULL, GetModuleHandle(NULL), NULL);
         ShowWindow(hMapWnd, SW_SHOW);
+        UpdateWindow(hMapWnd);
         InitWebView(hMapWnd);
     } else {
         ShowWindow(hMapWnd, SW_RESTORE);
         SetForegroundWindow(hMapWnd);
+        ResizeWebView(hMapWnd);
         if (webviewWindow) {
             webviewWindow->Navigate(pendingUrl.c_str());
         }

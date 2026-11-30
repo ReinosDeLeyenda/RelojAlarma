@@ -177,7 +177,7 @@ void LoadConfigAndAlarms() {
     alarms.clear();
     std::ifstream file(GetExeDirFile(L"alarmas.txt"), std::ios::binary);
     if (!file.is_open()) {
-        alarms.push_back({ 9, 0, L"Es hora de aspirina", true, 0 });
+        alarms.push_back({ 9, 0, L"Es hora de aspirina", L"", true, 0 });
         SaveAlarmsToFile();
         return;
     }
@@ -192,19 +192,27 @@ void LoadConfigAndAlarms() {
             if (line.at(i) == '|') sep.push_back(i);
         }
 
-        if (sep.size() >= 4) {
+        if (sep.size() >= 5) {
             bool en = (std::stoi(line.substr(0, sep.at(0))) != 0);
             int tp = std::stoi(line.substr(sep.at(0) + 1, sep.at(1) - sep.at(0) - 1));
             int h = std::stoi(line.substr(sep.at(1) + 1, sep.at(2) - sep.at(1) - 1));
             int m = std::stoi(line.substr(sep.at(2) + 1, sep.at(3) - sep.at(2) - 1));
-            std::wstring msg = UnescapeNewlines(Utf8ToWide(line.substr(sep.at(3) + 1)));
-            alarms.push_back({ h, m, msg, en, tp });
+            std::wstring dest = UnescapeText(Utf8ToWide(line.substr(sep.at(3) + 1, sep.at(4) - sep.at(3) - 1)));
+            std::wstring msg = UnescapeText(Utf8ToWide(line.substr(sep.at(4) + 1)));
+            alarms.push_back({ h, m, msg, dest, en, tp });
+        } else if (sep.size() == 4) {
+            bool en = (std::stoi(line.substr(0, sep.at(0))) != 0);
+            int tp = std::stoi(line.substr(sep.at(0) + 1, sep.at(1) - sep.at(0) - 1));
+            int h = std::stoi(line.substr(sep.at(1) + 1, sep.at(2) - sep.at(1) - 1));
+            int m = std::stoi(line.substr(sep.at(2) + 1, sep.at(3) - sep.at(2) - 1));
+            std::wstring msg = UnescapeText(Utf8ToWide(line.substr(sep.at(3) + 1)));
+            alarms.push_back({ h, m, msg, (tp > 0 ? msg : L""), en, tp });
         } else if (sep.size() == 3) {
             bool en = (std::stoi(line.substr(0, sep.at(0))) != 0);
             int h = std::stoi(line.substr(sep.at(0) + 1, sep.at(1) - sep.at(0) - 1));
             int m = std::stoi(line.substr(sep.at(1) + 1, sep.at(2) - sep.at(1) - 1));
-            std::wstring msg = UnescapeNewlines(Utf8ToWide(line.substr(sep.at(2) + 1)));
-            alarms.push_back({ h, m, msg, en, 0 });
+            std::wstring msg = UnescapeText(Utf8ToWide(line.substr(sep.at(2) + 1)));
+            alarms.push_back({ h, m, msg, L"", en, 0 });
         }
     }
 }
@@ -315,7 +323,7 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
             std::wstring msg = bMsg;
             if (msg.empty()) msg = (tp == 0) ? L"Alarma" : L"M\u00E9dico";
 
-            alarms.push_back({ h, m, msg, true, tp });
+            alarms.push_back({ h, m, msg, dest, true, tp });
             SaveAlarmsToFile();
             RefreshAlarmList();
             InvalidateRect(hMainWnd, NULL, FALSE);

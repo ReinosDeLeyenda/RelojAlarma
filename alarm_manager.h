@@ -23,4 +23,3 @@ void SaveHomeAddressToFile();
 void OpenGoogleMapsTransitRoute(const std::wstring& destination);
 void RegisterAlarmManagerClass(HINSTANCE hInstance);
 void OpenAlarmManagerWindow(HWND parent);
-

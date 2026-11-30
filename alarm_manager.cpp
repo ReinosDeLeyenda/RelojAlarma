@@ -36,6 +36,30 @@ static std::wstring Utf8ToWide(const std::string& str) {
     return res;
 }
 
+static std::wstring EscapeNewlines(std::wstring s) {
+    std::wstring out;
+    for (wchar_t c : s) {
+        if (c == L'\r') continue;
+        if (c == L'\n') out += L"\\n";
+        else if (c == L'|') out += L'-';
+        else out += c;
+    }
+    return out;
+}
+
+static std::wstring UnescapeNewlines(const std::wstring& s) {
+    std::wstring out;
+    for (size_t i = 0; i < s.size(); ++i) {
+        if (s[i] == L'\\' && i + 1 < s.size() && s[i + 1] == L'n') {
+            out += L'\n';
+            i++;
+        } else {
+            out += s[i];
+        }
+    }
+    return out;
+}
+
 static std::wstring GetAlarmsFilePath() {
     wchar_t exePath[MAX_PATH] = L"";
     GetModuleFileNameW(NULL, exePath, MAX_PATH);
@@ -55,7 +79,7 @@ void SaveAlarmsToFile() {
         file << (a.enabled ? 1 : 0) << "|"
              << a.hour << "|"
              << a.minute << "|"
-             << WideToUtf8(a.message) << "\n";
+             << WideToUtf8(EscapeNewlines(a.message)) << "\n";
     }
 }
 
@@ -63,7 +87,6 @@ void LoadAlarmsFromFile() {
     alarms.clear();
     std::ifstream file(GetAlarmsFilePath(), std::ios::binary);
     if (!file.is_open()) {
-        // Si no existe el archivo aún, crea una alarma de ejemplo y guarda
         alarms.push_back({ 9, 0, L"Es hora de aspirina", true });
         SaveAlarmsToFile();
         return;
@@ -82,7 +105,7 @@ void LoadAlarmsFromFile() {
             bool en = (std::stoi(line.substr(0, p1)) != 0);
             int h = std::stoi(line.substr(p1 + 1, p2 - p1 - 1));
             int m = std::stoi(line.substr(p2 + 1, p3 - p2 - 1));
-            std::wstring msg = Utf8ToWide(line.substr(p3 + 1));
+            std::wstring msg = UnescapeNewlines(Utf8ToWide(line.substr(p3 + 1)));
             alarms.push_back({ h, m, msg, en });
         }
     }
@@ -92,11 +115,15 @@ static void RefreshAlarmList() {
     if (!hListAlarms) return;
     SendMessageW(hListAlarms, LB_RESETCONTENT, 0, 0);
     for (size_t i = 0; i < alarms.size(); ++i) {
+        std::wstring preview = alarms[i].message;
+        std::replace(preview.begin(), preview.end(), L'\n', L' ');
+        std::replace(preview.begin(), preview.end(), L'\r', L' ');
+
         wchar_t line[512];
         swprintf(line, 512, L"[%s]  %02d:%02d  -  %s",
             alarms[i].enabled ? L"ON " : L"OFF",
             alarms[i].hour, alarms[i].minute,
-            alarms[i].message.c_str());
+            preview.c_str());
         SendMessageW(hListAlarms, LB_ADDSTRING, 0, (LPARAM)line);
     }
 }
@@ -104,38 +131,41 @@ static void RefreshAlarmList() {
 static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
     switch (uMsg) {
     case WM_CREATE: {
-        CreateWindowW(L"STATIC", L"Hora (HH : MM) y Mensaje de la alarma:", WS_VISIBLE | WS_CHILD,
-            15, 12, 350, 20, hwnd, NULL, NULL, NULL);
+        CreateWindowW(L"STATIC", L"Hora (HH : MM):", WS_VISIBLE | WS_CHILD,
+            15, 12, 130, 20, hwnd, NULL, NULL, NULL);
 
         hMgrEditH = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"09",
             WS_VISIBLE | WS_CHILD | ES_NUMBER | ES_CENTER,
-            15, 36, 38, 26, hwnd, (HMENU)ID_MGR_H, NULL, NULL);
+            15, 36, 40, 26, hwnd, (HMENU)ID_MGR_H, NULL, NULL);
         SendMessageW(hMgrEditH, EM_SETLIMITTEXT, 2, 0);
 
         CreateWindowW(L"STATIC", L":", WS_VISIBLE | WS_CHILD | SS_CENTER,
-            55, 38, 12, 22, hwnd, NULL, NULL, NULL);
+            57, 38, 12, 22, hwnd, NULL, NULL, NULL);
 
         hMgrEditM = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"00",
             WS_VISIBLE | WS_CHILD | ES_NUMBER | ES_CENTER,
-            69, 36, 38, 26, hwnd, (HMENU)ID_MGR_M, NULL, NULL);
+            71, 36, 40, 26, hwnd, (HMENU)ID_MGR_M, NULL, NULL);
         SendMessageW(hMgrEditM, EM_SETLIMITTEXT, 2, 0);
 
-        hMgrEditMsg = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"Es hora de aspirina",
-            WS_VISIBLE | WS_CHILD | ES_AUTOHSCROLL,
-            118, 36, 265, 26, hwnd, (HMENU)ID_MGR_MSG, NULL, NULL);
+        CreateWindowW(L"STATIC", L"Texto del aviso (puedes escribir varias filas):", WS_VISIBLE | WS_CHILD,
+            15, 72, 350, 20, hwnd, NULL, NULL, NULL);
 
-        CreateWindowW(L"BUTTON", L"A\u00F1adir", WS_VISIBLE | WS_CHILD,
-            392, 36, 80, 26, hwnd, (HMENU)ID_MGR_ADD, NULL, NULL);
+        hMgrEditMsg = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"Es hora de aspirina",
+            WS_VISIBLE | WS_CHILD | ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL,
+            15, 95, 457, 75, hwnd, (HMENU)ID_MGR_MSG, NULL, NULL);
+
+        CreateWindowW(L"BUTTON", L"A\u00F1adir Alarma", WS_VISIBLE | WS_CHILD,
+            342, 34, 130, 30, hwnd, (HMENU)ID_MGR_ADD, NULL, NULL);
 
         hListAlarms = CreateWindowExW(WS_EX_CLIENTEDGE, L"LISTBOX", L"",
             WS_VISIBLE | WS_CHILD | LBS_NOTIFY | WS_VSCROLL,
-            15, 75, 457, 175, hwnd, (HMENU)ID_MGR_LIST, NULL, NULL);
+            15, 182, 457, 145, hwnd, (HMENU)ID_MGR_LIST, NULL, NULL);
 
         CreateWindowW(L"BUTTON", L"Activar / Desactivar", WS_VISIBLE | WS_CHILD,
-            15, 260, 150, 30, hwnd, (HMENU)ID_MGR_TOGGLE, NULL, NULL);
+            15, 336, 155, 30, hwnd, (HMENU)ID_MGR_TOGGLE, NULL, NULL);
 
         CreateWindowW(L"BUTTON", L"Eliminar seleccionada", WS_VISIBLE | WS_CHILD,
-            175, 260, 160, 30, hwnd, (HMENU)ID_MGR_DEL, NULL, NULL);
+            180, 336, 165, 30, hwnd, (HMENU)ID_MGR_DEL, NULL, NULL);
 
         RefreshAlarmList();
         break;
@@ -144,18 +174,15 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
     case WM_COMMAND: {
         int id = LOWORD(wParam);
         if (id == ID_MGR_ADD) {
-            wchar_t bH[8] = {}, bM[8] = {}, bMsg[256] = {};
+            wchar_t bH[8] = {}, bM[8] = {}, bMsg[512] = {};
             GetWindowTextW(hMgrEditH, bH, 8);
             GetWindowTextW(hMgrEditM, bM, 8);
-            GetWindowTextW(hMgrEditMsg, bMsg, 256);
+            GetWindowTextW(hMgrEditMsg, bMsg, 512);
 
             int h = (std::max)(0, (std::min)(23, _wtoi(bH)));
             int m = (std::max)(0, (std::min)(59, _wtoi(bM)));
             std::wstring msg = bMsg;
             if (msg.empty()) msg = L"Alarma";
-
-            // Evitar el carácter '|' para no romper el formato del .txt
-            std::replace(msg.begin(), msg.end(), L'|', L'-');
 
             alarms.push_back({ h, m, msg, true });
             SaveAlarmsToFile();
@@ -206,7 +233,7 @@ void OpenAlarmManagerWindow(HWND parent) {
     if (!hMgrWnd) {
         hMgrWnd = CreateWindowExW(0, L"AlarmManagerClass", L"Administraci\u00F3n de Alarmas",
             WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU,
-            CW_USEDEFAULT, CW_USEDEFAULT, 505, 340, parent, NULL, GetModuleHandle(NULL), NULL);
+            CW_USEDEFAULT, CW_USEDEFAULT, 505, 415, parent, NULL, GetModuleHandle(NULL), NULL);
         ShowWindow(hMgrWnd, SW_SHOW);
     } else {
         SetForegroundWindow(hMgrWnd);

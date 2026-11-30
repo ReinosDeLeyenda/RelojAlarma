@@ -92,7 +92,7 @@ void PlayAlarmStep(int tick) {
         int cycle = (tick / 24) % 4;
         int step = tick % 24;
 
-        int baseFreqs = { 420, 580, 740, 500 };
+        int baseFreqs[4] = { 420, 580, 740, 500 };
         int freq = (std::min)(2100, baseFreqs[cycle] + step * 55);
         int dur = (std::max)(65, 190 - step * 4);
 
@@ -246,7 +246,6 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
         InvalidateRect(hwnd, NULL, FALSE);
         break;
     }
-
     case WM_TIMER: {
         SYSTEMTIME st;
         GetLocalTime(&st);
@@ -315,7 +314,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             RECT alertBox = { margin, margin, W - margin, usableH - 75 };
             DrawBox(memDC, alertBox, RGB(180, 20, 20), RGB(255, 230, 80));
 
-            wchar_t fullAlert;
+            wchar_t fullAlert[512];
             swprintf(fullAlert, 512, L"%02d:%02d\n%s",
                 alarms[activeRingingIndex].hour,
                 alarms[activeRingingIndex].minute,
@@ -328,7 +327,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             SYSTEMTIME st;
             GetLocalTime(&st);
 
-            wchar_t bufH, bufM, bufS;
+            wchar_t bufH[4], bufM[4], bufS[4];
             swprintf(bufH, 4, L"%02d", st.wHour);
             swprintf(bufM, 4, L"%02d", st.wMinute);
             swprintf(bufS, 4, L"%02d", st.wSecond);
@@ -365,7 +364,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             int activeCount = 0;
             for (const auto& a : alarms) if (a.enabled) activeCount++;
             RECT rectStatus = { 560, H - 42, W - 20, H - 14 };
-            wchar_t statusText;
+            wchar_t statusText[64];
             swprintf(statusText, 64, L"Alarmas activas: %d", activeCount);
             DrawCenteredText(memDC, rectStatus, statusText, 16, activeCount > 0 ? RGB(80, 220, 120) : RGB(140, 140, 140));
         }

@@ -72,16 +72,40 @@ HWND hBtnManage, hBtnFont, hComboSound, hBtnAudio, hBtnTest, hBtnOptions, hBtnSt
 #define ID_BTN_ROUTEBIG 107
 #define ID_BTN_OPTIONS  108
 
+void TriggerTestAlarm(int alarmIndex) {
+    if (alarmIndex < 0 || alarmIndex >= (int)alarms.size()) return;
+    isTestingSound = false;
+    activeRingingIndex = alarmIndex;
+
+    wchar_t buf[512] = {};
+    if (alarms[ alarmIndex ].type == 1) {
+        swprintf(buf, 512, L"Cita en %s a las %02d:%02d\n%s",
+            alarms[ alarmIndex ].destination.c_str(), alarms[ alarmIndex ].hour, alarms[ alarmIndex ].minute, alarms[ alarmIndex ].message.c_str());
+    } else {
+        swprintf(buf, 512, L"%02d:%02d\n%s",
+            alarms[ alarmIndex ].hour, alarms[ alarmIndex ].minute, alarms[ alarmIndex ].message.c_str());
+    }
+
+    activeAlertText = buf;
+    activeMaxDurationMs = 5ULL * 60ULL * 1000ULL;
+    ringTicks = 0;
+    alarmStartTime = GetTickCount64();
+
+    RestoreFromTray(hMainWnd);
+    ShowWindow(hBtnStopBig, SW_SHOW);
+    if (alarms[ alarmIndex ].type == 1) ShowWindow(hBtnRouteBig, SW_SHOW);
+    if (soundMode == 2 && !customAudioPath.empty()) StartCustomAudio();
+    InvalidateRect(hMainWnd, NULL, FALSE);
+}
 void RepositionMainControls(int width, int height) {
     int barY = height - 42;
     if (barY < 50) barY = 50;
 
-    MoveWindow(hBtnManage, 15, barY, 95, 28, TRUE);
-    MoveWindow(hBtnFont, 116, barY, 72, 28, TRUE);
-    MoveWindow(hComboSound, 194, barY, 150, 120, TRUE);
-    MoveWindow(hBtnAudio, 350, barY, 64, 28, TRUE);
-    MoveWindow(hBtnTest, 420, barY, 64, 28, TRUE);
-    MoveWindow(hBtnOptions, 490, barY, 82, 28, TRUE);
+    MoveWindow(hBtnManage, 18, barY, 105, 28, TRUE);
+    MoveWindow(hBtnFont, 130, barY, 78, 28, TRUE);
+    MoveWindow(hComboSound, 215, barY, 165, 120, TRUE);
+    MoveWindow(hBtnAudio, 387, barY, 68, 28, TRUE);
+    MoveWindow(hBtnOptions, 462, barY, 88, 28, TRUE);
 
     int totalW = (std::min)(620, width - 40);
     int gap = 15;
@@ -118,8 +142,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             WS_VISIBLE | WS_CHILD, 404, 360, 70, 28, hwnd, (HMENU)ID_BTN_AUDIO, NULL, NULL);
         EnableWindow(hBtnAudio, FALSE);
 
-        hBtnTest = CreateWindowW(L"BUTTON", L"Probar",
-            WS_VISIBLE | WS_CHILD, 420, 360, 64, 28, hwnd, (HMENU)ID_BTN_TEST, NULL, NULL);
+        hBtnTest = NULL;
 
         hBtnOptions = CreateWindowW(L"BUTTON", L"Opciones...",
             WS_VISIBLE | WS_CHILD, 490, 360, 82, 28, hwnd, (HMENU)ID_BTN_OPTIONS, NULL, NULL);
@@ -141,7 +164,9 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
 
     case WM_SIZE: {
         if (wParam == SIZE_MINIMIZED) {
-            ShowWindow(hwnd, SW_HIDE);
+            if (optMinimizeToTray) {
+                ShowWindow(hwnd, SW_HIDE);
+            }
             break;
         }
         RepositionMainControls(LOWORD(lParam), HIWORD(lParam));
@@ -150,7 +175,12 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
     }
 
     case WM_CLOSE: {
-        ShowWindow(hwnd, SW_HIDE);
+        if (optMinimizeToTray) {
+            ShowWindow(hwnd, SW_HIDE);
+            return 0;
+        }
+        RemoveTrayIcon();
+        DestroyWindow(hwnd);
         return 0;
     }
 
@@ -479,7 +509,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
         if (W > 680) {
             int activeCount = 0;
             for (const auto& a : alarms) if (a.enabled) activeCount++;
-            RECT rectStatus = { 580, H - 42, W - 20, H - 14 };
+            RECT rectStatus = { 560, H - 42, W - 20, H - 14 };
             wchar_t statusText[ 64 ];
             swprintf(statusText, 64, L"Alarmas activas: %d", activeCount);
             DrawCenteredText(memDC, rectStatus, statusText, 16, activeCount > 0 ? RGB(80, 220, 120) : RGB(140, 140, 140));

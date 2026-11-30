@@ -5,13 +5,17 @@
 #pragma comment(lib, "advapi32.lib")
 
 bool optStartMinimized = false;
+bool optMinimizeToTray = true;
+
 static HWND hOptWnd = NULL;
 static HWND hChkAutoStart = NULL;
 static HWND hChkStartMin = NULL;
+static HWND hChkMinTray = NULL;
 
 #define ID_OPT_AUTOSTART 801
 #define ID_OPT_STARTMIN  802
-#define ID_OPT_SAVE      803
+#define ID_OPT_MINTRAY   803
+#define ID_OPT_SAVE      804
 
 static const wchar_t* REG_RUN_PATH = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 static const wchar_t* REG_APP_NAME = L"RelojAlarmaDigital";
@@ -33,14 +37,15 @@ void LoadOptionsFromFile() {
     if (!f.is_open()) return;
     std::string line;
     if (std::getline(f, line)) {
-        optStartMinimized = (!line.empty() && line.at(0) == '1');
+        if (line.size() >= 1) optStartMinimized = (line.at(0) == '1');
+        if (line.size() >= 2) optMinimizeToTray = (line.at(1) == '1');
     }
 }
 
 static void SaveOptionsToFile() {
     std::ofstream f(GetOptionsFilePath(), std::ios::binary);
     if (f.is_open()) {
-        f << (optStartMinimized ? "1" : "0") << "\n";
+        f << (optStartMinimized ? "1" : "0") << (optMinimizeToTray ? "1" : "0") << "\n";
     }
 }
 
@@ -79,19 +84,25 @@ static LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPAR
 
         hChkAutoStart = CreateWindowW(L"BUTTON", L"Iniciar autom\u00E1ticamente al encender Windows",
             WS_VISIBLE | WS_CHILD | BS_AUTOCHECKBOX,
-            20, 22, 360, 26, hwnd, (HMENU)ID_OPT_AUTOSTART, NULL, NULL);
+            20, 20, 380, 26, hwnd, (HMENU)ID_OPT_AUTOSTART, NULL, NULL);
         SendMessageW(hChkAutoStart, WM_SETFONT, (WPARAM)hFont, TRUE);
         SendMessageW(hChkAutoStart, BM_SETCHECK, IsAutoStartEnabled() ? BST_CHECKED : BST_UNCHECKED, 0);
 
         hChkStartMin = CreateWindowW(L"BUTTON", L"Iniciar minimizado en la bandeja del sistema (Tray)",
             WS_VISIBLE | WS_CHILD | BS_AUTOCHECKBOX,
-            20, 58, 360, 26, hwnd, (HMENU)ID_OPT_STARTMIN, NULL, NULL);
+            20, 54, 380, 26, hwnd, (HMENU)ID_OPT_STARTMIN, NULL, NULL);
         SendMessageW(hChkStartMin, WM_SETFONT, (WPARAM)hFont, TRUE);
         SendMessageW(hChkStartMin, BM_SETCHECK, optStartMinimized ? BST_CHECKED : BST_UNCHECKED, 0);
 
+        hChkMinTray = CreateWindowW(L"BUTTON", L"Minimizar y cerrar (X) hacia la bandeja (Tray)",
+            WS_VISIBLE | WS_CHILD | BS_AUTOCHECKBOX,
+            20, 88, 380, 26, hwnd, (HMENU)ID_OPT_MINTRAY, NULL, NULL);
+        SendMessageW(hChkMinTray, WM_SETFONT, (WPARAM)hFont, TRUE);
+        SendMessageW(hChkMinTray, BM_SETCHECK, optMinimizeToTray ? BST_CHECKED : BST_UNCHECKED, 0);
+
         HWND hBtnSave = CreateWindowW(L"BUTTON", L"Guardar Opciones",
             WS_VISIBLE | WS_CHILD,
-            135, 105, 140, 32, hwnd, (HMENU)ID_OPT_SAVE, NULL, NULL);
+            140, 132, 145, 32, hwnd, (HMENU)ID_OPT_SAVE, NULL, NULL);
         SendMessageW(hBtnSave, WM_SETFONT, (WPARAM)hFont, TRUE);
         break;
     }
@@ -100,6 +111,7 @@ static LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPAR
         if (LOWORD(wParam) == ID_OPT_SAVE) {
             bool autoRun = (SendMessageW(hChkAutoStart, BM_GETCHECK, 0, 0) == BST_CHECKED);
             optStartMinimized = (SendMessageW(hChkStartMin, BM_GETCHECK, 0, 0) == BST_CHECKED);
+            optMinimizeToTray = (SendMessageW(hChkMinTray, BM_GETCHECK, 0, 0) == BST_CHECKED);
 
             SetAutoStartEnabled(autoRun);
             SaveOptionsToFile();
@@ -133,7 +145,7 @@ void OpenOptionsWindow(HWND parent) {
     if (!hOptWnd) {
         hOptWnd = CreateWindowExW(0, L"OptionsWindowClass", L"Opciones del Reloj",
             WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU,
-            CW_USEDEFAULT, CW_USEDEFAULT, 420, 190, parent, NULL, GetModuleHandle(NULL), NULL);
+            CW_USEDEFAULT, CW_USEDEFAULT, 430, 215, parent, NULL, GetModuleHandle(NULL), NULL);
         ShowWindow(hOptWnd, SW_SHOW);
     } else {
         SetForegroundWindow(hOptWnd);

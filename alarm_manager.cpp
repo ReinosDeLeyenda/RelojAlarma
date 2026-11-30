@@ -154,21 +154,21 @@ void LoadConfigAndAlarms() {
 
         std::vector<size_t> sep;
         for (size_t i = 0; i < line.size(); ++i) {
-            if (line[ i ] == '|') sep.push_back(i);
+            if (line.at(i) == '|') sep.push_back(i);
         }
 
         if (sep.size() >= 4) {
-            bool en = (std::stoi(line.substr(0, sep)) != 0);
-            int tp = std::stoi(line.substr(sep + 1, sep - sep - 1));
-            int h = std::stoi(line.substr(sep + 1, sep - sep - 1));
-            int m = std::stoi(line.substr(sep + 1, sep - sep - 1));
-            std::wstring msg = UnescapeNewlines(Utf8ToWide(line.substr(sep + 1)));
+            bool en = (std::stoi(line.substr(0, sep.at(0))) != 0);
+            int tp = std::stoi(line.substr(sep.at(0) + 1, sep.at(1) - sep.at(0) - 1));
+            int h = std::stoi(line.substr(sep.at(1) + 1, sep.at(2) - sep.at(1) - 1));
+            int m = std::stoi(line.substr(sep.at(2) + 1, sep.at(3) - sep.at(2) - 1));
+            std::wstring msg = UnescapeNewlines(Utf8ToWide(line.substr(sep.at(3) + 1)));
             alarms.push_back({ h, m, msg, en, tp });
         } else if (sep.size() == 3) {
-            bool en = (std::stoi(line.substr(0, sep)) != 0);
-            int h = std::stoi(line.substr(sep + 1, sep - sep - 1));
-            int m = std::stoi(line.substr(sep + 1, sep - sep - 1));
-            std::wstring msg = UnescapeNewlines(Utf8ToWide(line.substr(sep + 1)));
+            bool en = (std::stoi(line.substr(0, sep.at(0))) != 0);
+            int h = std::stoi(line.substr(sep.at(0) + 1, sep.at(1) - sep.at(0) - 1));
+            int m = std::stoi(line.substr(sep.at(1) + 1, sep.at(2) - sep.at(1) - 1));
+            std::wstring msg = UnescapeNewlines(Utf8ToWide(line.substr(sep.at(2) + 1)));
             alarms.push_back({ h, m, msg, en, 0 });
         }
     }

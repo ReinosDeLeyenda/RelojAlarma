@@ -34,6 +34,7 @@ static std::vector<std::wstring> savedDestinations;
 #define ID_MGR_SAVEHOME 210
 #define ID_MGR_ROUTE    211
 #define ID_MGR_DEST     212
+#define ID_MGR_GCAL     213
 
 static std::string WideToUtf8(const std::wstring& wstr) {
     if (wstr.empty()) return "";
@@ -88,11 +89,11 @@ static long long GetNextAlarmUnixTimestamp(int targetHour, int targetMinute) {
     localTm.tm_min = targetMinute;
     localTm.tm_sec = 0;
 
-    std::time_t targetTime = std::mktime(&localTm);
+    std::time_t wallClockTs = _mkgmtime(&localTm);
     if (targetMins <= nowMins) {
-        targetTime += 86400;
+        wallClockTs += 86400;
     }
-    return (long long)targetTime;
+    return (long long)wallClockTs;
 }
 
 void UpdateAlarmTravelTime(int alarmIndex, int minutes) {
@@ -105,6 +106,58 @@ void UpdateAlarmTravelTime(int alarmIndex, int minutes) {
     }
 }
 
+void OpenGoogleCalendarEvent(const AlarmItem& item) {
+    std::time_t now = std::time(nullptr);
+    std::tm startTm = {};
+    localtime_s(&startTm, &now);
+
+    int nowMins = startTm.tm_hour * 60 + startTm.tm_min;
+    int targetMins = item.hour * 60 + item.minute;
+
+    startTm.tm_hour = item.hour;
+    startTm.tm_min = item.minute;
+    startTm.tm_sec = 0;
+
+    std::time_t startEpoch = std::mktime(&startTm);
+    if (targetMins <= nowMins) {
+        startEpoch += 86400;
+        localtime_s(&startTm, &startEpoch);
+    }
+
+    std::time_t endEpoch = startEpoch + 3600;
+    std::tm endTm = {};
+    localtime_s(&endTm, &endEpoch);
+
+    wchar_t startBuf[32] = {}, endBuf[32] = {};
+    swprintf(startBuf, 32, L"%04d%02d%02dT%02d%02d00",
+        startTm.tm_year + 1900, startTm.tm_mon + 1, startTm.tm_mday, startTm.tm_hour, startTm.tm_min);
+    swprintf(endBuf, 32, L"%04d%02d%02dT%02d%02d00",
+        endTm.tm_year + 1900, endTm.tm_mon + 1, endTm.tm_mday, endTm.tm_hour, endTm.tm_min);
+
+    std::wstring title = (item.type >= 1 && !item.destination.empty())
+        ? (L"Cita: " + item.destination)
+        : item.message;
+
+    std::wstring details = item.message;
+    if (item.type >= 1 && item.travelMinutes > 0) {
+        wchar_t extra[128] = {};
+        swprintf(extra, 128, L"\nTrayecto estimado en bus: ~%d min", item.travelMinutes);
+        details += extra;
+    }
+
+    std::wstring url = L"https://";
+    url += L"://google.com";
+    url += L"&text=" + UrlEncodeUtf8(title);
+    url += L"&dates=" + std::wstring(startBuf) + L"/" + std::wstring(endBuf);
+    if (!item.destination.empty()) {
+        url += L"&location=" + UrlEncodeUtf8(item.destination);
+    }
+    if (!details.empty()) {
+        url += L"&details=" + UrlEncodeUtf8(details);
+    }
+
+    ShellExecuteW(NULL, L"open", url.c_str(), NULL, NULL, SW_SHOWNORMAL);
+}
 void OpenGoogleMapsTransitRoute(const std::wstring& destination, int arrivalHour, int arrivalMinute, int alarmIndex) {
     std::wstring destClean = TrimWString(destination);
     if (destClean.empty()) {
@@ -384,8 +437,11 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
         CreateWindowW(L"BUTTON", L"Eliminar", WS_VISIBLE | WS_CHILD,
             168, 406, 95, 30, hwnd, (HMENU)ID_MGR_DEL, NULL, NULL);
 
-        CreateWindowW(L"BUTTON", L"Ruta Google Maps", WS_VISIBLE | WS_CHILD,
-            271, 406, 201, 30, hwnd, (HMENU)ID_MGR_ROUTE, NULL, NULL);
+        CreateWindowW(L"BUTTON", L"Ruta Bus", WS_VISIBLE | WS_CHILD,
+            271, 406, 96, 30, hwnd, (HMENU)ID_MGR_ROUTE, NULL, NULL);
+
+        CreateWindowW(L"BUTTON", L"G. Calendar", WS_VISIBLE | WS_CHILD,
+            373, 406, 99, 30, hwnd, (HMENU)ID_MGR_GCAL, NULL, NULL);
 
         RefreshAlarmList();
         break;
@@ -465,6 +521,26 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
                 SaveAlarmsToFile();
                 RefreshAlarmList();
                 InvalidateRect(hMainWnd, NULL, FALSE);
+            }
+        }
+        else if (id == ID_MGR_GCAL) {
+            int sel = (int)SendMessageW(hListAlarms, LB_GETCURSEL, 0, 0);
+            if (sel >= 0 && sel < (int)alarms.size()) {
+                OpenGoogleCalendarEvent(alarms.at(sel));
+            } else {
+                wchar_t bH[8] = {}, bM[8] = {}, bMsg[512] = {}, bDest[256] = {};
+                GetWindowTextW(hMgrEditH, bH, 8);
+                GetWindowTextW(hMgrEditM, bM, 8);
+                GetWindowTextW(hMgrEditMsg, bMsg, 512);
+                GetWindowTextW(hMgrComboDest, bDest, 256);
+                int h = (std::max)(0, (std::min)(23, _wtoi(bH)));
+                int m = (std::max)(0, (std::min)(59, _wtoi(bM)));
+                int tp = (int)SendMessageW(hMgrComboType, CB_GETCURSEL, 0, 0);
+                std::wstring dest = TrimWString(bDest);
+                std::wstring msg = TrimWString(bMsg);
+                if (msg.empty()) msg = (tp == 0) ? L"Alarma" : dest;
+                AlarmItem temp = { h, m, msg, dest, true, tp, 30 };
+                OpenGoogleCalendarEvent(temp);
             }
         }
         else if (id == ID_MGR_ROUTE) {

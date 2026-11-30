@@ -10,14 +10,17 @@ static HWND hMapWnd = NULL;
 static ComPtr<ICoreWebView2Controller> webviewController;
 static ComPtr<ICoreWebView2> webviewWindow;
 static std::wstring pendingUrl;
+static std::wstring statusMessage = L"Iniciando visor de mapas...";
 
 static std::wstring GetWebViewUserDataFolder() {
-    wchar_t path[ MAX_PATH ] = L"";
+    wchar_t path[MAX_PATH] = L"";
     if (SUCCEEDED(SHGetFolderPathW(NULL, CSIDL_LOCAL_APPDATA, NULL, 0, path))) {
         std::wstring dir(path);
         dir += L"\\RelojAlarmaWebView2";
+        CreateDirectoryW(dir.c_str(), NULL);
         return dir;
     }
+    CreateDirectoryW(L"RelojAlarmaWebView2", NULL);
     return L"RelojAlarmaWebView2";
 }
 
@@ -33,26 +36,32 @@ static void ResizeWebView(HWND hwnd) {
 }
 
 static void InitWebView(HWND hwnd) {
-    CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     std::wstring userData = GetWebViewUserDataFolder();
+    statusMessage = L"Conectando con WebView2...";
+    InvalidateRect(hwnd, NULL, TRUE);
 
     HRESULT hr = CreateCoreWebView2EnvironmentWithOptions(nullptr, userData.c_str(), nullptr,
         Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
             [hwnd](HRESULT result, ICoreWebView2Environment* env) -> HRESULT {
                 if (FAILED(result) || !env) {
-                    wchar_t err[128] = {};
-                    swprintf(err, 128, L"Error creando entorno WebView2 (0x%08X).\nAseg\u00FArate de tener Microsoft Edge WebView2 Runtime instalado.", result);
-                    MessageBoxW(hwnd, err, L"Error WebView2", MB_OK | MB_ICONERROR);
+                    wchar_t err[160] = {};
+                    swprintf(err, 160, L"Fallo Environment WebView2: 0x%08X", result);
+                    statusMessage = err;
+                    InvalidateRect(hwnd, NULL, TRUE);
                     return result;
                 }
+
+                statusMessage = L"Creando controlador de navegador...";
+                InvalidateRect(hwnd, NULL, TRUE);
 
                 env->CreateCoreWebView2Controller(hwnd,
                     Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
                         [hwnd](HRESULT result, ICoreWebView2Controller* controller) -> HRESULT {
                             if (FAILED(result) || !controller) {
-                                wchar_t err[128] = {};
-                                swprintf(err, 128, L"Error creando controlador WebView2 (0x%08X).", result);
-                                MessageBoxW(hwnd, err, L"Error WebView2", MB_OK | MB_ICONERROR);
+                                wchar_t err[160] = {};
+                                swprintf(err, 160, L"Fallo Controller WebView2: 0x%08X", result);
+                                statusMessage = err;
+                                InvalidateRect(hwnd, NULL, TRUE);
                                 return result;
                             }
                             webviewController = controller;
@@ -68,14 +77,27 @@ static void InitWebView(HWND hwnd) {
             }).Get());
 
     if (FAILED(hr)) {
-        wchar_t err[128] = {};
-        swprintf(err, 128, L"No se pudo iniciar WebView2 (0x%08X).", hr);
-        MessageBoxW(hwnd, err, L"Error WebView2", MB_OK | MB_ICONERROR);
+        wchar_t err[160] = {};
+        swprintf(err, 160, L"Error llamando a WebView2Loader: 0x%08X", hr);
+        statusMessage = err;
+        InvalidateRect(hwnd, NULL, TRUE);
     }
 }
 
 static LRESULT CALLBACK MapWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
     switch (uMsg) {
+    case WM_PAINT: {
+        PAINTSTRUCT ps;
+        HDC hdc = BeginPaint(hwnd, &ps);
+        RECT rc;
+        GetClientRect(hwnd, &rc);
+        FillRect(hdc, &rc, (HBRUSH)(COLOR_WINDOW + 1));
+        SetBkMode(hdc, TRANSPARENT);
+        DrawTextW(hdc, statusMessage.c_str(), -1, &rc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        EndPaint(hwnd, &ps);
+        return 0;
+    }
+
     case WM_SIZE:
         ResizeWebView(hwnd);
         return 0;

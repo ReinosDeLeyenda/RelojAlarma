@@ -15,6 +15,11 @@ static std::vector<MedGroup>* pOutGroups = nullptr;
 static std::vector<std::wstring> trayPhotos;
 static std::vector<MedGroup> editGroups;
 static std::vector<HWND> groupNameEdits;
+static std::vector<HWND> groupDelBtns;
+static std::vector<HWND> groupLeftBtns;
+static std::vector<HWND> groupRightBtns;
+static std::vector<HWND> groupLeftBtns;
+static std::vector<HWND> groupRightBtns;
 
 // Estado de arrastre con el ratón
 static bool isDragging = false;
@@ -27,6 +32,11 @@ static POINT dragCursorPos = { 0, 0 };
 #define ID_GE_NEWGRP   302
 #define ID_GE_SAVE     303
 #define ID_GE_EDITBASE 400
+#define ID_GE_DELBASE  500
+#define ID_GE_LEFTBASE 600
+#define ID_GE_RGHTBASE 700
+#define ID_GE_LEFTBASE 600
+#define ID_GE_RGHTBASE 700
 
 static void SyncNamesFromEdits() {
     for (size_t i = 0; i < editGroups.size() && i < groupNameEdits.size(); ++i) {
@@ -57,13 +67,38 @@ static void RebuildGroupNameEdits(HWND hwnd) {
         DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
         CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
 
+    for (HWND hBtn : groupDelBtns) if (hBtn) DestroyWindow(hBtn);
+    for (HWND hBtn : groupLeftBtns) if (hBtn) DestroyWindow(hBtn);
+    for (HWND hBtn : groupRightBtns) if (hBtn) DestroyWindow(hBtn);
+    groupDelBtns.clear();
+    groupLeftBtns.clear();
+    groupRightBtns.clear();
+
     for (size_t i = 0; i < editGroups.size(); ++i) {
         int x = margin + (int)i * (colW + gap);
+        int btnW = 24;
+        int editW = (std::max)(40, colW - (btnW * 3 + 6));
+
+        HWND hL = CreateWindowW(L"BUTTON", L"<", WS_VISIBLE | WS_CHILD,
+            x, 185, btnW, 28, hwnd, (HMENU)(UINT_PTR)(ID_GE_LEFTBASE + i), NULL, NULL);
+        EnableWindow(hL, i > 0);
+        groupLeftBtns.push_back(hL);
+
         HWND hEd = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", editGroups.at(i).name.c_str(),
             WS_VISIBLE | WS_CHILD | ES_AUTOHSCROLL | ES_CENTER,
-            x, 185, colW, 28, hwnd, (HMENU)(UINT_PTR)(ID_GE_EDITBASE + i), NULL, NULL);
+            x + btnW + 2, 185, editW, 28, hwnd, (HMENU)(UINT_PTR)(ID_GE_EDITBASE + i), NULL, NULL);
         SendMessageW(hEd, WM_SETFONT, (WPARAM)hFont, TRUE);
         groupNameEdits.push_back(hEd);
+
+        HWND hR = CreateWindowW(L"BUTTON", L">", WS_VISIBLE | WS_CHILD,
+            x + btnW + 2 + editW + 2, 185, btnW, 28, hwnd, (HMENU)(UINT_PTR)(ID_GE_RGHTBASE + i), NULL, NULL);
+        EnableWindow(hR, i + 1 < editGroups.size());
+        groupRightBtns.push_back(hR);
+
+        HWND hDel = CreateWindowW(L"BUTTON", L"X", WS_VISIBLE | WS_CHILD,
+            x + btnW * 2 + 4 + editW + 2, 185, btnW, 28, hwnd, (HMENU)(UINT_PTR)(ID_GE_DELBASE + i), NULL, NULL);
+        SendMessageW(hDel, WM_SETFONT, (WPARAM)hFont, TRUE);
+        groupDelBtns.push_back(hDel);
     }
 }
 
@@ -137,6 +172,57 @@ static LRESULT CALLBACK GroupEditorProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPA
 
     case WM_COMMAND: {
         int id = LOWORD(wParam);
+        if (id >= ID_GE_LEFTBASE && id < ID_GE_LEFTBASE + (int)editGroups.size()) {
+            int gIdx = id - ID_GE_LEFTBASE;
+            if (gIdx > 0) {
+                SyncNamesFromEdits();
+                std::swap(editGroups.at(gIdx), editGroups.at(gIdx - 1));
+                RebuildGroupNameEdits(hwnd);
+                InvalidateRect(hwnd, NULL, FALSE);
+            }
+            break;
+        }
+        if (id >= ID_GE_RGHTBASE && id < ID_GE_RGHTBASE + (int)editGroups.size()) {
+            int gIdx = id - ID_GE_RGHTBASE;
+            if (gIdx + 1 < (int)editGroups.size()) {
+                SyncNamesFromEdits();
+                std::swap(editGroups.at(gIdx), editGroups.at(gIdx + 1));
+                RebuildGroupNameEdits(hwnd);
+                InvalidateRect(hwnd, NULL, FALSE);
+            }
+            break;
+        }
+        if (id >= ID_GE_LEFTBASE && id < ID_GE_LEFTBASE + (int)editGroups.size()) {
+            int gIdx = id - ID_GE_LEFTBASE;
+            if (gIdx > 0) {
+                SyncNamesFromEdits();
+                std::swap(editGroups.at(gIdx), editGroups.at(gIdx - 1));
+                RebuildGroupNameEdits(hwnd);
+                InvalidateRect(hwnd, NULL, FALSE);
+            }
+            break;
+        }
+        if (id >= ID_GE_RGHTBASE && id < ID_GE_RGHTBASE + (int)editGroups.size()) {
+            int gIdx = id - ID_GE_RGHTBASE;
+            if (gIdx + 1 < (int)editGroups.size()) {
+                SyncNamesFromEdits();
+                std::swap(editGroups.at(gIdx), editGroups.at(gIdx + 1));
+                RebuildGroupNameEdits(hwnd);
+                InvalidateRect(hwnd, NULL, FALSE);
+            }
+            break;
+        }
+        if (id >= ID_GE_DELBASE && id < ID_GE_DELBASE + (int)editGroups.size()) {
+            SyncNamesFromEdits();
+            int gIdx = id - ID_GE_DELBASE;
+            editGroups.erase(editGroups.begin() + gIdx);
+            if (editGroups.empty()) {
+                editGroups.push_back({ L"Medicamento 1", {} });
+            }
+            RebuildGroupNameEdits(hwnd);
+            InvalidateRect(hwnd, NULL, FALSE);
+            break;
+        }
         if (id == ID_GE_ADDFILES) {
             PickMultipleTrayImages(hwnd);
         } else if (id == ID_GE_NEWGRP) {

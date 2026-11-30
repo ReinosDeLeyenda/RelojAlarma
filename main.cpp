@@ -345,9 +345,9 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
 
                         int topOffset = areaTop + 6;
                         if (!groups[ gIdx ].name.empty()) {
-                            RECT titleR = { colX + 6, topOffset, colX + colW - 6, topOffset + 34 };
-                            DrawCenteredText(memDC, titleR, groups[ gIdx ].name, 22, RGB(255, 240, 120), false);
-                            topOffset += 38;
+                            RECT titleR = { colX + 6, topOffset, colX + colW - 6, topOffset + 48 };
+                            DrawCenteredText(memDC, titleR, groups[ gIdx ].name, 36, RGB(255, 245, 100), false);
+                            topOffset += 52;
                         }
 
                         const auto& pList = groups[ gIdx ].photos;

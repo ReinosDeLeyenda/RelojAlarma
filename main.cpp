@@ -45,7 +45,8 @@ void AddTrayIcon(HWND hwnd) {
     nid.uID = ID_TRAY_ICON;
     nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
     nid.uCallbackMessage = WM_TRAYICON;
-    nid.hIcon = LoadIcon(NULL, IDI_APPLICATION);
+    HICON hPill = LoadIconW(GetModuleHandle(NULL), MAKEINTRESOURCEW(101));
+    nid.hIcon = hPill ? hPill : LoadIcon(NULL, IDI_APPLICATION);
     wcscpy_s(nid.szTip, L"Reloj y Alarma Digital");
     Shell_NotifyIconW(NIM_ADD, &nid);
     trayAdded = true;
@@ -566,6 +567,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow) {
     wc.hInstance = hInstance;
     wc.lpszClassName = L"DigitalClockWindowClass";
     wc.hCursor = LoadCursor(NULL, IDC_ARROW);
+    wc.hIcon = LoadIconW(hInstance, MAKEINTRESOURCEW(101));
     RegisterClassW(&wc);
 
     

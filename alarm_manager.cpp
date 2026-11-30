@@ -1,13 +1,15 @@
-#include <ctime>
-#include "map_viewer.h"
 #include "alarm_manager.h"
+#include "map_viewer.h"
+#include <commdlg.h>
 #include <shellapi.h>
 #include <fstream>
 #include <sstream>
 #include <cstdio>
+#include <ctime>
 #include <algorithm>
 
 #pragma comment(lib, "shell32.lib")
+#pragma comment(lib, "comdlg32.lib")
 
 std::vector<AlarmItem> alarms;
 std::wstring homeAddress = L"";
@@ -20,7 +22,9 @@ static HWND hMgrEditM = NULL;
 static HWND hMgrComboType = NULL;
 static HWND hMgrComboDest = NULL;
 static HWND hMgrEditMsg = NULL;
+static HWND hMgrLblPhotos = NULL;
 static std::vector<std::wstring> savedDestinations;
+static std::vector<std::wstring> pendingPhotos;
 
 #define ID_MGR_LIST     201
 #define ID_MGR_H        202
@@ -35,6 +39,7 @@ static std::vector<std::wstring> savedDestinations;
 #define ID_MGR_ROUTE    211
 #define ID_MGR_DEST     212
 #define ID_MGR_GCAL     213
+#define ID_MGR_PHOTOS   214
 
 static std::string WideToUtf8(const std::wstring& wstr) {
     if (wstr.empty()) return "";
@@ -95,17 +100,6 @@ static long long GetNextAlarmUnixTimestamp(int targetHour, int targetMinute) {
     }
     return (long long)wallClockTs;
 }
-
-void UpdateAlarmTravelTime(int alarmIndex, int minutes) {
-    if (alarmIndex >= 0 && alarmIndex < (int)alarms.size()) {
-        alarms.at(alarmIndex).travelMinutes = minutes;
-        SaveAlarmsToFile();
-        if (hMgrWnd) {
-            SendMessageW(hMgrWnd, WM_USER + 1, 0, 0);
-        }
-    }
-}
-
 void OpenGoogleCalendarEvent(const AlarmItem& item) {
     std::time_t now = std::time(nullptr);
     std::tm startTm = {};
@@ -124,7 +118,8 @@ void OpenGoogleCalendarEvent(const AlarmItem& item) {
         localtime_s(&startTm, &startEpoch);
     }
 
-    std::time_t endEpoch = startEpoch + 3600;
+    int durSec = (item.type == 1) ? 3600 : 300;
+    std::time_t endEpoch = startEpoch + durSec;
     std::tm endTm = {};
     localtime_s(&endTm, &endEpoch);
 
@@ -134,12 +129,15 @@ void OpenGoogleCalendarEvent(const AlarmItem& item) {
     swprintf(endBuf, 32, L"%04d%02d%02dT%02d%02d00",
         endTm.tm_year + 1900, endTm.tm_mon + 1, endTm.tm_mday, endTm.tm_hour, endTm.tm_min);
 
-    std::wstring title = (item.type >= 1 && !item.destination.empty())
-        ? (L"Cita: " + item.destination)
-        : item.message;
+    std::wstring title = item.message;
+    if (item.type == 1 && !item.destination.empty()) {
+        title = L"Cita: " + item.destination;
+    } else if (item.type == 2) {
+        title = L"Medicina: " + item.message;
+    }
 
     std::wstring details = item.message;
-    if (item.type >= 1 && item.travelMinutes > 0) {
+    if (item.type == 1 && item.travelMinutes > 0) {
         wchar_t extra[128] = {};
         swprintf(extra, 128, L"\nTrayecto estimado en bus: ~%d min", item.travelMinutes);
         details += extra;
@@ -151,7 +149,7 @@ void OpenGoogleCalendarEvent(const AlarmItem& item) {
     url += L"com/calendar/render?action=TEMPLATE";
     url += L"&text=" + UrlEncodeUtf8(title);
     url += L"&dates=" + std::wstring(startBuf) + L"/" + std::wstring(endBuf);
-    if (!item.destination.empty()) {
+    if (item.type == 1 && !item.destination.empty()) {
         url += L"&location=" + UrlEncodeUtf8(item.destination);
     }
     if (!details.empty()) {
@@ -160,6 +158,7 @@ void OpenGoogleCalendarEvent(const AlarmItem& item) {
 
     ShellExecuteW(NULL, L"open", url.c_str(), NULL, NULL, SW_SHOWNORMAL);
 }
+
 void OpenGoogleMapsTransitRoute(const std::wstring& destination, int arrivalHour, int arrivalMinute, int alarmIndex) {
     std::wstring destClean = TrimWString(destination);
     if (destClean.empty()) {
@@ -190,14 +189,11 @@ void OpenGoogleMapsTransitRoute(const std::wstring& destination, int arrivalHour
 }
 
 static std::wstring GetExeDirFile(const std::wstring& filename) {
-    wchar_t exePath[ MAX_PATH ] = L"";
+    wchar_t exePath[MAX_PATH] = L"";
     GetModuleFileNameW(NULL, exePath, MAX_PATH);
     std::wstring path(exePath);
     size_t pos = path.find_last_of(L"\\/");
-    if (pos != std::wstring::npos) {
-        return path.substr(0, pos + 1) + filename;
-    }
-    return filename;
+    return (pos != std::wstring::npos) ? (path.substr(0, pos + 1) + filename) : filename;
 }
 
 static std::wstring EscapeText(std::wstring s) {
@@ -224,61 +220,83 @@ static std::wstring UnescapeText(const std::wstring& s) {
     return out;
 }
 
+static std::wstring JoinPhotos(const std::vector<std::wstring>& photos) {
+    std::wstring out;
+    for (size_t i = 0; i < photos.size(); ++i) {
+        if (i > 0) out += L";";
+        out += photos.at(i);
+    }
+    return out;
+}
+
+static std::vector<std::wstring> SplitPhotos(const std::wstring& joined) {
+    std::vector<std::wstring> res;
+    if (joined.empty()) return res;
+    size_t start = 0;
+    while (true) {
+        size_t pos = joined.find(L';', start);
+        if (pos == std::wstring::npos) {
+            std::wstring item = TrimWString(joined.substr(start));
+            if (!item.empty()) res.push_back(item);
+            break;
+        }
+        std::wstring item = TrimWString(joined.substr(start, pos - start));
+        if (!item.empty()) res.push_back(item);
+        start = pos + 1;
+    }
+    return res;
+}
+
 void SaveHomeAddressToFile() {
     std::ofstream file(GetExeDirFile(L"config.txt"), std::ios::binary);
-    if (!file.is_open()) return;
-    file << WideToUtf8(homeAddress) << "\n";
+    if (file.is_open()) file << WideToUtf8(homeAddress) << "\n";
 }
 
 static void LoadDestinations() {
     savedDestinations.clear();
     std::ifstream file(GetExeDirFile(L"destinos.txt"), std::ios::binary);
     if (!file.is_open()) return;
-
     std::string line;
     while (std::getline(file, line)) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
         std::wstring d = TrimWString(Utf8ToWide(line));
-        if (!d.empty()) {
-            savedDestinations.push_back(d);
-        }
+        if (!d.empty()) savedDestinations.push_back(d);
     }
 }
 
 static void AddAndSaveDestination(const std::wstring& dest) {
     std::wstring clean = TrimWString(dest);
     if (clean.empty()) return;
-
     for (const auto& d : savedDestinations) {
         if (_wcsicmp(d.c_str(), clean.c_str()) == 0) return;
     }
-
     savedDestinations.push_back(clean);
     std::ofstream file(GetExeDirFile(L"destinos.txt"), std::ios::binary);
-    if (!file.is_open()) return;
-
-    for (const auto& d : savedDestinations) {
-        file << WideToUtf8(d) << "\n";
+    if (file.is_open()) {
+        for (const auto& d : savedDestinations) file << WideToUtf8(d) << "\n";
     }
 }
 
 void SaveAlarmsToFile() {
     std::ofstream file(GetExeDirFile(L"alarmas.txt"), std::ios::binary);
     if (!file.is_open()) return;
-
     for (const auto& a : alarms) {
-        file << (a.enabled ? 1 : 0) << "|"
-             << a.type << "|"
-             << a.hour << "|"
-             << a.minute << "|"
-             << WideToUtf8(EscapeText(a.destination)) << "|"
-             << WideToUtf8(EscapeText(a.message)) << "|" << a.travelMinutes << "\n";
+        file << (a.enabled ? 1 : 0) << "|" << a.type << "|" << a.hour << "|" << a.minute << "|"
+             << WideToUtf8(EscapeText(a.destination)) << "|" << WideToUtf8(EscapeText(a.message)) << "|"
+             << a.travelMinutes << "|" << WideToUtf8(EscapeText(JoinPhotos(a.photoPaths))) << "\n";
+    }
+}
+
+void UpdateAlarmTravelTime(int alarmIndex, int minutes) {
+    if (alarmIndex >= 0 && alarmIndex < (int)alarms.size()) {
+        alarms.at(alarmIndex).travelMinutes = minutes;
+        SaveAlarmsToFile();
+        if (hMgrWnd) SendMessageW(hMgrWnd, WM_USER + 1, 0, 0);
     }
 }
 
 void LoadConfigAndAlarms() {
     LoadDestinations();
-
     std::ifstream cfg(GetExeDirFile(L"config.txt"), std::ios::binary);
     if (cfg.is_open()) {
         std::string line;
@@ -287,55 +305,37 @@ void LoadConfigAndAlarms() {
             homeAddress = TrimWString(Utf8ToWide(line));
         }
     }
-
     alarms.clear();
     std::ifstream file(GetExeDirFile(L"alarmas.txt"), std::ios::binary);
     if (!file.is_open()) {
-        alarms.push_back({ 9, 0, L"Es hora de aspirina", L"", true, 0, 0 });
+        alarms.push_back({ 9, 0, L"Es hora de aspirina", L"", true, 2, 0, {} });
         SaveAlarmsToFile();
         return;
     }
-
     std::string line;
     while (std::getline(file, line)) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
         if (line.empty()) continue;
-
         std::vector<size_t> sep;
-        for (size_t i = 0; i < line.size(); ++i) {
-            if (line.at(i) == '|') sep.push_back(i);
-        }
-
-        if (sep.size() >= 6) {
+        for (size_t i = 0; i < line.size(); ++i) if (line.at(i) == '|') sep.push_back(i);
+        if (sep.size() >= 7) {
             bool en = (std::stoi(line.substr(0, sep.at(0))) != 0);
             int tp = std::stoi(line.substr(sep.at(0) + 1, sep.at(1) - sep.at(0) - 1));
             int h = std::stoi(line.substr(sep.at(1) + 1, sep.at(2) - sep.at(1) - 1));
             int m = std::stoi(line.substr(sep.at(2) + 1, sep.at(3) - sep.at(2) - 1));
             std::wstring dest = UnescapeText(Utf8ToWide(line.substr(sep.at(3) + 1, sep.at(4) - sep.at(3) - 1)));
             std::wstring msg = UnescapeText(Utf8ToWide(line.substr(sep.at(4) + 1, sep.at(5) - sep.at(4) - 1)));
-            int trav = std::stoi(line.substr(sep.at(5) + 1));
-            alarms.push_back({ h, m, msg, dest, en, tp, trav });
-        } else if (sep.size() == 5) {
+            int trav = std::stoi(line.substr(sep.at(5) + 1, sep.at(6) - sep.at(5) - 1));
+            std::vector<std::wstring> photos = SplitPhotos(UnescapeText(Utf8ToWide(line.substr(sep.at(6) + 1))));
+            alarms.push_back({ h, m, msg, dest, en, tp, trav, photos });
+        } else if (sep.size() >= 5) {
             bool en = (std::stoi(line.substr(0, sep.at(0))) != 0);
             int tp = std::stoi(line.substr(sep.at(0) + 1, sep.at(1) - sep.at(0) - 1));
             int h = std::stoi(line.substr(sep.at(1) + 1, sep.at(2) - sep.at(1) - 1));
             int m = std::stoi(line.substr(sep.at(2) + 1, sep.at(3) - sep.at(2) - 1));
             std::wstring dest = UnescapeText(Utf8ToWide(line.substr(sep.at(3) + 1, sep.at(4) - sep.at(3) - 1)));
             std::wstring msg = UnescapeText(Utf8ToWide(line.substr(sep.at(4) + 1)));
-            alarms.push_back({ h, m, msg, dest, en, tp, 30 });
-        } else if (sep.size() == 4) {
-            bool en = (std::stoi(line.substr(0, sep.at(0))) != 0);
-            int tp = std::stoi(line.substr(sep.at(0) + 1, sep.at(1) - sep.at(0) - 1));
-            int h = std::stoi(line.substr(sep.at(1) + 1, sep.at(2) - sep.at(1) - 1));
-            int m = std::stoi(line.substr(sep.at(2) + 1, sep.at(3) - sep.at(2) - 1));
-            std::wstring msg = UnescapeText(Utf8ToWide(line.substr(sep.at(3) + 1)));
-            alarms.push_back({ h, m, msg, (tp > 0 ? msg : L""), en, tp, 30 });
-        } else if (sep.size() == 3) {
-            bool en = (std::stoi(line.substr(0, sep.at(0))) != 0);
-            int h = std::stoi(line.substr(sep.at(0) + 1, sep.at(1) - sep.at(0) - 1));
-            int m = std::stoi(line.substr(sep.at(1) + 1, sep.at(2) - sep.at(1) - 1));
-            std::wstring msg = UnescapeText(Utf8ToWide(line.substr(sep.at(2) + 1)));
-            alarms.push_back({ h, m, msg, L"", en, 0, 0 });
+            alarms.push_back({ h, m, msg, dest, en, tp, 30, {} });
         }
     }
 }
@@ -347,21 +347,22 @@ static void RefreshAlarmList() {
         std::replace(preview.begin(), preview.end(), L'\n', L' ');
         std::replace(preview.begin(), preview.end(), L'\r', L' ');
 
-        const wchar_t* typeLabel = L"Normal";
-        if (alarms.at(i).type == 1) typeLabel = L"Cita cerca";
-        else if (alarms.at(i).type == 2) typeLabel = L"Cita lejos";
-
         wchar_t line[512] = {};
-        if (alarms.at(i).type > 0 && !alarms.at(i).destination.empty()) {
-            swprintf(line, 512, L"[%s] %02d:%02d (%s, bus ~%d min -> %s) - %s",
+        if (alarms.at(i).type == 1) {
+            swprintf(line, 512, L"[%s] %02d:%02d (Cita, bus ~%d min -> %s) - %s",
                 alarms.at(i).enabled ? L"ON " : L"OFF",
                 alarms.at(i).hour, alarms.at(i).minute,
-                typeLabel, alarms.at(i).travelMinutes, alarms.at(i).destination.c_str(), preview.c_str());
+                alarms.at(i).travelMinutes, alarms.at(i).destination.c_str(), preview.c_str());
+        } else if (alarms.at(i).type == 2) {
+            swprintf(line, 512, L"[%s] %02d:%02d (Medicinas, %d fotos) - %s",
+                alarms.at(i).enabled ? L"ON " : L"OFF",
+                alarms.at(i).hour, alarms.at(i).minute,
+                (int)alarms.at(i).photoPaths.size(), preview.c_str());
         } else {
-            swprintf(line, 512, L"[%s] %02d:%02d (%s) - %s",
+            swprintf(line, 512, L"[%s] %02d:%02d (Normal) - %s",
                 alarms.at(i).enabled ? L"ON " : L"OFF",
                 alarms.at(i).hour, alarms.at(i).minute,
-                typeLabel, preview.c_str());
+                preview.c_str());
         }
         SendMessageW(hListAlarms, LB_ADDSTRING, 0, (LPARAM)line);
     }
@@ -370,7 +371,8 @@ static void RefreshAlarmList() {
 static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
     switch (uMsg) {
     case WM_CREATE: {
-        CreateWindowW(L"STATIC", L"Direcci\u00F3n de Casa (obligatoria para calcular ruta):", WS_VISIBLE | WS_CHILD,
+        pendingPhotos.clear();
+        CreateWindowW(L"STATIC", L"Direcci\u00F3n de Casa (origen para ruta en autob\u00FAs):", WS_VISIBLE | WS_CHILD,
             15, 10, 420, 20, hwnd, NULL, NULL, NULL);
 
         hMgrEditHome = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", homeAddress.c_str(),
@@ -398,71 +400,96 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
 
         hMgrComboType = CreateWindowW(L"COMBOBOX", L"",
             WS_VISIBLE | WS_CHILD | CBS_DROPDOWNLIST,
-            118, 92, 130, 120, hwnd, (HMENU)ID_MGR_TYPE, NULL, NULL);
+            118, 92, 120, 120, hwnd, (HMENU)ID_MGR_TYPE, NULL, NULL);
         SendMessageW(hMgrComboType, CB_ADDSTRING, 0, (LPARAM)L"Normal");
-        SendMessageW(hMgrComboType, CB_ADDSTRING, 0, (LPARAM)L"Cita cerca");
-        SendMessageW(hMgrComboType, CB_ADDSTRING, 0, (LPARAM)L"Cita lejos");
+        SendMessageW(hMgrComboType, CB_ADDSTRING, 0, (LPARAM)L"Cita");
+        SendMessageW(hMgrComboType, CB_ADDSTRING, 0, (LPARAM)L"Medicinas");
         SendMessageW(hMgrComboType, CB_SETCURSEL, 0, 0);
+
+        CreateWindowW(L"BUTTON", L"Fotos...", WS_VISIBLE | WS_CHILD,
+            245, 90, 88, 30, hwnd, (HMENU)ID_MGR_PHOTOS, NULL, NULL);
 
         CreateWindowW(L"BUTTON", L"A\u00F1adir Alarma", WS_VISIBLE | WS_CHILD,
             342, 90, 130, 30, hwnd, (HMENU)ID_MGR_ADD, NULL, NULL);
 
-        CreateWindowW(L"STATIC", L"Destino (elige de tu historial o escribe cualquier direcci\u00F3n):", WS_VISIBLE | WS_CHILD,
-            15, 128, 440, 20, hwnd, NULL, NULL, NULL);
+        hMgrLblPhotos = CreateWindowW(L"STATIC", L"Fotos adjuntas: 0 (cajas / pastillas)", WS_VISIBLE | WS_CHILD,
+            15, 124, 450, 18, hwnd, NULL, NULL, NULL);
+
+        CreateWindowW(L"STATIC", L"Destino (solo para Cita):", WS_VISIBLE | WS_CHILD,
+            15, 146, 440, 20, hwnd, NULL, NULL, NULL);
 
         LoadDestinations();
         hMgrComboDest = CreateWindowW(L"COMBOBOX", L"",
             WS_VISIBLE | WS_CHILD | CBS_DROPDOWN | CBS_AUTOHSCROLL | WS_VSCROLL,
-            15, 150, 457, 180, hwnd, (HMENU)ID_MGR_DEST, NULL, NULL);
+            15, 168, 457, 180, hwnd, (HMENU)ID_MGR_DEST, NULL, NULL);
         for (const auto& d : savedDestinations) {
             SendMessageW(hMgrComboDest, CB_ADDSTRING, 0, (LPARAM)d.c_str());
         }
         if (!savedDestinations.empty()) {
             SendMessageW(hMgrComboDest, CB_SETCURSEL, (WPARAM)(savedDestinations.size() - 1), 0);
         }
-        EnableWindow(hMgrComboDest, TRUE);
 
-        CreateWindowW(L"STATIC", L"Texto del aviso (notas adicionales):", WS_VISIBLE | WS_CHILD,
-            15, 184, 420, 20, hwnd, NULL, NULL, NULL);
+        CreateWindowW(L"STATIC", L"Texto del aviso / Medicamento y dosis:", WS_VISIBLE | WS_CHILD,
+            15, 200, 420, 20, hwnd, NULL, NULL, NULL);
 
         hMgrEditMsg = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"Es hora de aspirina",
             WS_VISIBLE | WS_CHILD | ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL,
-            15, 206, 457, 56, hwnd, (HMENU)ID_MGR_MSG, NULL, NULL);
+            15, 222, 457, 56, hwnd, (HMENU)ID_MGR_MSG, NULL, NULL);
 
         hListAlarms = CreateWindowExW(WS_EX_CLIENTEDGE, L"LISTBOX", L"",
             WS_VISIBLE | WS_CHILD | LBS_NOTIFY | WS_VSCROLL,
-            15, 272, 457, 125, hwnd, (HMENU)ID_MGR_LIST, NULL, NULL);
+            15, 288, 457, 125, hwnd, (HMENU)ID_MGR_LIST, NULL, NULL);
 
         CreateWindowW(L"BUTTON", L"Activar / Desactivar", WS_VISIBLE | WS_CHILD,
-            15, 406, 145, 30, hwnd, (HMENU)ID_MGR_TOGGLE, NULL, NULL);
+            15, 422, 145, 30, hwnd, (HMENU)ID_MGR_TOGGLE, NULL, NULL);
 
         CreateWindowW(L"BUTTON", L"Eliminar", WS_VISIBLE | WS_CHILD,
-            168, 406, 95, 30, hwnd, (HMENU)ID_MGR_DEL, NULL, NULL);
+            168, 422, 95, 30, hwnd, (HMENU)ID_MGR_DEL, NULL, NULL);
 
         CreateWindowW(L"BUTTON", L"Ruta Bus", WS_VISIBLE | WS_CHILD,
-            271, 406, 96, 30, hwnd, (HMENU)ID_MGR_ROUTE, NULL, NULL);
+            271, 422, 96, 30, hwnd, (HMENU)ID_MGR_ROUTE, NULL, NULL);
 
         CreateWindowW(L"BUTTON", L"G. Calendar", WS_VISIBLE | WS_CHILD,
-            373, 406, 99, 30, hwnd, (HMENU)ID_MGR_GCAL, NULL, NULL);
+            373, 422, 99, 30, hwnd, (HMENU)ID_MGR_GCAL, NULL, NULL);
 
         RefreshAlarmList();
         break;
     }
-
     case WM_COMMAND: {
         int id = LOWORD(wParam);
-        int code = HIWORD(wParam);
+        if (id == ID_MGR_PHOTOS) {
+            OPENFILENAMEW ofn = { sizeof(OPENFILENAMEW) };
+            wchar_t filesBuf[4096] = L"";
+            ofn.hwndOwner = hwnd;
+            ofn.lpstrFilter = L"Im\u00E1genes (JPG, PNG, BMP)\0*.jpg;*.jpeg;*.png;*.bmp\0Todos\0*.*\0";
+            ofn.lpstrFile = filesBuf;
+            ofn.nMaxFile = 4096;
+            ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_ALLOWMULTISELECT | OFN_EXPLORER;
 
-        if (id == ID_MGR_TYPE && code == CBN_SELCHANGE) {
-            int tp = (int)SendMessageW(hMgrComboType, CB_GETCURSEL, 0, 0);
-            EnableWindow(hMgrComboDest, tp > 0);
+            if (GetOpenFileNameW(&ofn)) {
+                pendingPhotos.clear();
+                std::wstring dir = filesBuf;
+                wchar_t* p = filesBuf + dir.size() + 1;
+                if (*p == L'\0') {
+                    pendingPhotos.push_back(dir);
+                } else {
+                    while (*p != L'\0') {
+                        std::wstring fname = p;
+                        pendingPhotos.push_back(dir + L"\\" + fname);
+                        p += fname.size() + 1;
+                    }
+                }
+                wchar_t lbl[128] = {};
+                swprintf(lbl, 128, L"Fotos adjuntas: %d (cajas / pastillas)", (int)pendingPhotos.size());
+                SetWindowTextW(hMgrLblPhotos, lbl);
+            }
         }
         else if (id == ID_MGR_SAVEHOME) {
             wchar_t bHome[256] = {};
             GetWindowTextW(hMgrEditHome, bHome, 256);
             std::wstring trimmed = TrimWString(bHome);
             if (trimmed.empty()) {
-                MessageBoxW(hwnd, L"No puedes fijar una direcci\u00F3n de Casa en blanco.\nEscribe tu calle y ciudad.", L"Direcci\u00F3n vac\u00EDa", MB_OK | MB_ICONWARNING);
+                MessageBoxW(hwnd, L"No puedes fijar una direcci\u00F3n de Casa en blanco.", L"Direcci\u00F3n vac\u00EDa", MB_OK | MB_ICONWARNING);
             } else {
                 homeAddress = trimmed;
                 SetWindowTextW(hMgrEditHome, homeAddress.c_str());
@@ -480,18 +507,20 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
             int h = (std::max)(0, (std::min)(23, _wtoi(bH)));
             int m = (std::max)(0, (std::min)(59, _wtoi(bM)));
             int tp = (int)SendMessageW(hMgrComboType, CB_GETCURSEL, 0, 0);
-            std::wstring dest = TrimWString(bDest);
+            std::wstring dest = (tp == 1) ? TrimWString(bDest) : L"";
             std::wstring msg = TrimWString(bMsg);
 
-            if (tp > 0 && dest.empty()) {
+            if (tp == 1 && dest.empty()) {
                 MessageBoxW(hwnd, L"Para una alarma de Cita debes elegir o escribir un Destino.", L"Falta destino", MB_OK | MB_ICONWARNING);
                 break;
             }
             if (msg.empty()) {
-                msg = (tp == 0) ? L"Alarma" : dest;
+                if (tp == 1) msg = dest;
+                else if (tp == 2) msg = L"Tomar medicaci\u00F3n";
+                else msg = L"Alarma";
             }
 
-            if (tp > 0) {
+            if (tp == 1) {
                 AddAndSaveDestination(dest);
                 SendMessageW(hMgrComboDest, CB_RESETCONTENT, 0, 0);
                 for (const auto& d : savedDestinations) {
@@ -500,11 +529,17 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
                 SetWindowTextW(hMgrComboDest, dest.c_str());
             }
 
-            alarms.push_back({ h, m, msg, dest, true, tp, 30 });
-            if (tp > 0) { OpenGoogleMapsTransitRoute(dest, h, m, (int)alarms.size() - 1); }
+            alarms.push_back({ h, m, msg, dest, true, tp, (tp == 1 ? 30 : 0), pendingPhotos });
+            pendingPhotos.clear();
+            SetWindowTextW(hMgrLblPhotos, L"Fotos adjuntas: 0 (cajas / pastillas)");
+
             SaveAlarmsToFile();
             RefreshAlarmList();
             InvalidateRect(hMainWnd, NULL, FALSE);
+
+            if (tp == 1) {
+                OpenGoogleMapsTransitRoute(dest, h, m, (int)alarms.size() - 1);
+            }
         }
         else if (id == ID_MGR_TOGGLE) {
             int sel = (int)SendMessageW(hListAlarms, LB_GETCURSEL, 0, 0);
@@ -538,10 +573,10 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
                 int h = (std::max)(0, (std::min)(23, _wtoi(bH)));
                 int m = (std::max)(0, (std::min)(59, _wtoi(bM)));
                 int tp = (int)SendMessageW(hMgrComboType, CB_GETCURSEL, 0, 0);
-                std::wstring dest = TrimWString(bDest);
+                std::wstring dest = (tp == 1) ? TrimWString(bDest) : L"";
                 std::wstring msg = TrimWString(bMsg);
-                if (msg.empty()) msg = (tp == 0) ? L"Alarma" : dest;
-                AlarmItem temp = { h, m, msg, dest, true, tp, 30 };
+                if (msg.empty()) msg = (tp == 1) ? dest : L"Alarma";
+                AlarmItem temp = { h, m, msg, dest, true, tp, (tp == 1 ? 30 : 0), pendingPhotos };
                 OpenGoogleCalendarEvent(temp);
             }
         }
@@ -556,14 +591,8 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
                 GetWindowTextW(hMgrComboDest, bDest, 256);
                 int h = (std::max)(0, (std::min)(23, _wtoi(bH)));
                 int m = (std::max)(0, (std::min)(59, _wtoi(bM)));
-
                 AddAndSaveDestination(bDest);
-                SendMessageW(hMgrComboDest, CB_RESETCONTENT, 0, 0);
-                for (const auto& d : savedDestinations) {
-                    SendMessageW(hMgrComboDest, CB_ADDSTRING, 0, (LPARAM)d.c_str());
-                }
-                SetWindowTextW(hMgrComboDest, bDest);
-                OpenGoogleMapsTransitRoute(bDest, h, m);
+                OpenGoogleMapsTransitRoute(bDest, h, m, -1);
             }
         }
         break;
@@ -595,7 +624,7 @@ void OpenAlarmManagerWindow(HWND parent) {
     if (!hMgrWnd) {
         hMgrWnd = CreateWindowExW(0, L"AlarmManagerClass", L"Administraci\u00F3n de Alarmas",
             WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU,
-            CW_USEDEFAULT, CW_USEDEFAULT, 505, 485, parent, NULL, GetModuleHandle(NULL), NULL);
+            CW_USEDEFAULT, CW_USEDEFAULT, 505, 505, parent, NULL, GetModuleHandle(NULL), NULL);
         ShowWindow(hMgrWnd, SW_SHOW);
     } else {
         SetForegroundWindow(hMgrWnd);

@@ -9,8 +9,9 @@ struct AlarmItem {
     std::wstring message;
     std::wstring destination;
     bool enabled;
-    int type; // 0: Normal, 1: Cita
-    int travelMinutes; // Duración estimada del trayecto en bus
+    int type;
+    int travelMinutes;
+    std::vector<std::wstring> photoPaths;
 };
 
 extern std::vector<AlarmItem> alarms;

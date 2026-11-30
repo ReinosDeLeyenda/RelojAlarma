@@ -1,3 +1,5 @@
+#include <gdiplus.h>
+#pragma comment(lib, "gdiplus.lib")
 #include "map_viewer.h"
 #include <windows.h>
 #include <commdlg.h>
@@ -193,7 +195,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                     wchar_t buf[ 512 ] = {};
                     ULONGLONG duration = MAX_ALARM_DURATION_MS;
 
-                    if (alarms[ i ].type == 0 && diff == 0) {
+                    if ((alarms[ i ].type == 0 || alarms[ i ].type == 2) && diff == 0) {
                         trigger = true;
                         swprintf(buf, 512, L"%02d:%02d\n%s", alarms[ i ].hour, alarms[ i ].minute, alarms[ i ].message.c_str());
                         duration = 5ULL * 60ULL * 1000ULL;
@@ -242,7 +244,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                         lastTriggeredHour = st.wHour;
                         lastTriggeredMinute = st.wMinute;
                         ShowWindow(hBtnStopBig, SW_SHOW);
-                        if (alarms[ i ].type > 0) ShowWindow(hBtnRouteBig, SW_SHOW);
+                        if (alarms[ i ].type == 1) ShowWindow(hBtnRouteBig, SW_SHOW);
                         if (soundMode == 2 && !customAudioPath.empty()) StartCustomAudio();
                         break;
                     }
@@ -300,9 +302,45 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             RECT alertBox = { margin, margin, W - margin, usableH - 75 };
             DrawBox(memDC, alertBox, RGB(180, 20, 20), RGB(255, 230, 80));
 
-            RECT textArea = { alertBox.left + 20, alertBox.top + 15, alertBox.right - 20, alertBox.bottom - 15 };
-            int alertFontSize = (std::max)(32, (std::min)(usableH / 6, W / 13));
-            DrawCenteredText(memDC, textArea, activeAlertText, alertFontSize, RGB(255, 255, 255), true);
+            const auto& photos = alarms[ activeRingingIndex ].photoPaths;
+            if (photos.empty()) {
+                RECT textArea = { alertBox.left + 20, alertBox.top + 15, alertBox.right - 20, alertBox.bottom - 15 };
+                int alertFontSize = (std::max)(32, (std::min)(usableH / 6, W / 13));
+                DrawCenteredText(memDC, textArea, activeAlertText, alertFontSize, RGB(255, 255, 255), true);
+            } else {
+                int boxH = alertBox.bottom - alertBox.top;
+                int textH = (int)(boxH * 0.38);
+                RECT textArea = { alertBox.left + 15, alertBox.top + 10, alertBox.right - 15, alertBox.top + textH };
+                int alertFontSize = (std::max)(26, (std::min)(textH / 3, W / 15));
+                DrawCenteredText(memDC, textArea, activeAlertText, alertFontSize, RGB(255, 255, 255), true);
+
+                int photoTop = alertBox.top + textH + 8;
+                int photoBottom = alertBox.bottom - 12;
+                int availH = photoBottom - photoTop;
+                int count = (int)photos.size();
+                int gapP = 12;
+                int totalAvailW = (alertBox.right - alertBox.left - 30) - gapP * (count - 1);
+                int slotW = totalAvailW / count;
+
+                if (availH > 30 && slotW > 30) {
+                    Gdiplus::Graphics graphics(memDC);
+                    graphics.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
+                    for (int pIdx = 0; pIdx < count; ++pIdx) {
+                        Gdiplus::Image img(photos[ pIdx ].c_str());
+                        if (img.GetLastStatus() == Gdiplus::Ok && img.GetWidth() > 0 && img.GetHeight() > 0) {
+                            double scaleX = (double)slotW / img.GetWidth();
+                            double scaleY = (double)availH / img.GetHeight();
+                            double scale = (std::min)(scaleX, scaleY);
+                            int drawW = (int)(img.GetWidth() * scale);
+                            int drawH = (int)(img.GetHeight() * scale);
+                            int slotX = alertBox.left + 15 + pIdx * (slotW + gapP);
+                            int drawX = slotX + (slotW - drawW) / 2;
+                            int drawY = photoTop + (availH - drawH) / 2;
+                            graphics.DrawImage(&img, drawX, drawY, drawW, drawH);
+                        }
+                    }
+                }
+            }
         } else {
             SYSTEMTIME st;
             GetLocalTime(&st);
@@ -377,6 +415,9 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
 
 int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow) {
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    Gdiplus::GdiplusStartupInput gdiplusStartupInput;
+    ULONG_PTR gdiplusToken;
+    Gdiplus::GdiplusStartup(&gdiplusToken, &gdiplusStartupInput, NULL);
     WNDCLASSW wc = {};
     wc.lpfnWndProc = WindowProc;
     wc.hInstance = hInstance;

@@ -227,9 +227,14 @@ static std::string RunAdbCapture(const std::wstring& adbExe, const std::wstring&
   std::string out;
   if (CreateProcessW(0, cb.data(), 0, 0, TRUE, CREATE_NO_WINDOW, 0, 0, &si, &pi)) {
     CloseHandle(ow);
-    std::vector<char> buf(512, 0); DWORD n = 0;
-    while (ReadFile(or_, buf.data(), 511, &n, 0) && n > 0) out.append(buf.data(), n);
-    if (WaitForSingleObject(pi.hProcess, 1500) == WAIT_TIMEOUT) TerminateProcess(pi.hProcess, 1);
+    if (WaitForSingleObject(pi.hProcess, 1800) == WAIT_TIMEOUT) {
+      TerminateProcess(pi.hProcess, 1);
+    }
+    DWORD avail = 0;
+    if (PeekNamedPipe(or_, 0, 0, 0, &avail, 0) && avail > 0) {
+      std::vector<char> buf(avail + 1, 0); DWORD n = 0;
+      if (ReadFile(or_, buf.data(), avail, &n, 0) && n > 0) out.append(buf.data(), n);
+    }
     CloseHandle(pi.hProcess); CloseHandle(pi.hThread);
   } else {
     CloseHandle(ow);
@@ -306,7 +311,7 @@ void StartDlnaCast(int idx, const std::wstring& txt, const std::wstring& tgt) {
     if (hasAdb && !tf.empty()) {
       std::wstring wIp = ToW(tf);
       g_lastAdbIp = tf;
-      std::string cRes = RunAdbCapture(adb, L"connect " + wIp + L":5555");
+      CastLog("[ADB] Conectando a " + tf + ":5555..."); std::string cRes = RunAdbCapture(adb, L"connect " + wIp + L":5555"); if (cRes.find("connected") == std::string::npos) { RunAdbCapture(adb, L"kill-server"); cRes = RunAdbCapture(adb, L"connect " + wIp + L":5555"); }
       CastLog("[ADB] connect -> " + cRes);
       RunAdbCapture(adb, L"-s " + wIp + L":5555 shell input keyevent KEYCODE_WAKEUP");
       std::wstring wMime = ToW(mime);
@@ -432,6 +437,8 @@ void CastCustomImageToTv(const std::wstring& imgPath, const std::wstring& titleT
     }
   }).detach();
 }
+
+
 
 
 

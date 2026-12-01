@@ -65,6 +65,175 @@ void SendWakeOnLanAll() {
 }
 void TriggerTvAlarmCast(int idx, const std::wstring& txt) { if (!optTvEnabled) return; WolLog("Alarma disparada -> Iniciando WOL (" + std::to_string(optTvMacs.size()) + " MACs) y DLNA Cast"); SendWakeOnLanAll(); StartDlnaCast(idx, txt, optTvName); }
 void StopTvAlarmCast() { StopDlnaCast(); }
-static std::string GetMacForIp(const std::string& ipStr) { ULONG dip=inet_addr(ipStr.c_str()); if (dip==INADDR_NONE||!dip) return ""; std::vector<ULONG> mac(2,0); ULONG len=6; if (SendARP(dip,0,mac.data(),&len)==NO_ERROR && len==6) { BYTE* b=(BYTE*)mac.data(); std::vector<char> buf(32,0); sprintf_s(buf.data(),32,"%02X:%02X:%02X:%02X:%02X:%02X",*(b+0),*(b+1),*(b+2),*(b+3),*(b+4),*(b+5)); return buf.data(); } return ""; }
-std::vector<SmartTvDevice> DiscoverSmartTvs(int timeoutMs) { EnsureWsa(); std::map<std::string, SmartTvDevice> found; SOCKET mdns=socket(AF_INET,SOCK_DGRAM,IPPROTO_UDP); if (mdns!=INVALID_SOCKET) { DWORD to=(DWORD)timeoutMs; setsockopt(mdns,SOL_SOCKET,SO_RCVTIMEO,(char*)&to,sizeof(to)); sockaddr_in mc={AF_INET,htons(5353)}; mc.sin_addr.s_addr=inet_addr("224.0.0.251"); const unsigned char qGc[]={0,0,0,0,0,1,0,0,0,0,0,0,11,'_','g','o','o','g','l','e','c','a','s','t',4,'_','t','c','p',5,'l','o','c','a','l',0,0,12,0,1}; sendto(mdns,(const char*)qGc,sizeof(qGc),0,(sockaddr*)&mc,sizeof(mc)); std::vector<char> mbuf(2048,0); sockaddr_in src={}; int slen=sizeof(src); ULONGLONG t0=GetTickCount64(); while (GetTickCount64()-t0<(ULONGLONG)timeoutMs) { int r=recvfrom(mdns,mbuf.data(),2048,0,(sockaddr*)&src,&slen); if (r<=0) break; std::string ip=inet_ntoa(src.sin_addr); if (ip.empty()||ip=="127.0.0.1") continue; SmartTvDevice d; d.ip=U8ToW(ip); d.name=d.ip; d.tvType=L"Fire TV / AirScreen (DLNA)"; d.mac=U8ToW(GetMacForIp(ip)); found[ip]=d; } closesocket(mdns); } std::vector<SmartTvDevice> res; for (const auto& kv : found) res.push_back(kv.second); return res; }
 
+
+#include <winhttp.h>
+#pragma comment(lib, "winhttp.lib")
+
+static std::string LowTv(std::string s) {
+  for (auto& c : s) c = (char)tolower((unsigned char)c);
+  return s;
+}
+static std::string HttpGetTv(const std::string& url) {
+  std::wstring wu = U8ToW(url);
+  URL_COMPONENTS uc = { sizeof(uc) };
+  std::vector<wchar_t> h(256, 0), p(1024, 0);
+  uc.lpszHostName = h.data(); uc.dwHostNameLength = 255;
+  uc.lpszUrlPath = p.data(); uc.dwUrlPathLength = 1023;
+  if (!WinHttpCrackUrl(wu.c_str(), 0, 0, &uc)) return "";
+  HINTERNET s = WinHttpOpen(L"TvScan/1.0", 1, 0, 0, 0);
+  if (!s) return "";
+  WinHttpSetTimeouts(s, 700, 700, 700, 700);
+  HINTERNET c = WinHttpConnect(s, h.data(), uc.nPort, 0);
+  std::string out;
+  if (c) {
+    HINTERNET r = WinHttpOpenRequest(c, L"GET", p.data(), 0, 0, 0, 0);
+    if (r && WinHttpSendRequest(r, 0, 0, 0, 0, 0, 0) && WinHttpReceiveResponse(r, 0)) {
+      DWORD av = 0;
+      while (WinHttpQueryDataAvailable(r, &av) && av > 0) {
+        std::vector<char> bf(av + 1, 0); DWORD rd = 0;
+        if (WinHttpReadData(r, bf.data(), av, &rd) && rd > 0) out.append(bf.data(), rd);
+        if (out.size() > 32768) break;
+      }
+    }
+    if (r) WinHttpCloseHandle(r);
+    WinHttpCloseHandle(c);
+  }
+  WinHttpCloseHandle(s);
+  return out;
+}
+static std::string ParseFriendlyName(const std::string& locUrl, const std::string& ip) {
+  if (!locUrl.empty()) {
+    std::string xml = HttpGetTv(locUrl);
+    size_t p1 = xml.find("<friendlyName>");
+    if (p1 != std::string::npos) {
+      p1 += 14;
+      size_t p2 = xml.find("</friendlyName>", p1);
+      if (p2 != std::string::npos && p2 > p1) return xml.substr(p1, p2 - p1);
+    }
+  }
+  std::string ej = HttpGetTv("http://" + ip + ":8008/setup/eureka_info");
+  size_t np = ej.find("\"name\":\"");
+  if (np != std::string::npos) {
+    np += 8;
+    size_t ne = ej.find("\"", np);
+    if (ne != std::string::npos && ne > np) return ej.substr(np, ne - np);
+  }
+  return "";
+}
+static bool CheckTcpPort(const std::string& ip, int port, int ms) {
+  SOCKET s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+  if (s == INVALID_SOCKET) return false;
+  u_long nb = 1; ioctlsocket(s, FIONBIO, &nb);
+  sockaddr_in a = { AF_INET, htons((u_short)port) };
+  a.sin_addr.s_addr = inet_addr(ip.c_str());
+  connect(s, (sockaddr*)&a, sizeof(a));
+  fd_set wf; FD_ZERO(&wf); FD_SET(s, &wf);
+  timeval tv = { ms / 1000, (ms % 1000) * 1000 };
+  bool open = (select(0, 0, &wf, 0, &tv) > 0);
+  closesocket(s);
+  return open;
+}
+static std::string GetMacForIp(const std::string& ipStr) {
+  ULONG dip = inet_addr(ipStr.c_str());
+  if (dip == INADDR_NONE || !dip) return "";
+  std::vector<ULONG> mac(2, 0); ULONG len = 6;
+  if (SendARP(dip, 0, mac.data(), &len) == NO_ERROR && len == 6) {
+    BYTE* b = (BYTE*)mac.data();
+    std::vector<char> buf(32, 0);
+    sprintf_s(buf.data(), 32, "%02X:%02X:%02X:%02X:%02X:%02X", *(b+0), *(b+1), *(b+2), *(b+3), *(b+4), *(b+5));
+    return buf.data();
+  }
+  return "";
+}
+std::vector<SmartTvDevice> DiscoverSmartTvs(int timeoutMs) {
+  EnsureWsa();
+  struct DevInfo { std::string loc, name; bool dlna=false, airplay=false, gcast=false, miracast=false, dial=false; };
+  std::map<std::string, DevInfo> devs;
+
+  SOCKET ssdp = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+  if (ssdp != INVALID_SOCKET) {
+    DWORD to = (DWORD)timeoutMs;
+    setsockopt(ssdp, SOL_SOCKET, SO_RCVTIMEO, (char*)&to, sizeof(to));
+    sockaddr_in d = { AF_INET, htons(1900) };
+    d.sin_addr.s_addr = inet_addr("239.255.255.250");
+    const char* q = "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\nST: ssdp:all\r\n\r\n";
+    sendto(ssdp, q, (int)strlen(q), 0, (sockaddr*)&d, sizeof(d));
+    std::vector<char> buf(2048, 0); sockaddr_in src = {}; int sl = sizeof(src);
+    ULONGLONG t0 = GetTickCount64();
+    while (GetTickCount64() - t0 < (ULONGLONG)timeoutMs) {
+      int r = recvfrom(ssdp, buf.data(), 2047, 0, (sockaddr*)&src, &sl);
+      if (r <= 0) break;
+      std::string ip = inet_ntoa(src.sin_addr);
+      if (ip.empty() || ip == "127.0.0.1") continue;
+      std::string pkt(buf.data(), r), low = LowTv(pkt);
+      bool isTv = false;
+      if (low.find("avtransport") != std::string::npos || low.find("mediarenderer") != std::string::npos) { devs[ip].dlna = true; isTv = true; }
+      if (low.find("dial-multiscreen") != std::string::npos) { devs[ip].dial = true; isTv = true; }
+      if (low.find("miracast") != std::string::npos || low.find("microsoft.com:service:cast") != std::string::npos) { devs[ip].miracast = true; isTv = true; }
+      if (isTv) {
+        size_t lp = low.find("location:");
+        if (lp != std::string::npos && devs[ip].loc.empty()) {
+          size_t eol = pkt.find("\r\n", lp);
+          std::string loc = pkt.substr(lp + 9, (eol == std::string::npos ? pkt.size() : eol) - (lp + 9));
+          while (!loc.empty() && (loc.front() == ' ' || loc.front() == '\t')) loc.erase(0, 1);
+          devs[ip].loc = loc;
+        }
+      } else if (devs.find(ip) == devs.end()) {
+        devs.erase(ip);
+      }
+    }
+    closesocket(ssdp);
+  }
+
+  SOCKET mdns = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+  if (mdns != INVALID_SOCKET) {
+    DWORD to = 1200;
+    setsockopt(mdns, SOL_SOCKET, SO_RCVTIMEO, (char*)&to, sizeof(to));
+    sockaddr_in mc = { AF_INET, htons(5353) };
+    mc.sin_addr.s_addr = inet_addr("224.0.0.251");
+    const unsigned char qAp[] = { 0,0,0,0,0,1,0,0,0,0,0,0, 8,'_','a','i','r','p','l','a','y', 4,'_','t','c','p', 5,'l','o','c','a','l',0, 0,12, 0,1 };
+    const unsigned char qGc[] = { 0,0,0,0,0,1,0,0,0,0,0,0, 11,'_','g','o','o','g','l','e','c','a','s','t', 4,'_','t','c','p', 5,'l','o','c','a','l',0, 0,12, 0,1 };
+    sendto(mdns, (const char*)qAp, sizeof(qAp), 0, (sockaddr*)&mc, sizeof(mc));
+    sendto(mdns, (const char*)qGc, sizeof(qGc), 0, (sockaddr*)&mc, sizeof(mc));
+    std::vector<char> mbuf(2048, 0); sockaddr_in src = {}; int sl = sizeof(src);
+    ULONGLONG t0 = GetTickCount64();
+    while (GetTickCount64() - t0 < 1400) {
+      int r = recvfrom(mdns, mbuf.data(), 2047, 0, (sockaddr*)&src, &sl);
+      if (r <= 0) break;
+      std::string ip = inet_ntoa(src.sin_addr);
+      if (ip.empty() || ip == "127.0.0.1") continue;
+      std::string raw(mbuf.data(), r);
+      if (raw.find("_airplay") != std::string::npos) devs[ip].airplay = true;
+      if (raw.find("_googlecast") != std::string::npos) devs[ip].gcast = true;
+    }
+    closesocket(mdns);
+  }
+
+  std::vector<SmartTvDevice> res;
+  for (auto& kv : devs) {
+    const std::string& ip = kv.first;
+    auto& info = kv.second;
+    if (!info.airplay && CheckTcpPort(ip, 7000, 180)) info.airplay = true;
+    if (!info.gcast && (CheckTcpPort(ip, 8008, 180) || CheckTcpPort(ip, 8009, 180))) info.gcast = true;
+    if (!info.miracast && CheckTcpPort(ip, 7236, 180)) info.miracast = true;
+
+    std::string fname = ParseFriendlyName(info.loc, ip);
+    std::wstring protos;
+    auto addP = [&](const wchar_t* p) { if (!protos.empty()) protos += L", "; protos += p; };
+    if (info.dlna) addP(L"DLNA");
+    if (info.airplay) addP(L"AirPlay");
+    if (info.gcast) addP(L"Google Cast");
+    if (info.miracast) addP(L"Miracast");
+    if (info.dial) addP(L"DIAL/FireTV");
+    if (protos.empty()) protos = L"SmartTV";
+
+    SmartTvDevice d;
+    d.ip = U8ToW(ip);
+    d.name = fname.empty() ? d.ip : U8ToW(fname);
+    d.tvType = protos;
+    d.mac = U8ToW(GetMacForIp(ip));
+    res.push_back(d);
+  }
+  return res;
+}

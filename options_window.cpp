@@ -238,7 +238,7 @@ static LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPAR
             optStartMinimized = (SendMessageW(hChkStartMin, BM_GETCHECK, 0, 0) == BST_CHECKED);
             optMinimizeToTray = (SendMessageW(hChkMinTray, BM_GETCHECK, 0, 0) == BST_CHECKED);
             optTvEnabled = (SendMessageW(hChkTvEn, BM_GETCHECK, 0, 0) == BST_CHECKED);
-            wchar_t bTvN[128] = {}; GetWindowTextW(hEditTvName, bTvN, 128); optTvName = bTvN; wchar_t bTvP={}; GetWindowTextW(hEditTvPin,bTvP,32); optTvPin=bTvP;SetAutoStartEnabled(autoRun);
+            wchar_t bTvN[128] = {}; GetWindowTextW(hEditTvName, bTvN, 128); optTvName = bTvN; wchar_t bTvP[32]={}; GetWindowTextW(hEditTvPin,bTvP,32); optTvPin=bTvP;SetAutoStartEnabled(autoRun);
             SaveOptionsToFile();
             if (hMainWnd) InvalidateRect(hMainWnd, NULL, FALSE);
 
@@ -279,5 +279,6 @@ void OpenOptionsWindow(HWND parent) {
         SetForegroundWindow(hOptWnd);
     }
 }
+
 
 

@@ -105,17 +105,98 @@ static void EncodeMp4AndLoad(const std::wstring& jpgPath, const std::wstring& sn
   { std::ifstream f2(mp4Path, std::ios::binary); if(f2) mb.assign((std::istreambuf_iterator<char>(f2)), std::istreambuf_iterator<char>()); }
   std::lock_guard<std::mutex> lk(g_mtx); g_jpgBytes = std::move(jb); g_mp4Bytes = std::move(mb);
 }
-static void OpenSilkUrl(const std::string& tvIp, int gen) {
-  std::wstring adb = ExeDir() + L"adb.exe"; if(GetFileAttributesW(adb.c_str())==INVALID_FILE_ATTRIBUTES){ CastLog("[ERROR] Falta adb.exe"); return; }
-  std::string my = LocalIp(tvIp); if(my.empty()) return;
-  std::wstring wIp = ToW(tvIp); g_lastIp = tvIp;
-  std::string cRes = RunAdb(adb, L"connect " + wIp + L":5555");
-  if(cRes.find("connected")==std::string::npos){ RunAdb(adb, L"kill-server"); cRes = RunAdb(adb, L"connect " + wIp + L":5555"); }
-  CastLog("[ADB] connect -> " + cRes);
-  RunAdb(adb, L"-s " + wIp + L":5555 shell input keyevent KEYCODE_WAKEUP");
-  std::wstring url = L"http://" + ToW(my) + L":18923/alarm.html?t=" + std::to_wstring(gen);
-  std::string r = RunAdb(adb, L"-s " + wIp + L":5555 shell am start -a android.intent.action.VIEW -d \"" + url + L"\" -p com.amazon.cloud9");
-  CastLog("[SILK] Abriendo navegador en TV -> " + ToU8(url) + " | " + r);
+
+static void HttpGetVoid(const std::string& url, std::string& out) {
+  std::wstring wu = ToW(url); URL_COMPONENTS uc = { sizeof(uc) };
+  std::vector<wchar_t> h(256, 0), p(1024, 0);
+  uc.lpszHostName = h.data(); uc.dwHostNameLength = 255; uc.lpszUrlPath = p.data(); uc.dwUrlPathLength = 1023;
+  if (!WinHttpCrackUrl(wu.c_str(), 0, 0, &uc)) return;
+  HINTERNET s = WinHttpOpen(L"DLNA/1.0", 1, 0, 0, 0); if (!s) return;
+  WinHttpSetTimeouts(s, 1200, 1200, 1200, 1200);
+  HINTERNET c = WinHttpConnect(s, h.data(), uc.nPort, 0);
+  if (c) {
+    HINTERNET r = WinHttpOpenRequest(c, L"GET", p.data(), 0, 0, 0, 0);
+    if (r && WinHttpSendRequest(r, 0, 0, 0, 0, 0, 0) && WinHttpReceiveResponse(r, 0)) {
+      DWORD av = 0; while (WinHttpQueryDataAvailable(r, &av) && av > 0) {
+        std::vector<char> bf(av + 1, 0); DWORD rd = 0;
+        if (WinHttpReadData(r, bf.data(), av, &rd) && rd > 0) out.append(bf.data(), rd);
+      }
+    } if (r) WinHttpCloseHandle(r); WinHttpCloseHandle(c);
+  } WinHttpCloseHandle(s);
+}
+static void SoapPost(const std::string& url, const std::string& act, const std::string& xml) {
+  std::wstring wu = ToW(url); URL_COMPONENTS uc = { sizeof(uc) };
+  std::vector<wchar_t> h(256, 0), p(1024, 0);
+  uc.lpszHostName = h.data(); uc.dwHostNameLength = 255; uc.lpszUrlPath = p.data(); uc.dwUrlPathLength = 1023;
+  if (!WinHttpCrackUrl(wu.c_str(), 0, 0, &uc)) return;
+  HINTERNET s = WinHttpOpen(L"DLNA/1.0", 1, 0, 0, 0); if (!s) return;
+  HINTERNET c = WinHttpConnect(s, h.data(), uc.nPort, 0);
+  if (c) {
+    HINTERNET r = WinHttpOpenRequest(c, L"POST", p.data(), 0, 0, 0, 0);
+    if (r) {
+      std::wstring hd = L"Content-Type: text/xml; charset=\"utf-8\"\r\nSOAPACTION: \"urn:schemas-upnp-org:service:AVTransport:1#" + ToW(act) + L"\"\r\n";
+      WinHttpSendRequest(r, hd.c_str(), (DWORD)hd.size(), (LPVOID)xml.c_str(), (DWORD)xml.size(), (DWORD)xml.size(), 0);
+      WinHttpReceiveResponse(r, 0); WinHttpCloseHandle(r);
+    } WinHttpCloseHandle(c);
+  } WinHttpCloseHandle(s);
+}
+static std::string g_dlnaCtrlUrl;
+static void SendToTvByMethod(const std::string& tvIp, int gen) {
+  std::string my = LocalIp(tvIp); if (my.empty()) return;
+  std::wstring adb = ExeDir() + L"adb.exe";
+  bool hasAdb = (GetFileAttributesW(adb.c_str()) != INVALID_FILE_ATTRIBUTES);
+  int m = optTvMethod;
+  if (m == 3) {
+    if (!hasAdb) return;
+    std::wstring wIp = ToW(tvIp); g_lastIp = tvIp;
+    RunAdb(adb, L"connect " + wIp + L":5555");
+    RunAdb(adb, L"-s " + wIp + L":5555 shell input keyevent KEYCODE_WAKEUP");
+    std::wstring u = L"http://" + ToW(my) + L":18923/alarm.html?t=" + std::to_wstring(gen);
+    RunAdb(adb, L"-s " + wIp + L":5555 shell am start -a android.intent.action.VIEW -d \"" + u + L"\" -p com.amazon.cloud9");
+    return;
+  }
+  if ((m == 0 || m == 1) && hasAdb) {
+    std::wstring wIp = ToW(tvIp); g_lastIp = tvIp;
+    std::string cRes = RunAdb(adb, L"connect " + wIp + L":5555");
+    if (cRes.find("connected") == std::string::npos) {
+      RunAdb(adb, L"kill-server");
+      cRes = RunAdb(adb, L"connect " + wIp + L":5555");
+    }
+    CastLog("[ADB] connect -> " + cRes);
+    RunAdb(adb, L"-s " + wIp + L":5555 shell input keyevent KEYCODE_WAKEUP");
+    RunAdb(adb, L"-s " + wIp + L":5555 shell monkey -p com.ionitech.airscreen -c android.intent.category.LAUNCHER 1");
+    Sleep(900);
+  }
+  std::string mu = "http://" + my + ":18923/alarm.mp4";
+  for (int tryN = 0; tryN < 6 && g_castGen.load() == gen; ++tryN) {
+    if (tryN > 0) Sleep(2500);
+    SOCKET u = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP); if (u == INVALID_SOCKET) continue;
+    DWORD to = 1800; setsockopt(u, SOL_SOCKET, SO_RCVTIMEO, (char*)&to, sizeof(to));
+    sockaddr_in la = { AF_INET }; la.sin_addr.s_addr = inet_addr(my.c_str()); bind(u, (sockaddr*)&la, sizeof(la));
+    std::string q = "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\nST: urn:schemas-upnp-org:service:AVTransport:1\r\n\r\n";
+    sockaddr_in d = { AF_INET, htons(1900) }; d.sin_addr.s_addr = inet_addr(tvIp.c_str());
+    sendto(u, q.c_str(), (int)q.size(), 0, (sockaddr*)&d, sizeof(d));
+    std::vector<char> b(2048, 0); sockaddr_in sr = {}; int sl = sizeof(sr); bool ok = false;
+    while (recvfrom(u, b.data(), 2047, 0, (sockaddr*)&sr, &sl) > 0) {
+      std::string pkt(b.data(), sl), ip = inet_ntoa(sr.sin_addr); if (ip != tvIp) continue;
+      size_t lp = Low(pkt).find("location:"); if (lp == std::string::npos) continue;
+      size_t eol = pkt.find("\r\n", lp); std::string loc = pkt.substr(lp + 9, (eol == std::string::npos ? pkt.size() : eol) - (lp + 9));
+      while (!loc.empty() && (loc.front() == ' ' || loc.front() == '\t')) loc.erase(0, 1);
+      std::string xml; HttpGetVoid(loc, xml);
+      size_t sp = xml.find("AVTransport:1"); if (sp == std::string::npos) continue;
+      size_t cp = xml.find("<controlURL>", sp); if (cp == std::string::npos) continue; cp += 12;
+      size_t ce = xml.find("</controlURL>", cp); if (ce == std::string::npos) continue;
+      std::string path = xml.substr(cp, ce - cp);
+      size_t p1 = loc.find("://"), p2 = loc.find("/", p1 + 3);
+      std::string ctrl = (path.find("http") == 0) ? path : (loc.substr(0, p2) + (path.front() == '/' ? path : "/" + path));
+      g_dlnaCtrlUrl = ctrl;
+      std::string didl = "&lt;DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" xmlns:dc=\"http://purl.org\" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\"&gt;&lt;item id=\"0\" parentID=\"-1\" restricted=\"1\"&gt;&lt;dc:title&gt;Alarma&lt;/dc:title&gt;&lt;upnp:class&gt;object.item.videoItem&lt;/upnp:class&gt;&lt;res protocolInfo=\"http-get:*:video/mp4:DLNA.ORG_OP=01;DLNA.ORG_FLAGS=01700000000000000000000000000000\"&gt;" + mu + "&lt;/res&gt;&lt;/item&gt;&lt;/DIDL-Lite&gt;";
+      std::string body = "<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"http://xmlsoap.org\" s:encodingStyle=\"http://xmlsoap.org\"><s:Body><u:SetAVTransportURI xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><InstanceID>0</InstanceID><CurrentURI>" + mu + "</CurrentURI><CurrentURIMetaData>" + didl + "</CurrentURIMetaData></u:SetAVTransportURI></s:Body></s:Envelope>";
+      std::string play = "<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"http://xmlsoap.org\" s:encodingStyle=\"http://xmlsoap.org\"><s:Body><u:Play xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><InstanceID>0</InstanceID><Speed>1</Speed></u:Play></s:Body></s:Envelope>";
+      CastLog("[DLNA] Enviando video+audio -> " + mu);
+      SoapPost(ctrl, "SetAVTransportURI", body); Sleep(150); SoapPost(ctrl, "Play", play); ok = true; break;
+    } closesocket(u); if (ok) break;
+  }
 }
 void StartDlnaCast(int idx, const std::wstring& txt, const std::wstring& tgt) {
   int gen = ++g_castGen; RunHttp(); std::string tf = ToU8(tgt); if(tf.empty()) return;
@@ -124,35 +205,78 @@ void StartDlnaCast(int idx, const std::wstring& txt, const std::wstring& tgt) {
     Gdiplus::Bitmap bmp(1920,1080,PixelFormat24bppRGB); Gdiplus::Graphics g(&bmp);
     Gdiplus::SolidBrush bg(Gdiplus::Color(255,150,15,15)); g.FillRectangle(&bg,0,0,1920,1080);
     Gdiplus::Pen pen(Gdiplus::Color(255,255,220,80),8.0f); g.DrawRectangle(&pen,30,30,1860,1020);
-    Gdiplus::FontFamily ff(L"Segoe UI"); Gdiplus::StringFormat sf; sf.SetAlignment(Gdiplus::StringAlignmentCenter); sf.SetLineAlignment(Gdiplus::StringAlignmentCenter);
+    Gdiplus::FontFamily ff(L"Segoe UI"); Gdiplus::StringFormat sf;
+    sf.SetAlignment(Gdiplus::StringAlignmentCenter); sf.SetLineAlignment(Gdiplus::StringAlignmentCenter);
     Gdiplus::SolidBrush wh(Gdiplus::Color(255,255,255,255)); Gdiplus::SolidBrush yl(Gdiplus::Color(255,255,245,100));
     bool hasG = (idx>=0 && idx<(int)alarms.size() && !alarms.at(idx).medGroups.empty());
-    if(!hasG){ Gdiplus::Font fn(&ff,86,Gdiplus::FontStyleBold,Gdiplus::UnitPixel); Gdiplus::RectF r(60,60,1800,960); g.DrawString(txt.c_str(),-1,&fn,r,&sf,&wh); }
-    else { Gdiplus::Font fn(&ff,62,Gdiplus::FontStyleBold,Gdiplus::UnitPixel); Gdiplus::RectF r(60,45,1800,250); g.DrawString(txt.c_str(),-1,&fn,r,&sf,&wh); const auto& gs=alarms.at(idx).medGroups; int cnt=(int)gs.size(), gap=28, cw=(1800-gap*(cnt-1))/cnt, ty=320, by=1020; Gdiplus::Font gf(&ff,42,Gdiplus::FontStyleBold,Gdiplus::UnitPixel); Gdiplus::SolidBrush cb(Gdiplus::Color(255,120,12,12)); for(int i=0;i<cnt;++i){ int cx=60+i*(cw+gap); g.FillRectangle(&cb,cx,ty,cw,by-ty); g.DrawRectangle(&pen,cx,ty,cw,by-ty); Gdiplus::RectF rn((float)cx+10,(float)ty+10,(float)cw-20,60); g.DrawString(gs.at(i).name.c_str(),-1,&gf,rn,&sf,&yl); int pc=(int)gs.at(i).photos.size(); if(pc>0){ int sh=((by-ty-90)-15*(pc-1))/pc; for(int p=0;p<pc;++p){ std::wstring rl=gs.at(i).photos.at(p); std::wstring fp=(rl.find(L':')!=std::wstring::npos)?rl:(dir+rl); Gdiplus::Image im(fp.c_str()); if(im.GetLastStatus()==Gdiplus::Ok && im.GetWidth()>0){ int rw=cw-30, rh=(std::max)(40,sh); double sc=(std::min)((double)rw/im.GetWidth(),(double)rh/im.GetHeight()); int dw=(int)(im.GetWidth()*sc), dh=(int)(im.GetHeight()*sc); g.DrawImage(&im,cx+15+(rw-dw)/2,ty+80+p*(sh+15)+(rh-dh)/2,dw,dh); } } } } }
-    UINT num=0,sz=0; Gdiplus::GetImageEncodersSize(&num,&sz); std::vector<BYTE> bf(sz); auto* inf=(Gdiplus::ImageCodecInfo*)bf.data(); Gdiplus::GetImageEncoders(num,sz,inf); CLSID cl={}; for(UINT i=0;i<num;++i) if(!wcscmp(inf[i].MimeType,L"image/jpeg")) cl=inf[i].Clsid;
+    if(!hasG){
+      Gdiplus::Font fn(&ff,86,Gdiplus::FontStyleBold,Gdiplus::UnitPixel);
+      Gdiplus::RectF r(60,60,1800,960); g.DrawString(txt.c_str(),-1,&fn,r,&sf,&wh);
+    } else {
+      Gdiplus::Font fn(&ff,62,Gdiplus::FontStyleBold,Gdiplus::UnitPixel);
+      Gdiplus::RectF r(60,45,1800,250); g.DrawString(txt.c_str(),-1,&fn,r,&sf,&wh);
+      const auto& gs=alarms.at(idx).medGroups; int cnt=(int)gs.size(), gap=28;
+      int cw=(1800-gap*(cnt-1))/cnt, ty=320, by=1020;
+      Gdiplus::Font gf(&ff,42,Gdiplus::FontStyleBold,Gdiplus::UnitPixel);
+      Gdiplus::SolidBrush cb(Gdiplus::Color(255,120,12,12));
+      for(int i=0;i<cnt;++i){
+        int cx=60+i*(cw+gap); g.FillRectangle(&cb,cx,ty,cw,by-ty); g.DrawRectangle(&pen,cx,ty,cw,by-ty);
+        Gdiplus::RectF rn((float)cx+10,(float)ty+10,(float)cw-20,60); g.DrawString(gs.at(i).name.c_str(),-1,&gf,rn,&sf,&yl);
+        int pc=(int)gs.at(i).photos.size(); if(pc>0){
+          int sh=((by-ty-90)-15*(pc-1))/pc;
+          for(int p=0;p<pc;++p){
+            std::wstring rl=gs.at(i).photos.at(p); std::wstring fp=(rl.find(L':')!=std::wstring::npos)?rl:(dir+rl);
+            Gdiplus::Image im(fp.c_str());
+            if(im.GetLastStatus()==Gdiplus::Ok && im.GetWidth()>0){
+              int rw=cw-30, rh=(std::max)(40,sh);
+              double sc=(std::min)((double)rw/im.GetWidth(),(double)rh/im.GetHeight());
+              int dw=(int)(im.GetWidth()*sc), dh=(int)(im.GetHeight()*sc);
+              g.DrawImage(&im,cx+15+(rw-dw)/2,ty+80+p*(sh+15)+(rh-dh)/2,dw,dh);
+            }
+          }
+        }
+      }
+    }
+    UINT num=0,sz=0; Gdiplus::GetImageEncodersSize(&num,&sz); std::vector<BYTE> bf(sz);
+    auto* inf=(Gdiplus::ImageCodecInfo*)bf.data(); Gdiplus::GetImageEncoders(num,sz,inf);
+    CLSID cl={}; for(UINT i=0;i<num;++i) if(!wcscmp(inf[i].MimeType,L"image/jpeg")) cl=inf[i].Clsid;
     bmp.Save(jpgPath.c_str(), &cl, 0);
     std::wstring snd = (idx>=0 && idx<(int)alarms.size() && alarms.at(idx).soundMode==2) ? alarms.at(idx).soundPath : L"";
     EncodeMp4AndLoad(jpgPath, snd);
-    if(g_castGen.load()==gen) OpenSilkUrl(tf, gen);
+    if(g_castGen.load()==gen) SendToTvByMethod(tf, gen);
   }).detach();
 }
 void CastCustomImageToTv(const std::wstring& imgPath, const std::wstring&, const std::wstring& tgt) {
   int gen = ++g_castGen; RunHttp(); std::string tf = ToU8(tgt); if(tf.empty()) return;
   std::thread([imgPath, tf, gen]() {
     std::wstring dir = ExeDir(); std::wstring jpgPath = dir + L"alarm_frame.jpg";
-    Gdiplus::Bitmap bmp(1920,1080,PixelFormat24bppRGB); Gdiplus::Graphics g(&bmp); g.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
+    Gdiplus::Bitmap bmp(1920,1080,PixelFormat24bppRGB); Gdiplus::Graphics g(&bmp);
+    g.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
     Gdiplus::SolidBrush bg(Gdiplus::Color(255,18,22,30)); g.FillRectangle(&bg,0,0,1920,1080);
-    Gdiplus::Image src(imgPath.c_str()); if(src.GetLastStatus()==Gdiplus::Ok && src.GetWidth()>0){ double sc=(std::min)(1920.0/src.GetWidth(),1080.0/src.GetHeight()); int dw=(int)(src.GetWidth()*sc), dh=(int)(src.GetHeight()*sc); g.DrawImage(&src,(1920-dw)/2,(1080-dh)/2,dw,dh); }
-    UINT num=0,sz=0; Gdiplus::GetImageEncodersSize(&num,&sz); std::vector<BYTE> bf(sz); auto* inf=(Gdiplus::ImageCodecInfo*)bf.data(); Gdiplus::GetImageEncoders(num,sz,inf); CLSID cl={}; for(UINT i=0;i<num;++i) if(!wcscmp(inf[i].MimeType,L"image/jpeg")) cl=inf[i].Clsid;
+    Gdiplus::Image src(imgPath.c_str());
+    if(src.GetLastStatus()==Gdiplus::Ok && src.GetWidth()>0){
+      double sc=(std::min)(1920.0/src.GetWidth(),1080.0/src.GetHeight());
+      int dw=(int)(src.GetWidth()*sc), dh=(int)(src.GetHeight()*sc);
+      g.DrawImage(&src,(1920-dw)/2,(1080-dh)/2,dw,dh);
+    }
+    UINT num=0,sz=0; Gdiplus::GetImageEncodersSize(&num,&sz); std::vector<BYTE> bf(sz);
+    auto* inf=(Gdiplus::ImageCodecInfo*)bf.data(); Gdiplus::GetImageEncoders(num,sz,inf);
+    CLSID cl={}; for(UINT i=0;i<num;++i) if(!wcscmp(inf[i].MimeType,L"image/jpeg")) cl=inf[i].Clsid;
     bmp.Save(jpgPath.c_str(), &cl, 0);
     EncodeMp4AndLoad(jpgPath, L"");
-    if(g_castGen.load()==gen) OpenSilkUrl(tf, gen);
+    if(g_castGen.load()==gen) SendToTvByMethod(tf, gen);
   }).detach();
 }
 void StopDlnaCast() {
-  ++g_castGen; std::string ip = g_lastIp; g_lastIp.clear(); if(ip.empty()) return;
+  ++g_castGen;
+  if (!g_dlnaCtrlUrl.empty()) {
+    std::string st = "<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"http://xmlsoap.org\" s:encodingStyle=\"http://xmlsoap.org\"><s:Body><u:Stop xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><InstanceID>0</InstanceID></u:Stop></s:Body></s:Envelope>";
+    SoapPost(g_dlnaCtrlUrl, "Stop", st);
+    g_dlnaCtrlUrl.clear();
+  }
+  std::string ip = g_lastIp; g_lastIp.clear(); if(ip.empty()) return;
   std::wstring adb = ExeDir() + L"adb.exe"; if(GetFileAttributesW(adb.c_str())==INVALID_FILE_ATTRIBUTES) return;
-  std::wstring wIp = ToW(ip); CastLog("[SILK] Cerrando Amazon Silk para volver a la TDT en " + ip);
-  RunAdb(adb, L"-s " + wIp + L":5555 shell am force-stop com.amazon.cloud9");
+  std::wstring wIp = ToW(ip);
   RunAdb(adb, L"-s " + wIp + L":5555 shell input keyevent KEYCODE_BACK");
+  RunAdb(adb, L"-s " + wIp + L":5555 shell am force-stop com.amazon.cloud9");
 }

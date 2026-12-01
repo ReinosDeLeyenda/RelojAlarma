@@ -15,6 +15,7 @@
 bool optTvEnabled = false;
 bool optTvCastMaps = true;
 std::wstring optTvName = L"", optTvPin = L"";
+int optTvMethod = 0;
 std::vector<std::wstring> optTvMacs;
 static bool wsaInit = false;
 static void WolLog(const std::string& msg) {
@@ -257,4 +258,5 @@ std::vector<SmartTvDevice> DiscoverSmartTvs(int timeoutMs) {
 
 
 void CastBitmapFileToTv(const std::wstring& p, const std::wstring& t) { if (!optTvEnabled || !optTvCastMaps) return; SendWakeOnLanAll(); CastCustomImageToTv(p, t, optTvName); }
+
 

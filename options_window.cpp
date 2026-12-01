@@ -1,4 +1,5 @@
-﻿#include "options_window.h"
+﻿#include <thread>
+#include "options_window.h"
 #include "config_json.h"
 #include "tv_cast.h"
 #include "audio_ui.h"
@@ -24,6 +25,7 @@ static HWND hEditTvName = NULL;
 static HWND hEditTvPin = NULL;
 static HWND hEditTvMac = NULL;
 static HWND hListTvMacs = NULL;
+static std::vector<SmartTvDevice> lastScannedTvs;
 
 #define ID_OPT_AUTOSTART 801
 #define ID_OPT_STARTMIN  802
@@ -39,6 +41,8 @@ static HWND hListTvMacs = NULL;
 #define ID_OPT_TVDEL     813
 #define ID_OPT_TVNAME    814
 #define ID_OPT_TVPIN     815
+#define ID_OPT_TVSCAN    816
+#define WM_TV_SCAN_DONE  (WM_USER + 77)
 static const wchar_t* REG_RUN_PATH = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 static const wchar_t* REG_APP_NAME = L"RelojAlarmaDigital";
 
@@ -153,8 +157,8 @@ static LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPAR
         SendMessageW(hBtnTvDel, WM_SETFONT, (WPARAM)hFont, TRUE);
 
         HWND hBtnTvTest = CreateWindowW(L"BUTTON", L"Probar Encender Todas (WOL)",
-            WS_VISIBLE | WS_CHILD, 158, 332, 264, 28, hwnd, (HMENU)ID_OPT_TVTEST, NULL, NULL);
-        SendMessageW(hBtnTvTest, WM_SETFONT, (WPARAM)hFont, TRUE);
+            WS_VISIBLE | WS_CHILD, 158, 332, 132, 28, hwnd, (HMENU)ID_OPT_TVTEST, NULL, NULL);
+        SendMessageW(hBtnTvTest, WM_SETFONT, (WPARAM)hFont, TRUE); HWND hBtnTvScan = CreateWindowW(L"BUTTON", L"Buscar SmartTVs", WS_VISIBLE | WS_CHILD, 296, 332, 126, 28, hwnd, (HMENU)ID_OPT_TVSCAN, NULL, NULL); SendMessageW(hBtnTvScan, WM_SETFONT, (WPARAM)hFont, TRUE);
 
         HWND hBtnExp = CreateWindowW(L"BUTTON", L"Exportar JSON...",
             WS_VISIBLE | WS_CHILD, 20, 374, 194, 28, hwnd, (HMENU)ID_OPT_EXPJSON, NULL, NULL);
@@ -200,7 +204,7 @@ static LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPAR
                 optTvMacs.erase(optTvMacs.begin() + sel);
                 RefreshTvMacList();
             }
-        } else if (id == ID_OPT_TVTEST) {
+        } else if (id == ID_OPT_TVSCAN) { SetWindowTextW(hwnd, L"Opciones del Reloj (Buscando SmartTVs en red...)"); std::thread([hwnd]() { auto list = DiscoverSmartTvs(2200); auto* heapList = new std::vector<SmartTvDevice>(std::move(list)); if (IsWindow(hwnd)) PostMessageW(hwnd, WM_TV_SCAN_DONE, 0, (LPARAM)heapList); else delete heapList; }).detach(); } else if (id == ID_OPT_TVTEST) {
             wchar_t curMac[64] = {}; GetWindowTextW(hEditTvMac, curMac, 64); if (curMac[0] != L'\0') SendWakeOnLan(curMac);
             SendWakeOnLanAll();
             MessageBoxW(hwnd, L"Paquetes Wake-on-LAN enviados a todas las TVs configuradas.", L"TV WOL", MB_OK | MB_ICONINFORMATION);
@@ -249,6 +253,7 @@ static LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPAR
         break;
     }
 
+    case WM_TV_SCAN_DONE: { SetWindowTextW(hwnd, L"Opciones del Reloj"); auto* pList = (std::vector<SmartTvDevice>*)lParam; if (pList) { lastScannedTvs = std::move(*pList); delete pList; } if (lastScannedTvs.empty()) { MessageBoxW(hwnd, L"No se detectaron SmartTVs encendidas en la red local.", L"Buscar SmartTVs", MB_OK | MB_ICONINFORMATION); return 0; } HMENU hPop = CreatePopupMenu(); for (size_t i = 0; i < lastScannedTvs.size(); ++i) { const auto& d = lastScannedTvs[i]; std::wstring lbl = d.name + L" [" + d.tvType + L"] - IP: " + d.ip + (d.mac.empty() ? L"" : (L" (MAC: " + d.mac + L")" )); AppendMenuW(hPop, MF_STRING, 9000 + (UINT)i, lbl.c_str()); } POINT pt; GetCursorPos(&pt); int sel = TrackPopupMenu(hPop, TPM_RETURNCMD | TPM_NONOTIFY, pt.x, pt.y, 0, hwnd, NULL); DestroyMenu(hPop); if (sel >= 9000 && sel < 9000 + (int)lastScannedTvs.size()) { const auto& ch = lastScannedTvs[sel - 9000]; SetWindowTextW(hEditTvName, ch.ip.c_str()); optTvName = ch.ip; if (!ch.mac.empty()) { bool ex = false; for (const auto& m : optTvMacs) if (_wcsicmp(m.c_str(), ch.mac.c_str()) == 0) ex = true; if (!ex) { optTvMacs.push_back(ch.mac); RefreshTvMacList(); } } } return 0; }
     case WM_CLOSE:
         DestroyWindow(hwnd);
         hOptWnd = NULL;
@@ -279,6 +284,7 @@ void OpenOptionsWindow(HWND parent) {
         SetForegroundWindow(hOptWnd);
     }
 }
+
 
 
 

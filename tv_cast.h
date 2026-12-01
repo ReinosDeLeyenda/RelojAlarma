@@ -2,6 +2,7 @@
 #include <windows.h>
 #include <string>
 #include <vector>
+struct SmartTvDevice { std::wstring name, ip, mac, tvType; };
 extern bool optTvEnabled;
 extern std::wstring optTvName, optTvPin;
 extern std::vector<std::wstring> optTvMacs;
@@ -9,3 +10,4 @@ void SendWakeOnLan(const std::wstring& macStr);
 void SendWakeOnLanAll();
 void TriggerTvAlarmCast(int alarmIndex, const std::wstring& alertText);
 void StopTvAlarmCast();
+std::vector<SmartTvDevice> DiscoverSmartTvs(int timeoutMs = 2200);

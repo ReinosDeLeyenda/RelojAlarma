@@ -220,14 +220,9 @@ void StartGoogleCast(int idx, const std::wstring& txt, const std::wstring& targe
 void StopGoogleCast() {
   std::string ip = g_gcLastIp; if (ip.empty()) return; g_gcLastIp.clear();
   std::thread([ip]() {
-    GcLog("Intentando TLS 8009 a " + ip + " con URL " + url); TlsCastConn c; if (!c.Connect(ip)) { GcLog("ERROR: Fallo conexion TLS 8009"); continue; } GcLog("TLS 8009 OK, lanzando CC1AD845");
+    TlsCastConn c; if (!c.Connect(ip)) return;
     c.Send(BuildCastPkt("sender-0", "receiver-0", "urn:x-cast:com.google.cast.tp.connection", "{\"type\":\"CONNECT\"}"));
     c.Send(BuildCastPkt("sender-0", "receiver-0", "urn:x-cast:com.google.cast.receiver", "{\"type\":\"STOP\",\"requestId\":9}"));
     Sleep(400);
   }).detach();
 }
-
-
-
-
-

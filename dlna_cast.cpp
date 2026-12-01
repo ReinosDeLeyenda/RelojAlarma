@@ -163,16 +163,16 @@ static void SendToTvByMethod(const std::string& tvIp, int gen) {
   if ((m == 0 || m == 1) && hasAdb) {
     std::wstring wIp = ToW(tvIp); g_lastIp = tvIp;
     std::string cRes = RunAdb(adb, L"connect " + wIp + L":5555");
-    if (cRes.find("connected") == std::string::npos) {
-      RunAdb(adb, L"kill-server");
-      cRes = RunAdb(adb, L"connect " + wIp + L":5555");
-    }
+    if (cRes.find("connected") == std::string::npos) { RunAdb(adb, L"kill-server"); cRes = RunAdb(adb, L"connect " + wIp + L":5555"); }
     CastLog("[ADB] connect -> " + cRes);
     RunAdb(adb, L"-s " + wIp + L":5555 shell input keyevent KEYCODE_WAKEUP");
     std::string pidBefore = RunAdb(adb, L"-s " + wIp + L":5555 shell pidof com.ionitech.airscreen");
-    std::string lRes = RunAdb(adb, L"-s " + wIp + L":5555 shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p com.ionitech.airscreen");
+    std::string lRes = RunAdb(adb, L"-s " + wIp + L":5555 shell am start -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER -p com.ionitech.airscreen");
+    if (lRes.find("Error:") != std::string::npos) {
+      lRes = RunAdb(adb, L"-s " + wIp + L":5555 shell monkey -p com.ionitech.airscreen 1");
+    }
     CastLog("[ADB] AirScreen PID previo: " + (pidBefore.empty() ? std::string("CERRADO") : pidBefore) + " | launch: " + lRes);
-    Sleep(pidBefore.empty() ? 2400 : 900);
+    Sleep(pidBefore.empty() ? 2600 : 900);
   }
   std::string mu = "http://" + my + ":18923/alarm.mp4";  CastLog("[DLNA] Buscando receptor AVTransport en " + tvIp + " (metodo=" + std::to_string(m) + ")");
   for (int tryN = 0; tryN < 6 && g_castGen.load() == gen; ++tryN) {
@@ -210,7 +210,7 @@ static void SendToTvByMethod(const std::string& tvIp, int gen) {
   }
 }
 void StartDlnaCast(int idx, const std::wstring& txt, const std::wstring& tgt) {
-  int gen = ++g_castGen; CastLog("=== [BUILD v2.4 - ADB+DLNA] Nueva ejecucion (metodo=" + std::to_string(optTvMethod) + ") ==="); RunHttp(); std::string tf = ToU8(tgt); if(tf.empty()) return;
+  int gen = ++g_castGen; CastLog("=== [BUILD v2.5 - LEANBACK] Nueva ejecucion (metodo=" + std::to_string(optTvMethod) + ") ==="); RunHttp(); std::string tf = ToU8(tgt); if(tf.empty()) return;
   std::thread([idx, txt, tf, gen]() {
     std::wstring dir = ExeDir(); std::wstring jpgPath = dir + L"alarm_frame.jpg";
     Gdiplus::Bitmap bmp(1920,1080,PixelFormat24bppRGB); Gdiplus::Graphics g(&bmp);
@@ -258,7 +258,7 @@ void StartDlnaCast(int idx, const std::wstring& txt, const std::wstring& tgt) {
   }).detach();
 }
 void CastCustomImageToTv(const std::wstring& imgPath, const std::wstring&, const std::wstring& tgt) {
-  int gen = ++g_castGen; CastLog("=== [BUILD v2.4 - ADB+DLNA] Nueva ejecucion (metodo=" + std::to_string(optTvMethod) + ") ==="); RunHttp(); std::string tf = ToU8(tgt); if(tf.empty()) return;
+  int gen = ++g_castGen; CastLog("=== [BUILD v2.5 - LEANBACK] Nueva ejecucion (metodo=" + std::to_string(optTvMethod) + ") ==="); RunHttp(); std::string tf = ToU8(tgt); if(tf.empty()) return;
   std::thread([imgPath, tf, gen]() {
     std::wstring dir = ExeDir(); std::wstring jpgPath = dir + L"alarm_frame.jpg";
     Gdiplus::Bitmap bmp(1920,1080,PixelFormat24bppRGB); Gdiplus::Graphics g(&bmp);
@@ -294,6 +294,7 @@ void StopDlnaCast() {
   // Volver a la entrada de television (TDT) dejando AirScreen activo en segundo plano
   RunAdb(adb, L"-s " + wIp + L":5555 shell input keyevent 170");
 }
+
 
 
 

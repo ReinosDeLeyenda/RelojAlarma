@@ -626,6 +626,97 @@ static void AutoSelectMiracastDeviceAndPressEnter(const std::wstring& targetTvNa
     }
     CoUninitialize();
 }
+static void SendAirPlayPhotoToIp(const std::string& tvIp, int port, const std::vector<char>& jpegBytes) {
+    if (jpegBytes.empty()) return;
+    SOCKET s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (s == INVALID_SOCKET) return;
+
+    DWORD to = 2500;
+    setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, (char*)&to, sizeof(to));
+
+    sockaddr_in sa = {};
+    sa.sin_family = AF_INET;
+    sa.sin_port = htons((u_short)port);
+    sa.sin_addr.s_addr = inet_addr(tvIp.c_str());
+
+    if (connect(s, (sockaddr*)&sa, sizeof(sa)) == 0) {
+        std::string req =
+            "POST /photo HTTP/1.1\r\n"
+            "Host: " + tvIp + ":" + std::to_string(port) + "\r\n"
+            "User-Agent: MediaControl/1.0\r\n"
+            "Content-Type: image/jpeg\r\n"
+            "X-Apple-AssetKey: F92F9B91-954E-4D63-BB9A-EEC771ADE6E8\r\n"
+            "X-Apple-Transition: Dissolve\r\n"
+            "Content-Length: " + std::to_string(jpegBytes.size()) + "\r\n\r\n";
+
+        send(s, req.c_str(), (int)req.size(), 0);
+        send(s, jpegBytes.data(), (int)jpegBytes.size(), 0);
+
+        char resp[512] = {};
+        recv(s, resp, sizeof(resp) - 1, 0);
+        // Mantener el socket abierto unos segundos para que AirPlay mantenga la foto en pantalla
+        Sleep(15000);
+    }
+    closesocket(s);
+}
+
+static void DiscoverAndCastAirPlay() {
+    std::vector<char> jpegCopy;
+    {
+        std::lock_guard<std::mutex> lk(jpegMutex);
+        jpegCopy = currentAlarmJpeg;
+    }
+    if (jpegCopy.empty()) return;
+
+    WSADATA wsa;
+    if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) return;
+
+    SOCKET udp = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    if (udp == INVALID_SOCKET) { WSACleanup(); return; }
+
+    DWORD to = 2000;
+    setsockopt(udp, SOL_SOCKET, SO_RCVTIMEO, (char*)&to, sizeof(to));
+
+    sockaddr_in mcast = {};
+    mcast.sin_family = AF_INET;
+    mcast.sin_port = htons(5353);
+    mcast.sin_addr.s_addr = inet_addr("224.0.0.251");
+
+    // Consulta mDNS PTR para _airplay._tcp.local
+    const unsigned char mdnsQuery[] = {
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x08, '_','a','i','r','p','l','a','y',
+        0x04, '_','t','c','p',
+        0x05, 'l','o','c','a','l',
+        0x00,
+        0x00, 0x0C, // QTYPE = PTR
+        0x00, 0x01  // QCLASS = IN
+    };
+
+    sendto(udp, (const char*)mdnsQuery, sizeof(mdnsQuery), 0, (sockaddr*)&mcast, sizeof(mcast));
+
+    std::set<std::string> airplayIps;
+    char buf[2048];
+    sockaddr_in sender = {};
+    int senderLen = sizeof(sender);
+
+    while (true) {
+        int r = recvfrom(udp, buf, sizeof(buf), 0, (sockaddr*)&sender, &senderLen);
+        if (r <= 0) break;
+        std::string ip = inet_ntoa(sender.sin_addr);
+        if (!ip.empty() && ip != "127.0.0.1") {
+            airplayIps.insert(ip);
+        }
+    }
+    closesocket(udp);
+
+    for (const auto& ip : airplayIps) {
+        std::thread([ip, jpegCopy]() {
+            SendAirPlayPhotoToIp(ip, 7000, jpegCopy);
+        }).detach();
+    }
+    WSACleanup();
+}
 void TriggerTvAlarmCast(int alarmIndex, const std::wstring& alertText) {
     if (!optTvEnabled) return;
 
@@ -655,6 +746,7 @@ void TriggerTvAlarmCast(int alarmIndex, const std::wstring& alertText) {
             std::string jpgUrl = "http://" + lanIp + ":8765/alarm.jpg";
             WSACleanup();
 
+            DiscoverAndCastAirPlay();
             DiscoverAndCastImageToLanTvs(jpgUrl);
         }
     }).detach();

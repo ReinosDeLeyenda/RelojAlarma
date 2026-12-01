@@ -22,6 +22,8 @@
 static std::vector<char> g_mediaBytes; static std::string g_mediaMime = "image/jpeg";
 static std::string g_mediaExt = "alarm.jpg"; static std::mutex g_mtx;
 static bool g_srv = false; static std::string g_ctrl; static std::atomic<bool> g_castActive{false};
+static std::wstring ExeDir();
+static std::wstring ToW(const std::string& s);
 static std::mutex g_logMtx;
 static void CastLog(const std::string& msg) {
   std::lock_guard<std::mutex> lk(g_logMtx);
@@ -281,6 +283,7 @@ void StopDlnaCast() {
   st+="<u:Stop xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><InstanceID>0</InstanceID></u:Stop></s:Body></s:Envelope>";
   Soap(g_ctrl,"Stop",st); g_ctrl.clear();
 }
+
 
 
 

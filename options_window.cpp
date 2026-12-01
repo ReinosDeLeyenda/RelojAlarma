@@ -2,7 +2,6 @@
 #include "options_window.h"
 #include "audio_ui.h"
 #include "config_json.h"
-#include "alarm_manager.h"
 #include "tv_cast.h"
 #include <commdlg.h>
 #include <cstdio>
@@ -27,64 +26,36 @@
 #define ID_OPT_TVMETHOD  818
 #define ID_OPT_SRVMODE   819
 #define WM_TV_SCAN_DONE  (WM_USER + 77)
+bool optStartMinimized = false;
+bool optMinimizeToTray = true;
 static HWND hOptionsWnd = NULL, hMainParent = NULL;
 static HWND hChkStartup = NULL, hChkMin = NULL, hChkTray = NULL, hLblFont = NULL;
 static HWND hChkTvEn = NULL, hChkTvMaps = NULL, hChkSrvMode = NULL;
 static HWND hEditTvName = NULL, hEditTvPin = NULL, hComboTvMethod = NULL;
 static HWND hEditTvMac = NULL, hListTvMacs = NULL;
 static std::vector<SmartTvDevice> lastScannedTvs;
+bool IsAutoStartEnabled() {
+  HKEY hk = NULL;
+  if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Run", 0, KEY_READ, &hk) != ERROR_SUCCESS) return false;
+  DWORD sz = 0; bool ok = (RegQueryValueExW(hk, L"RelojAlarmaDigital", NULL, NULL, NULL, &sz) == ERROR_SUCCESS);
+  RegCloseKey(hk); return ok;
+}
+void SetAutoStartEnabled(bool enable) {
+  HKEY hk = NULL;
+  if (RegCreateKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Run", 0, NULL, 0, KEY_WRITE, NULL, &hk, NULL) != ERROR_SUCCESS) return;
+  if (enable) {
+    wchar_t p[MAX_PATH] = L""; GetModuleFileNameW(NULL, p, MAX_PATH);
+    std::wstring cmd = L"\"" + std::wstring(p) + L"\"";
+    RegSetValueExW(hk, L"RelojAlarmaDigital", 0, REG_SZ, (const BYTE*)cmd.c_str(), (DWORD)((cmd.size() + 1) * sizeof(wchar_t)));
+  } else RegDeleteValueW(hk, L"RelojAlarmaDigital");
+  RegCloseKey(hk);
+}
+void LoadOptionsFromFile() { LoadAllFromJsonFile(); }
 static void RefreshTvMacList() {
   if (!hListTvMacs) return;
   SendMessageW(hListTvMacs, LB_RESETCONTENT, 0, 0);
   for (const auto& m : optTvMacs) SendMessageW(hListTvMacs, LB_ADDSTRING, 0, (LPARAM)m.c_str());
 }
-LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
-  switch (msg) {
-  case WM_CREATE: {
-    HFONT hf = CreateFontW(16,0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
-    auto mk = [&](const wchar_t* cls, const wchar_t* txt, DWORD st, int x, int y, int w, int h, int id) {
-      HWND c = CreateWindowW(cls, txt, WS_VISIBLE|WS_CHILD|st, x, y, w, h, hwnd, (HMENU)(INT_PTR)id, 0, 0);
-      SendMessageW(c, WM_SETFONT, (WPARAM)hf, TRUE); return c;
-    };
-    hChkStartup = mk(L"BUTTON", L"Iniciar autom\u00E1ticamente con Windows", BS_AUTOCHECKBOX, 20, 14, 450, 22, ID_OPT_STARTUP);
-    hChkMin = mk(L"BUTTON", L"Iniciar minimizado en la bandeja (Tray)", BS_AUTOCHECKBOX, 20, 42, 450, 22, ID_OPT_MINIMIZED);
-    hChkTray = mk(L"BUTTON", L"Minimizar y cerrar (X) hacia la bandeja (Tray)", BS_AUTOCHECKBOX, 20, 70, 450, 22, ID_OPT_TRAY);
-    SendMessageW(hChkStartup, BM_SETCHECK, optStartWithWindows ? BST_CHECKED : BST_UNCHECKED, 0);
-    SendMessageW(hChkMin, BM_SETCHECK, optStartMinimized ? BST_CHECKED : BST_UNCHECKED, 0);
-    SendMessageW(hChkTray, BM_SETCHECK, optMinimizeToTray ? BST_CHECKED : BST_UNCHECKED, 0);
-    hLblFont = mk(L"STATIC", (L"Fuente del reloj: " + currentFontName).c_str(), 0, 20, 106, 290, 22, 0);
-    mk(L"BUTTON", L"Cambiar Fuente...", 0, 320, 102, 155, 26, ID_OPT_FONT);
-    hChkTvEn = mk(L"BUTTON", L"Encender TVs (Wake-on-LAN) y enviar alarmas", BS_AUTOCHECKBOX, 20, 140, 450, 22, ID_OPT_TVEN);
-    hChkTvMaps = mk(L"BUTTON", L"Enviar mapas (Rutas/Farmacias)", BS_AUTOCHECKBOX, 20, 168, 235, 22, ID_OPT_TVMAPS);
-    hChkSrvMode = mk(L"BUTTON", L"Modo Servidor (solo TV)", BS_AUTOCHECKBOX, 265, 168, 210, 22, ID_OPT_SRVMODE);
-    SendMessageW(hChkTvEn, BM_SETCHECK, optTvEnabled ? BST_CHECKED : BST_UNCHECKED, 0);
-    SendMessageW(hChkTvMaps, BM_SETCHECK, optTvCastMaps ? BST_CHECKED : BST_UNCHECKED, 0);
-    SendMessageW(hChkSrvMode, BM_SETCHECK, optServerMode ? BST_CHECKED : BST_UNCHECKED, 0);
-    mk(L"STATIC", L"IP / TV:", 0, 20, 202, 58, 22, 0);
-    hEditTvName = mk(L"EDIT", optTvName.c_str(), WS_BORDER|ES_AUTOHSCROLL, 80, 199, 145, 24, ID_OPT_TVNAME);
-    mk(L"STATIC", L"M\u00E9todo:", 0, 234, 202, 58, 22, 0);
-    hComboTvMethod = mk(L"COMBOBOX", L"", CBS_DROPDOWNLIST|WS_VSCROLL, 294, 199, 181, 160, ID_OPT_TVMETHOD);
-    SendMessageW(hComboTvMethod, CB_ADDSTRING, 0, (LPARAM)L"Auto (ADB + DLNA)");
-    SendMessageW(hComboTvMethod, CB_ADDSTRING, 0, (LPARAM)L"ADB + AirScreen");
-    SendMessageW(hComboTvMethod, CB_ADDSTRING, 0, (LPARAM)L"DLNA / UPnP puro");
-    SendMessageW(hComboTvMethod, CB_ADDSTRING, 0, (LPARAM)L"Navegador Silk (ADB)");
-    SendMessageW(hComboTvMethod, CB_ADDSTRING, 0, (LPARAM)L"AirPlay");
-    SendMessageW(hComboTvMethod, CB_SETCURSEL, optTvMethod, 0);
-    mk(L"STATIC", L"MAC TV:", 0, 20, 236, 58, 22, 0);
-    hEditTvMac = mk(L"EDIT", L"", WS_BORDER|ES_AUTOHSCROLL, 80, 233, 185, 24, ID_OPT_TVMAC);
-    mk(L"STATIC", L"PIN:", 0, 273, 236, 30, 22, 0);
-    hEditTvPin = mk(L"EDIT", optTvPin.c_str(), WS_BORDER|ES_AUTOHSCROLL, 305, 233, 55, 24, ID_OPT_TVPIN);
-    mk(L"BUTTON", L"+ A\u00F1adir MAC", 0, 368, 232, 107, 26, ID_OPT_TVADD);
-    hListTvMacs = mk(L"LISTBOX", L"", WS_BORDER|WS_VSCROLL|LBS_NOTIFY, 20, 266, 455, 72, ID_OPT_TVLIST);
-    RefreshTvMacList();
-    mk(L"BUTTON", L"Quitar MAC", 0, 20, 346, 130, 28, ID_OPT_TVDEL);
-    mk(L"BUTTON", L"Probar Encender (WOL)", 0, 158, 346, 165, 28, ID_OPT_TVTEST);
-    mk(L"BUTTON", L"Buscar SmartTVs", 0, 331, 346, 144, 28, ID_OPT_TVSCAN);
-    mk(L"BUTTON", L"Exportar JSON...", 0, 20, 386, 220, 28, ID_OPT_EXPORT);
-    mk(L"BUTTON", L"Importar JSON...", 0, 255, 386, 220, 28, ID_OPT_IMPORT);
-    mk(L"BUTTON", L"Guardar Opciones", BS_DEFPUSHBUTTON, 155, 424, 185, 32, ID_OPT_SAVE);
-    return 0;
-  }
   case WM_COMMAND: {
     int id = LOWORD(wParam);
     if (id == ID_OPT_FONT) {
@@ -100,19 +71,29 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     } else if (id == ID_OPT_TVTEST) {
       std::vector<wchar_t> b(128, 0); GetWindowTextW(hEditTvName, b.data(), 127); optTvName = b.data();
       SendWakeOnLanAll();
-      MessageBoxW(hwnd, L"Paquetes Wake-on-LAN enviados a todas las MACs.", L"Probar WOL", MB_OK | MB_ICONINFORMATION);
+      MessageBoxW(hwnd, L"Paquetes Wake-on-LAN enviados.", L"Probar WOL", MB_OK | MB_ICONINFORMATION);
     } else if (id == ID_OPT_TVSCAN) {
       SetWindowTextW(hwnd, L"Opciones del Reloj (Buscando SmartTVs...)");
       std::thread([hwnd]() { auto list = DiscoverSmartTvs(2200); auto* hl = new std::vector<SmartTvDevice>(std::move(list)); if (IsWindow(hwnd)) PostMessageW(hwnd, WM_TV_SCAN_DONE, 0, (LPARAM)hl); else delete hl; }).detach();
     } else if (id == ID_OPT_EXPORT) {
       std::vector<wchar_t> fn(MAX_PATH, 0); wcscpy_s(fn.data(), MAX_PATH, L"configuracion_backup.json");
       OPENFILENAMEW ofn = { sizeof(ofn) }; ofn.hwndOwner = hwnd; ofn.lpstrFilter = L"JSON (*.json)\0*.json\0"; ofn.lpstrFile = fn.data(); ofn.nMaxFile = MAX_PATH; ofn.Flags = OFN_OVERWRITEPROMPT; ofn.lpstrDefExt = L"json";
-      if (GetSaveFileNameW(&ofn) && SaveConfigToFile(fn.data())) MessageBoxW(hwnd, L"Configuraci\u00F3n exportada.", L"Exportar", MB_OK | MB_ICONINFORMATION);
+      if (GetSaveFileNameW(&ofn)) { SaveAllToJsonFile(fn.data()); MessageBoxW(hwnd, L"Configuraci\u00F3n exportada.", L"Exportar", MB_OK | MB_ICONINFORMATION); }
     } else if (id == ID_OPT_IMPORT) {
       std::vector<wchar_t> fn(MAX_PATH, 0); OPENFILENAMEW ofn = { sizeof(ofn) }; ofn.hwndOwner = hwnd; ofn.lpstrFilter = L"JSON (*.json)\0*.json\0"; ofn.lpstrFile = fn.data(); ofn.nMaxFile = MAX_PATH; ofn.Flags = OFN_FILEMUSTEXIST;
-      if (GetOpenFileNameW(&ofn) && LoadConfigFromFile(fn.data())) { SendMessageW(hChkStartup, BM_SETCHECK, optStartWithWindows?BST_CHECKED:BST_UNCHECKED, 0); SendMessageW(hChkMin, BM_SETCHECK, optStartMinimized?BST_CHECKED:BST_UNCHECKED, 0); SendMessageW(hChkTray, BM_SETCHECK, optMinimizeToTray?BST_CHECKED:BST_UNCHECKED, 0); SendMessageW(hChkTvEn, BM_SETCHECK, optTvEnabled?BST_CHECKED:BST_UNCHECKED, 0); SendMessageW(hChkTvMaps, BM_SETCHECK, optTvCastMaps?BST_CHECKED:BST_UNCHECKED, 0); SendMessageW(hChkSrvMode, BM_SETCHECK, optServerMode?BST_CHECKED:BST_UNCHECKED, 0); SetWindowTextW(hEditTvName, optTvName.c_str()); SetWindowTextW(hEditTvPin, optTvPin.c_str()); SendMessageW(hComboTvMethod, CB_SETCURSEL, optTvMethod, 0); RefreshTvMacList(); if (hMainParent) InvalidateRect(hMainParent, NULL, FALSE); }
+      if (GetOpenFileNameW(&ofn) && LoadAllFromJsonFile(fn.data())) {
+        SendMessageW(hChkStartup, BM_SETCHECK, IsAutoStartEnabled()?BST_CHECKED:BST_UNCHECKED, 0);
+        SendMessageW(hChkMin, BM_SETCHECK, optStartMinimized?BST_CHECKED:BST_UNCHECKED, 0);
+        SendMessageW(hChkTray, BM_SETCHECK, optMinimizeToTray?BST_CHECKED:BST_UNCHECKED, 0);
+        SendMessageW(hChkTvEn, BM_SETCHECK, optTvEnabled?BST_CHECKED:BST_UNCHECKED, 0);
+        SendMessageW(hChkTvMaps, BM_SETCHECK, optTvCastMaps?BST_CHECKED:BST_UNCHECKED, 0);
+        SendMessageW(hChkSrvMode, BM_SETCHECK, optServerMode?BST_CHECKED:BST_UNCHECKED, 0);
+        SetWindowTextW(hEditTvName, optTvName.c_str()); SetWindowTextW(hEditTvPin, optTvPin.c_str());
+        SendMessageW(hComboTvMethod, CB_SETCURSEL, optTvMethod, 0); RefreshTvMacList();
+        if (hMainParent) InvalidateRect(hMainParent, NULL, FALSE);
+      }
     } else if (id == ID_OPT_SAVE) {
-      optStartWithWindows = (SendMessageW(hChkStartup, BM_GETCHECK, 0, 0) == BST_CHECKED);
+      SetAutoStartEnabled(SendMessageW(hChkStartup, BM_GETCHECK, 0, 0) == BST_CHECKED);
       optStartMinimized = (SendMessageW(hChkMin, BM_GETCHECK, 0, 0) == BST_CHECKED);
       optMinimizeToTray = (SendMessageW(hChkTray, BM_GETCHECK, 0, 0) == BST_CHECKED);
       optTvEnabled = (SendMessageW(hChkTvEn, BM_GETCHECK, 0, 0) == BST_CHECKED);
@@ -121,7 +102,7 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
       std::vector<wchar_t> bn(128, 0), bp(32, 0); GetWindowTextW(hEditTvName, bn.data(), 127); GetWindowTextW(hEditTvPin, bp.data(), 31);
       optTvName = bn.data(); optTvPin = bp.data();
       optTvMethod = (int)SendMessageW(hComboTvMethod, CB_GETCURSEL, 0, 0); if (optTvMethod < 0) optTvMethod = 0;
-      ApplyWindowsStartupRegistry(optStartWithWindows); SaveConfig(); DestroyWindow(hwnd);
+      SaveAllToJsonFile(); DestroyWindow(hwnd);
     }
     return 0;
   }
@@ -130,9 +111,16 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     if (pl) { lastScannedTvs = std::move(*pl); delete pl; }
     if (lastScannedTvs.empty()) { MessageBoxW(hwnd, L"No se detectaron SmartTVs en red.", L"Buscar SmartTVs", MB_OK|MB_ICONINFORMATION); return 0; }
     HMENU hp = CreatePopupMenu();
-    for (size_t i = 0; i < lastScannedTvs.size(); ++i) { const auto& d = lastScannedTvs.at(i); std::wstring lbl = d.name + L" [" + d.tvType + L"] - IP: " + d.ip + (d.mac.empty() ? L"" : (L" (MAC: " + d.mac + L")")); AppendMenuW(hp, MF_STRING, 9000 + (UINT)i, lbl.c_str()); }
+    for (size_t i = 0; i < lastScannedTvs.size(); ++i) {
+      const auto& d = lastScannedTvs.at(i);
+      std::wstring lbl = d.name + L" [" + d.tvType + L"] - IP: " + d.ip + (d.mac.empty() ? L"" : (L" (MAC: " + d.mac + L")"));
+      AppendMenuW(hp, MF_STRING, 9000 + (UINT)i, lbl.c_str());
+    }
     POINT pt; GetCursorPos(&pt); int sel = TrackPopupMenu(hp, TPM_RETURNCMD|TPM_NONOTIFY, pt.x, pt.y, 0, hwnd, 0); DestroyMenu(hp);
-    if (sel >= 9000 && sel < 9000 + (int)lastScannedTvs.size()) { const auto& ch = lastScannedTvs.at(sel - 9000); SetWindowTextW(hEditTvName, ch.ip.c_str()); optTvName = ch.ip; if (!ch.mac.empty()) { bool ex = false; for (const auto& m : optTvMacs) if (_wcsicmp(m.c_str(), ch.mac.c_str()) == 0) ex = true; if (!ex) { optTvMacs.push_back(ch.mac); RefreshTvMacList(); } } }
+    if (sel >= 9000 && sel < 9000 + (int)lastScannedTvs.size()) {
+      const auto& ch = lastScannedTvs.at(sel - 9000); SetWindowTextW(hEditTvName, ch.ip.c_str()); optTvName = ch.ip;
+      if (!ch.mac.empty()) { bool ex = false; for (const auto& m : optTvMacs) if (_wcsicmp(m.c_str(), ch.mac.c_str()) == 0) ex = true; if (!ex) { optTvMacs.push_back(ch.mac); RefreshTvMacList(); } }
+    }
     return 0;
   }
   case WM_CLOSE: DestroyWindow(hwnd); return 0;
@@ -140,10 +128,12 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
   }
   return DefWindowProcW(hwnd, msg, wParam, lParam);
 }
+void RegisterOptionsClass(HINSTANCE hInst) {
+  WNDCLASSW wc = {}; wc.lpfnWndProc = OptionsWndProc; wc.hInstance = hInst; wc.hbrBackground = (HBRUSH)(COLOR_WINDOW + 1); wc.lpszClassName = L"OptionsClockClass"; wc.hCursor = LoadCursor(NULL, IDC_ARROW);
+  RegisterClassW(&wc);
+}
 void OpenOptionsWindow(HWND parent) {
   hMainParent = parent; if (hOptionsWnd && IsWindow(hOptionsWnd)) { SetForegroundWindow(hOptionsWnd); return; }
-  WNDCLASSW wc = {}; wc.lpfnWndProc = OptionsWndProc; wc.hInstance = GetModuleHandleW(NULL); wc.hbrBackground = (HBRUSH)(COLOR_WINDOW + 1); wc.lpszClassName = L"OptionsClockClass"; wc.hCursor = LoadCursor(NULL, IDC_ARROW);
-  RegisterClassW(&wc);
+  RegisterOptionsClass(GetModuleHandleW(NULL));
   hOptionsWnd = CreateWindowExW(WS_EX_DLGMODALFRAME, L"OptionsClockClass", L"Opciones del Reloj", WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, 510, 505, parent, NULL, GetModuleHandleW(NULL), NULL);
 }
-

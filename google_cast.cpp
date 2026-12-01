@@ -57,7 +57,7 @@ static void EnsureGcHttp() {
     if (bind(s,(sockaddr*)&a,sizeof(a))!=0 || listen(s,8)!=0) return;
     while (true) {
       SOCKET c = accept(s,0,0); if (c==INVALID_SOCKET) continue;
-      char rq; recv(c,rq,1023,0); std::vector<char> j;
+      std::vector<char> rq(1024); recv(c,rq.data(),1023,0); std::vector<char> j;
       { std::lock_guard<std::mutex> lk(g_gcMtx); j = g_gcJpg; }
       if (!j.empty()) {
         std::string h="HTTP/1.1 200 OK\r\nContent-Type: image/jpeg\r\n";
@@ -225,6 +225,7 @@ void StopGoogleCast() {
     Sleep(400);
   }).detach();
 }
+
 
 
 

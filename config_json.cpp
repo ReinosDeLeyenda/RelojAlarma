@@ -49,6 +49,25 @@ static std::string JsonEscape(const std::wstring& ws) {
     return out;
 }
 
+static std::wstring EnsureRelativePhoto(const std::wstring& srcPath) {
+    if (srcPath.empty()) return L"";
+    if (srcPath.find(L':') == std::wstring::npos && srcPath.find(L"\\\\") != 0) return srcPath;
+
+    std::wstring exeDir = GetDefaultJsonPath();
+    size_t sp = exeDir.find_last_of(L"\\/");
+    exeDir = (sp != std::wstring::npos) ? exeDir.substr(0, sp + 1) : L"";
+    std::wstring imgFolder = exeDir + L"imagenes";
+    CreateDirectoryW(imgFolder.c_str(), NULL);
+
+    size_t np = srcPath.find_last_of(L"\\/");
+    std::wstring fname = (np != std::wstring::npos) ? srcPath.substr(np + 1) : srcPath;
+    std::wstring destFull = imgFolder + L"\\" + fname;
+
+    if (GetFileAttributesW(srcPath.c_str()) != INVALID_FILE_ATTRIBUTES) {
+        CopyFileW(srcPath.c_str(), destFull.c_str(), FALSE);
+    }
+    return L"imagenes\\" + fname;
+}
 void SaveAllToJsonFile(const std::wstring& customPath) {
     std::wstring target = customPath.empty() ? GetDefaultJsonPath() : customPath;
     std::ofstream f(target, std::ios::binary);
@@ -78,7 +97,7 @@ void SaveAllToJsonFile(const std::wstring& customPath) {
         f << "    { \"name\": " << JsonEscape(libraryGroups.at(i).name) << ", \"photos\": [";
         for (size_t p = 0; p < libraryGroups.at(i).photos.size(); ++p) {
             if (p > 0) f << ", ";
-            f << JsonEscape(libraryGroups.at(i).photos.at(p));
+            f << JsonEscape(EnsureRelativePhoto(libraryGroups.at(i).photos.at(p)));
         }
         f << "] }" << (i + 1 < libraryGroups.size() ? "," : "") << "\n";
     }
@@ -105,7 +124,7 @@ void SaveAllToJsonFile(const std::wstring& customPath) {
             f << "        { \"name\": " << JsonEscape(a.medGroups.at(g).name) << ", \"photos\": [";
             for (size_t p = 0; p < a.medGroups.at(g).photos.size(); ++p) {
                 if (p > 0) f << ", ";
-                f << JsonEscape(a.medGroups.at(g).photos.at(p));
+                f << JsonEscape(EnsureRelativePhoto(a.medGroups.at(g).photos.at(p)));
             }
             f << "] }" << (g + 1 < a.medGroups.size() ? "," : "") << "\n";
         }

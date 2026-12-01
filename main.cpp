@@ -483,7 +483,15 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
 
                     auto drawFit = [&](const std::wstring& path, int rx, int ry, int rw, int rh) {
                         if (path.empty() || rw <= 10 || rh <= 10) return;
-                        Gdiplus::Image img(path.c_str());
+                        std::wstring fullP = path;
+                        if (path.find(L':') == std::wstring::npos && path.find(L"\\\\") != 0) {
+                            wchar_t ep[MAX_PATH] = L"";
+                            GetModuleFileNameW(NULL, ep, MAX_PATH);
+                            std::wstring d(ep);
+                            size_t sp = d.find_last_of(L"\\/");
+                            if (sp != std::wstring::npos) fullP = d.substr(0, sp + 1) + path;
+                        }
+                        Gdiplus::Image img(fullP.c_str());
                         if (img.GetLastStatus() == Gdiplus::Ok && img.GetWidth() > 0 && img.GetHeight() > 0) {
                             double sc = (std::min)((double)rw / img.GetWidth(), (double)rh / img.GetHeight());
                             int dw = (int)(img.GetWidth() * sc);

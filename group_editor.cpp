@@ -152,6 +152,39 @@ static void RebuildGroupControls(HWND hwnd) {
     }
 }
 
+static std::wstring ImportImageToRelativeFolder(const std::wstring& srcPath) {
+    if (srcPath.empty()) return L"";
+    // Si ya es relativa ("imagenes\..."), devolverla tal cual
+    if (srcPath.find(L':') == std::wstring::npos && srcPath.find(L"\\\\") != 0) {
+        return srcPath;
+    }
+
+    wchar_t exePath[MAX_PATH] = L"";
+    GetModuleFileNameW(NULL, exePath, MAX_PATH);
+    std::wstring exeDir(exePath);
+    size_t slash = exeDir.find_last_of(L"\\/");
+    exeDir = (slash != std::wstring::npos) ? exeDir.substr(0, slash + 1) : L"";
+
+    std::wstring imgFolder = exeDir + L"imagenes";
+    CreateDirectoryW(imgFolder.c_str(), NULL);
+
+    size_t namePos = srcPath.find_last_of(L"\\/");
+    std::wstring fileName = (namePos != std::wstring::npos) ? srcPath.substr(namePos + 1) : srcPath;
+    std::wstring destFull = imgFolder + L"\\" + fileName;
+
+    // Si existe otro archivo con el mismo nombre y distinto origen, añadir prefijo numérico
+    if (_wcsicmp(srcPath.c_str(), destFull.c_str()) != 0) {
+        if (GetFileAttributesW(destFull.c_str()) != INVALID_FILE_ATTRIBUTES) {
+            wchar_t uniqueName[MAX_PATH] = {};
+            swprintf(uniqueName, MAX_PATH, L"%llu_%s", (unsigned long long)GetTickCount64(), fileName.c_str());
+            fileName = uniqueName;
+            destFull = imgFolder + L"\\" + fileName;
+        }
+        CopyFileW(srcPath.c_str(), destFull.c_str(), FALSE);
+    }
+
+    return L"imagenes\\" + fileName;
+}
 static void PickMultipleTrayImages(HWND hwnd) {
     OPENFILENAMEW ofn = { sizeof(OPENFILENAMEW) };
     wchar_t filesBuf[8192] = L"";
@@ -165,11 +198,11 @@ static void PickMultipleTrayImages(HWND hwnd) {
         std::wstring dir = filesBuf;
         wchar_t* p = filesBuf + dir.size() + 1;
         if (*p == L'\0') {
-            trayPhotos.push_back(dir);
+            trayPhotos.push_back(ImportImageToRelativeFolder(dir));
         } else {
             while (*p != L'\0') {
                 std::wstring fname = p;
-                trayPhotos.push_back(dir + L"\\" + fname);
+                trayPhotos.push_back(ImportImageToRelativeFolder(dir + L"\\" + fname));
                 p += fname.size() + 1;
             }
         }
@@ -457,8 +490,18 @@ static LRESULT CALLBACK GroupEditorProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPA
         Gdiplus::Graphics graphics(memDC);
         graphics.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
 
+        auto resolveImgPath = [&](const std::wstring& relOrAbs) -> std::wstring {
+            if (relOrAbs.find(L':') != std::wstring::npos || relOrAbs.find(L"\\\\") == 0) return relOrAbs;
+            wchar_t ep[MAX_PATH] = L"";
+            GetModuleFileNameW(NULL, ep, MAX_PATH);
+            std::wstring d(ep);
+            size_t p = d.find_last_of(L"\\/");
+            return (p != std::wstring::npos) ? (d.substr(0, p + 1) + relOrAbs) : relOrAbs;
+        };
+
         auto drawThumb = [&](const std::wstring& path, RECT r) {
-            Gdiplus::Image img(path.c_str());
+            std::wstring fullP = resolveImgPath(path);
+            Gdiplus::Image img(fullP.c_str());
             if (img.GetLastStatus() == Gdiplus::Ok && img.GetWidth() > 0 && img.GetHeight() > 0) {
                 int rw = r.right - r.left, rh = r.bottom - r.top;
                 double sc = (std::min)((double)rw / img.GetWidth(), (double)rh / img.GetHeight());

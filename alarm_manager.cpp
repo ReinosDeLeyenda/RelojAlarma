@@ -741,8 +741,14 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
         }
         if (id == ID_MGR_TESTSEL) {
             int sel = (int)SendMessageW(hListAlarms, LB_GETCURSEL, 0, 0);
-            if (sel >= 0 && sel < (int)alarms.size()) TriggerTestAlarm(sel);
-            else MessageBoxW(hwnd, L"Selecciona primero una alarma de la lista para probarla.", L"Probar Alarma", MB_OK | MB_ICONINFORMATION);
+            if (sel >= 0 && sel < (int)alarms.size()) {
+                if (alarms.at(sel).type == 1 && !alarms.at(sel).destination.empty()) {
+                    SetManagerLayoutWidth(hwnd, true, sel);
+                }
+                TriggerTestAlarm(sel);
+            } else {
+                MessageBoxW(hwnd, L"Selecciona primero una alarma de la lista para probarla.", L"Probar Alarma", MB_OK | MB_ICONINFORMATION);
+            }
             return 0;
         }
         if (id == ID_MGR_CANCELED) {
@@ -896,7 +902,7 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
         else if (id == ID_MGR_ROUTE) {
             int sel = (int)SendMessageW(hListAlarms, LB_GETCURSEL, 0, 0);
             if (sel >= 0 && sel < (int)alarms.size() && !alarms.at(sel).destination.empty()) {
-                OpenGoogleMapsTransitRoute(alarms.at(sel).destination, alarms.at(sel).hour, alarms.at(sel).minute, sel);
+                SetManagerLayoutWidth(hwnd, true, sel);
             } else {
                 wchar_t bH[8] = {}, bM[8] = {}, bDest[256] = {};
                 GetWindowTextW(hMgrEditH, bH, 8);

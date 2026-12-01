@@ -59,7 +59,7 @@ static void RunHttp() {
           else {
             CastLog("[HTTP] Sirviendo alarm.html a Amazon Silk");
             std::string mediaTag = !mp4.empty()
-              ? "<video id=\"v\" src=\"/alarm.mp4\" poster=\"/alarm.jpg\" autoplay loop playsinline style=\"width:100vw;height:100vh;object-fit:contain;background:#000\"></video><script>var v=document.getElementById(\"v\");v.play().catch(function(){v.muted=true;v.play();});</script>"
+              ? "<video id=\"v\" src=\"/alarm.mp4\" poster=\"/alarm.jpg\" autoplay loop playsinline style=\"width:100vw;height:100vh;object-fit:contain;background:#000\"></video><script>var v=document.getElementById(\"v\");v.play().catch(function(){});document.addEventListener("click",function(){v.muted=false;v.play();});</script>"
               : "<img src=\"/alarm.jpg\" style=\"width:100vw;height:100vh;object-fit:contain\" />";
             std::string html = "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>html,body{margin:0;padding:0;width:100%;height:100%;background:#111;overflow:hidden}</style></head><body>" + mediaTag + "</body></html>";
             std::string h = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\nContent-Length: " + std::to_string(html.size()) + "\r\nConnection: close\r\n\r\n";
@@ -154,6 +154,8 @@ static void SendToTvByMethod(const std::string& tvIp, int gen) {
     RunAdb(adb, L"-s " + wIp + L":5555 shell input keyevent KEYCODE_WAKEUP");
     std::wstring u = L"http://" + ToW(my) + L":18923/alarm.html?t=" + std::to_wstring(gen);
     RunAdb(adb, L"-s " + wIp + L":5555 shell am start -a android.intent.action.VIEW -d \"" + u + L"\" -p com.amazon.cloud9");
+    Sleep(1800);
+    RunAdb(adb, L"-s " + wIp + L":5555 shell input tap 960 540");
     return;
   }
   if ((m == 0 || m == 1) && hasAdb) {
@@ -175,7 +177,11 @@ static void SendToTvByMethod(const std::string& tvIp, int gen) {
     DWORD to = 1800; setsockopt(u, SOL_SOCKET, SO_RCVTIMEO, (char*)&to, sizeof(to));
     sockaddr_in la = { AF_INET }; la.sin_addr.s_addr = inet_addr(my.c_str()); bind(u, (sockaddr*)&la, sizeof(la));
     std::string q = "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\nST: urn:schemas-upnp-org:service:AVTransport:1\r\n\r\n";
-    sockaddr_in d = { AF_INET, htons(1900) }; d.sin_addr.s_addr = inet_addr(tvIp.c_str());
+    ULONG mcIf = inet_addr(my.c_str());
+    setsockopt(u, IPPROTO_IP, IP_MULTICAST_IF, (char*)&mcIf, sizeof(mcIf));
+    sockaddr_in d = { AF_INET, htons(1900) }; d.sin_addr.s_addr = inet_addr("239.255.255.250");
+    sendto(u, q.c_str(), (int)q.size(), 0, (sockaddr*)&d, sizeof(d));
+    d.sin_addr.s_addr = inet_addr(tvIp.c_str());
     sendto(u, q.c_str(), (int)q.size(), 0, (sockaddr*)&d, sizeof(d));
     std::vector<char> b(2048, 0); sockaddr_in sr = {}; int sl = sizeof(sr); bool ok = false;
     while (recvfrom(u, b.data(), 2047, 0, (sockaddr*)&sr, &sl) > 0) {
@@ -278,9 +284,12 @@ void StopDlnaCast() {
   std::string ip = g_lastIp; g_lastIp.clear(); if(ip.empty()) return;
   std::wstring adb = ExeDir() + L"adb.exe"; if(GetFileAttributesW(adb.c_str())==INVALID_FILE_ATTRIBUTES) return;
   std::wstring wIp = ToW(ip);
+  if (optTvMethod == 3) {
+    RunAdb(adb, L"-s " + wIp + L":5555 shell am force-stop com.amazon.cloud9");
+  }
   RunAdb(adb, L"-s " + wIp + L":5555 shell input keyevent KEYCODE_BACK");
-  RunAdb(adb, L"-s " + wIp + L":5555 shell am force-stop com.amazon.cloud9");
 }
+
 
 
 

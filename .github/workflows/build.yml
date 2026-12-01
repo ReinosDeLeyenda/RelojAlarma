@@ -35,11 +35,11 @@ jobs:
           } else {
             $ver = $hash
           }
-          echo "GIT_VER=$ver" >> $env:GITHUB_ENV
+          "#pragma once`n#define APP_GIT_VERSION L`"$ver`"" | Set-Content -Path version.h -Encoding UTF8
       - name: Compilar proyecto C++
         run: |
           rc.exe resource.rc
-          cl.exe /DAPP_GIT_VERSION=\"$env:GIT_VER\" /utf-8 /EHsc /O2 /DUNICODE /D_UNICODE /I"packages\Microsoft.Web.WebView2\build\native\include" *.cpp resource.res /Fe:RelojAlarma.exe /link /SUBSYSTEM:WINDOWS "packages\Microsoft.Web.WebView2\build\native\x64\WebView2LoaderStatic.lib" ole32.lib oleaut32.lib advapi32.lib version.lib
+          cl.exe /utf-8 /EHsc /O2 /DUNICODE /D_UNICODE /I"packages\Microsoft.Web.WebView2\build\native\include" *.cpp resource.res /Fe:RelojAlarma.exe /link /SUBSYSTEM:WINDOWS "packages\Microsoft.Web.WebView2\build\native\x64\WebView2LoaderStatic.lib" ole32.lib oleaut32.lib advapi32.lib version.lib
 
       - name: Subir ejecutable como Artifact
         uses: actions/upload-artifact@v5

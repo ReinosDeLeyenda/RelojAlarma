@@ -1,8 +1,4 @@
-#ifndef APP_GIT_VERSION
-#define APP_GIT_VERSION "local"
-#endif
-#define WIDE_HELPER(x) L##x
-#define TO_WIDE(x) WIDE_HELPER(x)
+#include "version.h"
 #include "tv_cast.h"
 #include "pharmacy_finder.h"
 #include "options_window.h"
@@ -54,7 +50,7 @@ void AddTrayIcon(HWND hwnd) {
     nid.uCallbackMessage = WM_TRAYICON;
     HICON hPill = LoadIconW(GetModuleHandle(NULL), MAKEINTRESOURCEW(101));
     nid.hIcon = hPill ? hPill : LoadIcon(NULL, IDI_APPLICATION);
-    wcscpy_s(nid.szTip, L"Reloj y Alarma Digital (" TO_WIDE(APP_GIT_VERSION) L")");
+    wcscpy_s(nid.szTip, L"Reloj y Alarma Digital (" APP_GIT_VERSION L")");
     Shell_NotifyIconW(NIM_ADD, &nid);
     trayAdded = true;
 }
@@ -702,7 +698,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow) {
     AdjustWindowRect(&wr, style, FALSE);
 
     hMainWnd = CreateWindowExW(
-        0, L"DigitalClockWindowClass", L"Reloj y Alarma Digital (" TO_WIDE(APP_GIT_VERSION) L")", style,
+        0, L"DigitalClockWindowClass", L"Reloj y Alarma Digital (" APP_GIT_VERSION L")", style,
         CW_USEDEFAULT, CW_USEDEFAULT, wr.right - wr.left, wr.bottom - wr.top,
         NULL, NULL, hInstance, NULL
     );

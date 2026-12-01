@@ -96,11 +96,12 @@ static void ShowEmbeddedCitaMapOnMain(HWND hwnd, int alarmIdx) {
     }
     RECT rc;
     GetClientRect(hwnd, &rc);
-    int W = rc.right, H = rc.bottom;
+    int W = (rc.right > 100) ? rc.right : GetSystemMetrics(SM_CXSCREEN);
+    int H = (rc.bottom > 100) ? rc.bottom : GetSystemMetrics(SM_CYSCREEN);
     int margin = 20;
     int usableH = H - margin - 55;
     int mapW = (std::max)(340, (int)((W - 2 * margin) * 0.48));
-    RECT mapRect = { margin + 10, margin + 10, margin + mapW, usableH - 85 };
+    RECT mapRect = { margin, margin, margin + mapW, usableH - 75 };
 
     std::wstring url = BuildTransitUrlForAlarm(a.destination, a.hour, a.minute, a.year, a.month, a.day);
     ShowEmbeddedRouteMap(hwnd, mapRect, url, alarmIdx);
@@ -126,7 +127,7 @@ void TriggerTestAlarm(int alarmIndex) {
 
     BringAlarmToFrontMaximized(hMainWnd);
     ShowWindow(hBtnStopBig, SW_SHOW);
-    if (alarms[ alarmIndex ].type == 1) { ShowWindow(hBtnRouteBig, SW_SHOW); ShowEmbeddedCitaMapOnMain(hMainWnd, alarmIndex); }
+    if (alarms[ alarmIndex ].type == 1) ShowEmbeddedCitaMapOnMain(hMainWnd, alarmIndex);
     if (alarms[ alarmIndex ].soundMode == 2 && !alarms[ alarmIndex ].soundPath.empty()) StartCustomAudioFile(alarms[ alarmIndex ].soundPath);
     InvalidateRect(hMainWnd, NULL, FALSE);
 }
@@ -231,14 +232,11 @@ void RepositionMainControls(int width, int height) {
     MoveWindow(hBtnPharm, 150, barY, 120, 28, TRUE);
     MoveWindow(hBtnOptions, 280, barY, 110, 28, TRUE);
 
-    int totalW = (std::min)(620, width - 40);
-    int gap = 15;
-    int btnW = (totalW - gap) / 2;
-    int startX = (width - totalW) / 2;
+    int btnW = (std::min)(420, width - 40);
+    int startX = (width - btnW) / 2;
     int btnY = height - 65 - 55;
 
     MoveWindow(hBtnStopBig, startX, btnY, btnW, 60, TRUE);
-    MoveWindow(hBtnRouteBig, startX + btnW + gap, btnY, btnW, 60, TRUE);
 }
 
 LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
@@ -265,9 +263,9 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             WS_CHILD, 40, 260, 280, 60, hwnd, (HMENU)ID_BTN_STOPBIG, NULL, NULL);
         SendMessageW(hBtnStopBig, WM_SETFONT, (WPARAM)hBtnFontBig, TRUE);
 
-        hBtnRouteBig = CreateWindowW(L"BUTTON", L"VER RUTA BUS",
+        hBtnRouteBig = NULL; //L"BUTTON", L"VER RUTA BUS",
             WS_CHILD, 340, 260, 280, 60, hwnd, (HMENU)ID_BTN_ROUTEBIG, NULL, NULL);
-        SendMessageW(hBtnRouteBig, WM_SETFONT, (WPARAM)hBtnFontBig, TRUE);
+        
 
         break;
     }
@@ -336,7 +334,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             ringTicks = 0;
             StopCustomAudio();
             ShowWindow(hBtnStopBig, SW_HIDE);
-            ShowWindow(hBtnRouteBig, SW_HIDE);
+            
             ClearAlarmTopMost(hwnd);
             HideEmbeddedRouteMap();
         }
@@ -411,7 +409,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                         lastTriggeredMinute = st.wMinute;
                         BringAlarmToFrontMaximized(hwnd);
                         ShowWindow(hBtnStopBig, SW_SHOW);
-                        if (alarms[ i ].type == 1) { ShowWindow(hBtnRouteBig, SW_SHOW); ShowEmbeddedCitaMapOnMain(hwnd, (int)i); }
+                        if (alarms[ i ].type == 1) {  ShowEmbeddedCitaMapOnMain(hwnd, (int)i); }
                         if (alarms[ i ].soundMode == 2 && !alarms[ i ].soundPath.empty()) StartCustomAudioFile(alarms[ i ].soundPath);
                         break;
                     }
@@ -424,7 +422,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             ringTicks = 0;
             StopCustomAudio();
             ShowWindow(hBtnStopBig, SW_HIDE);
-            ShowWindow(hBtnRouteBig, SW_HIDE);
+            
             ClearAlarmTopMost(hwnd);
             HideEmbeddedRouteMap();
         }

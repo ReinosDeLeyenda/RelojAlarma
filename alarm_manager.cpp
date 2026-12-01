@@ -485,36 +485,7 @@ std::wstring BuildTransitUrlForAlarm(const std::wstring& destination, int arriva
 }
 
 static void SetManagerLayoutWidth(HWND hwnd, bool showMap, int alarmIdxForMap = -1) {
-    int offsetX = showMap ? 530 : 0;
-    int totalW = showMap ? 1190 : 660;
-
-    RECT rcW;
-    GetWindowRect(hwnd, &rcW);
-    SetWindowPos(hwnd, NULL, rcW.left, rcW.top, totalW, 575, SWP_NOZORDER | SWP_NOACTIVATE);
-
-    EnumChildWindows(hwnd, [](HWND hChild, LPARAM lParam) -> BOOL {
-        int dx = (int)lParam;
-        RECT r;
-        GetWindowRect(hChild, &r);
-        POINT pt = { r.left, r.top };
-        ScreenToClient(GetParent(hChild), &pt);
-        int w = r.right - r.left;
-        int h = r.bottom - r.top;
-        int baseX = mapPaneVisible ? (pt.x - 530) : pt.x;
-        SetWindowPos(hChild, NULL, baseX + dx, pt.y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
-        return TRUE;
-    }, (LPARAM)offsetX);
-
-    mapPaneVisible = showMap;
-
-    if (showMap && alarmIdxForMap >= 0 && alarmIdxForMap < (int)alarms.size()) {
-        const auto& a = alarms.at(alarmIdxForMap);
-        std::wstring url = BuildTransitUrlForAlarm(a.destination, a.hour, a.minute, a.year, a.month, a.day);
-        RECT mapR = { 12, 12, 518, 522 };
-        ShowEmbeddedRouteMap(hwnd, mapR, url, alarmIdxForMap);
-    } else {
-        HideEmbeddedRouteMap();
-    }
+    (void)hwnd; (void)showMap; (void)alarmIdxForMap;
 }
 static void UpdateUndoAlarmButton() {
     if (!hMgrBtnUndo) return;
@@ -961,7 +932,8 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
         else if (id == ID_MGR_ROUTE) {
             int visSel = (int)SendMessageW(hListAlarms, LB_GETCURSEL, 0, 0); int sel = (visSel >= 0 && visSel < (int)visibleToRealIndex.size()) ? visibleToRealIndex.at(visSel) : -1;
             if (sel >= 0 && sel < (int)alarms.size() && !alarms.at(sel).destination.empty()) {
-                SetManagerLayoutWidth(hwnd, true, sel);
+                const auto& al = alarms.at(sel);
+                OpenGoogleMapsTransitRoute(al.destination, al.hour, al.minute, sel, al.year, al.month, al.day);
             } else {
                 wchar_t bH[8] = {}, bM[8] = {}, bDest[256] = {};
                 GetWindowTextW(hMgrEditH, bH, 8);
@@ -988,14 +960,12 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
         return 0;
 
     case WM_DESTROY:
-        HideEmbeddedRouteMap();
         mapPaneVisible = false;
         hMgrWnd = NULL;
         return 0;
 
     case WM_CLOSE:
         DestroyWindow(hwnd);
-        HideEmbeddedRouteMap();
         mapPaneVisible = false;
         hMgrWnd = NULL;
         return 0;

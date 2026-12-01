@@ -1,4 +1,6 @@
-﻿#define WIN32_LEAN_AND_MEAN
+﻿#include <atomic>
+#include <algorithm>
+#define WIN32_LEAN_AND_MEAN
 #define _WINSOCK_DEPRECATED_NO_WARNINGS
 #include <winsock2.h>
 #include <winhttp.h>
@@ -19,7 +21,7 @@
 #pragma comment(lib, "ole32.lib")
 static std::vector<char> g_mediaBytes; static std::string g_mediaMime = "image/jpeg";
 static std::string g_mediaExt = "alarm.jpg"; static std::mutex g_mtx;
-static bool g_srv = false; static std::string g_ctrl;
+static bool g_srv = false; static std::string g_ctrl; static std::atomic<bool> g_castActive{false};
 static std::mutex g_logMtx;
 static void CastLog(const std::string& msg) {
   std::lock_guard<std::mutex> lk(g_logMtx);
@@ -100,14 +102,46 @@ static void RunHttp() {
 }
 static void BuildMediaPayload(int idx, const std::wstring& txt) {
   std::wstring dir = ExeDir(); std::wstring jpgPath = dir + L"alarm_frame.jpg";
-  Gdiplus::Bitmap bmp(1920,1080,PixelFormat24bppRGB); Gdiplus::Graphics g(&bmp);
-  Gdiplus::SolidBrush bg(Gdiplus::Color(255,150,15,15)); g.FillRectangle(&bg,0,0,1920,1080);
-  Gdiplus::Pen pen(Gdiplus::Color(255,255,220,80),8.0f); g.DrawRectangle(&pen,30,30,1860,1020);
+  const int W=1920, H=1080;
+  Gdiplus::Bitmap bmp(W,H,PixelFormat24bppRGB); Gdiplus::Graphics g(&bmp);
+  g.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
+  Gdiplus::SolidBrush bg(Gdiplus::Color(255,150,15,15)); g.FillRectangle(&bg,0,0,W,H);
+  Gdiplus::Pen pen(Gdiplus::Color(255,255,220,80),8.0f); g.DrawRectangle(&pen,30,30,W-60,H-60);
   Gdiplus::FontFamily ff(L"Segoe UI"); Gdiplus::StringFormat sf;
   sf.SetAlignment(Gdiplus::StringAlignmentCenter); sf.SetLineAlignment(Gdiplus::StringAlignmentCenter);
   Gdiplus::SolidBrush wh(Gdiplus::Color(255,255,255,255));
-  Gdiplus::Font fn(&ff,84,Gdiplus::FontStyleBold,Gdiplus::UnitPixel);
-  Gdiplus::RectF r(60,60,1800,960); g.DrawString(txt.c_str(),-1,&fn,r,&sf,&wh);
+  Gdiplus::SolidBrush yl(Gdiplus::Color(255,255,245,100));
+  bool hasG = (idx>=0 && idx<(int)alarms.size() && !alarms.at(idx).medGroups.empty());
+  if (!hasG) {
+    Gdiplus::Font fn(&ff,86,Gdiplus::FontStyleBold,Gdiplus::UnitPixel);
+    Gdiplus::RectF r(60,60,W-120,H-120); g.DrawString(txt.c_str(),-1,&fn,r,&sf,&wh);
+  } else {
+    Gdiplus::Font fn(&ff,62,Gdiplus::FontStyleBold,Gdiplus::UnitPixel);
+    Gdiplus::RectF r(60,45,W-120,250); g.DrawString(txt.c_str(),-1,&fn,r,&sf,&wh);
+    const auto& gs = alarms.at(idx).medGroups; int cnt=(int)gs.size(), gap=28;
+    int cw=(W-120-gap*(cnt-1))/cnt, ty=320, by=H-60;
+    Gdiplus::Font gf(&ff,42,Gdiplus::FontStyleBold,Gdiplus::UnitPixel);
+    Gdiplus::SolidBrush cb(Gdiplus::Color(255,120,12,12));
+    for(int i=0;i<cnt;++i){
+      int cx=60+i*(cw+gap); g.FillRectangle(&cb,cx,ty,cw,by-ty); g.DrawRectangle(&pen,cx,ty,cw,by-ty);
+      Gdiplus::RectF rn((float)cx+10,(float)ty+10,(float)cw-20,60);
+      g.DrawString(gs.at(i).name.c_str(),-1,&gf,rn,&sf,&yl);
+      int pc=(int)gs.at(i).photos.size(); if(pc>0){
+        int sh=((by-ty-90)-15*(pc-1))/pc;
+        for(int p=0;p<pc;++p){
+          std::wstring rl=gs.at(i).photos.at(p);
+          std::wstring fp=(rl.find(L':')!=std::wstring::npos)?rl:(dir+rl);
+          Gdiplus::Image im(fp.c_str());
+          if(im.GetLastStatus()==Gdiplus::Ok && im.GetWidth()>0){
+            int rw=cw-30, rh=(std::max)(40,sh);
+            double sc=(std::min)((double)rw/im.GetWidth(),(double)rh/im.GetHeight());
+            int dw=(int)(im.GetWidth()*sc), dh=(int)(im.GetHeight()*sc);
+            g.DrawImage(&im,cx+15+(rw-dw)/2,ty+80+p*(sh+15)+(rh-dh)/2,dw,dh);
+          }
+        }
+      }
+    }
+  }
   UINT num=0,sz=0; Gdiplus::GetImageEncodersSize(&num,&sz); std::vector<BYTE> bf(sz);
   auto* inf=(Gdiplus::ImageCodecInfo*)bf.data(); Gdiplus::GetImageEncoders(num,sz,inf);
   CLSID cl={}; for(UINT i=0;i<num;++i) if(!wcscmp(inf[i].MimeType,L"image/jpeg")) cl=inf[i].Clsid;
@@ -119,13 +153,13 @@ static void BuildMediaPayload(int idx, const std::wstring& txt) {
   if (!sndPath.empty() && GetFileAttributesW(sndPath.c_str())!=INVALID_FILE_ATTRIBUTES)
     cmd += L"-stream_loop -1 -i \"" + sndPath + L"\" ";
   else
-    cmd += L"-f lavfi -i \"sine=frequency=880:beep_factor=4:duration=30\" ";
+    cmd += L"-f lavfi -i \"sine=frequency=880:beep_factor=4:duration=60\" ";
   cmd += L"-c:v libx264 -preset ultrafast -tune stillimage -pix_fmt yuv420p ";
-  cmd += L"-c:a aac -b:a 128k -t 25 -movflags +faststart \"" + mp4Path + L"\"";
+  cmd += L"-c:a aac -b:a 128k -t 55 -movflags +faststart \"" + mp4Path + L"\"";
   STARTUPINFOW si={sizeof(si)}; si.dwFlags=STARTF_USESHOWWINDOW; si.wShowWindow=SW_HIDE;
   PROCESS_INFORMATION pi={}; std::vector<wchar_t> cb(cmd.begin(),cmd.end()); cb.push_back(0);
   if (CreateProcessW(0,cb.data(),0,0,FALSE,CREATE_NO_WINDOW,0,0,&si,&pi)) {
-    WaitForSingleObject(pi.hProcess, 4500); CloseHandle(pi.hProcess); CloseHandle(pi.hThread);
+    WaitForSingleObject(pi.hProcess, 6000); CloseHandle(pi.hProcess); CloseHandle(pi.hThread);
   }
   std::wstring chosen = jpgPath; std::string mime = "image/jpeg"; std::string ext = "alarm.jpg";
   if (GetFileAttributesW(mp4Path.c_str()) != INVALID_FILE_ATTRIBUTES) {
@@ -136,7 +170,9 @@ static void BuildMediaPayload(int idx, const std::wstring& txt) {
   std::ifstream ifs(chosen, std::ios::binary);
   if (ifs.is_open()) {
     std::vector<char> buf((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
-    size_t bSz = buf.size(); std::lock_guard<std::mutex> lk(g_mtx); g_mediaBytes = std::move(buf); g_mediaMime = mime; g_mediaExt = ext; CastLog("Medio generado: " + ext + " (" + mime + ", " + std::to_string(bSz) + " bytes)");
+    size_t bSz = buf.size();
+    std::lock_guard<std::mutex> lk(g_mtx); g_mediaBytes = std::move(buf); g_mediaMime = mime; g_mediaExt = ext;
+    CastLog("Medio generado: " + ext + " (" + mime + ", " + std::to_string(bSz) + " bytes)");
   }
 }
 static std::string HttpGet(const std::string& url) {
@@ -183,7 +219,7 @@ static std::string GetCtrlUrl(const std::string& loc, const std::string& xml) {
   return base+path;
 }
 void StartDlnaCast(int idx, const std::wstring& txt, const std::wstring& tgt) {
-  RunHttp(); std::string tf=ToU8(tgt);
+  g_castActive.store(true); RunHttp(); std::string tf=ToU8(tgt);
   std::thread([idx, txt, tf](){
     BuildMediaPayload(idx, txt);
     std::string mime, ext; { std::lock_guard<std::mutex> lk(g_mtx); mime=g_mediaMime; ext=g_mediaExt; }
@@ -224,16 +260,28 @@ void StartDlnaCast(int idx, const std::wstring& txt, const std::wstring& tgt) {
         play+="<u:Play xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><InstanceID>0</InstanceID><Speed>1</Speed></u:Play>";
         play+="</s:Body></s:Envelope>";
         g_ctrl=ctrl; CastLog("Enviando SOAP SetAVTransportURI -> " + mu); Soap(ctrl,"SetAVTransportURI",body); Sleep(150); CastLog("Enviando SOAP Play"); Soap(ctrl,"Play",play); ok=true;
+        std::thread([ctrl, body, play]() {
+          while (g_castActive.load()) {
+            for (int w = 0; w < 52 && g_castActive.load(); ++w) Sleep(1000);
+            if (!g_castActive.load()) break;
+            CastLog("Renovando bucle en TV (SetAVTransportURI + Play)");
+            Soap(ctrl, "SetAVTransportURI", body); Sleep(150); Soap(ctrl, "Play", play);
+          }
+        }).detach();
       } closesocket(u); if(ok) break;
     }
   }).detach();
 }
 void StopDlnaCast() {
+  g_castActive.store(false);
   if(g_ctrl.empty()) return;
+  CastLog("Deteniendo reproduccion en TV (SOAP Stop)");
   std::string st="<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"http://xmlsoap.org\" ";
   st+="s:encodingStyle=\"http://xmlsoap.org\"><s:Body>";
   st+="<u:Stop xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><InstanceID>0</InstanceID></u:Stop></s:Body></s:Envelope>";
   Soap(g_ctrl,"Stop",st); g_ctrl.clear();
 }
+
+
 
 

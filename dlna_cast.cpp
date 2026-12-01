@@ -12,111 +12,82 @@
 #include <thread>
 #include <mutex>
 #include <set>
-#include <algorithm>
+#include <fstream>
 #include <cstdio>
 #pragma comment(lib, "winhttp.lib")
 #pragma comment(lib, "gdiplus.lib")
 #pragma comment(lib, "ole32.lib")
-static std::vector<char> g_jpg; static std::mutex g_mtx;
+static std::vector<char> g_mediaBytes; static std::string g_mediaMime = "image/jpeg";
+static std::string g_mediaExt = "alarm.jpg"; static std::mutex g_mtx;
 static bool g_srv = false; static std::string g_ctrl;
-static std::string ToU8(const std::wstring& w) {
-  if (w.empty()) return "";
-  int n = WideCharToMultiByte(CP_UTF8,0,w.c_str(),-1,0,0,0,0);
-  std::vector<char> b(n,0); WideCharToMultiByte(CP_UTF8,0,w.c_str(),-1,b.data(),n,0,0);
-  return std::string(b.data());
-}
-static std::wstring ToW(const std::string& s) {
-  if (s.empty()) return L"";
-  int n = MultiByteToWideChar(CP_UTF8,0,s.c_str(),-1,0,0);
-  std::vector<wchar_t> b(n,0); MultiByteToWideChar(CP_UTF8,0,s.c_str(),-1,b.data(),n);
-  return std::wstring(b.data());
-}
-static std::string Low(std::string s) {
-  for (auto& c : s) c = (char)tolower((unsigned char)c); return s;
-}
-static std::string LocalIp(const std::string& dstIp) {
-  SOCKET s = socket(AF_INET, SOCK_DGRAM, 0);
-  sockaddr_in d = { AF_INET, htons(1900) }; d.sin_addr.s_addr = inet_addr(dstIp.c_str());
-  if (connect(s,(sockaddr*)&d,sizeof(d))!=0){ closesocket(s); return ""; }
-  sockaddr_in l = {}; int ln = sizeof(l); getsockname(s,(sockaddr*)&l,&ln);
-  closesocket(s); return inet_ntoa(l.sin_addr);
-}
+static std::wstring ExeDir() { wchar_t b[MAX_PATH]=L""; GetModuleFileNameW(0,b,MAX_PATH); std::wstring p(b); size_t i=p.find_last_of(L"\\/"); return (i!=std::wstring::npos)?p.substr(0,i+1):L""; }
+static std::string ToU8(const std::wstring& w) { if (w.empty()) return ""; int n=WideCharToMultiByte(CP_UTF8,0,w.c_str(),-1,0,0,0,0); std::vector<char> b(n,0); WideCharToMultiByte(CP_UTF8,0,w.c_str(),-1,b.data(),n,0,0); return std::string(b.data()); }
+static std::wstring ToW(const std::string& s) { if (s.empty()) return L""; int n=MultiByteToWideChar(CP_UTF8,0,s.c_str(),-1,0,0); std::vector<wchar_t> b(n,0); MultiByteToWideChar(CP_UTF8,0,s.c_str(),-1,b.data(),n); return std::wstring(b.data()); }
+static std::string Low(std::string s) { for (auto& c : s) c=(char)tolower((unsigned char)c); return s; }
+static std::string LocalIp(const std::string& dst) { SOCKET s=socket(AF_INET,SOCK_DGRAM,0); sockaddr_in d={AF_INET,htons(1900)}; d.sin_addr.s_addr=inet_addr(dst.c_str()); if(connect(s,(sockaddr*)&d,sizeof(d))!=0){closesocket(s);return "";} sockaddr_in l={}; int ln=sizeof(l); getsockname(s,(sockaddr*)&l,&ln); closesocket(s); return inet_ntoa(l.sin_addr); }
 static void RunHttp() {
   if (g_srv) return; g_srv = true;
   std::thread([](){
-    SOCKET s = socket(AF_INET,SOCK_STREAM,IPPROTO_TCP);
-    int opt = 1; setsockopt(s,SOL_SOCKET,SO_REUSEADDR,(char*)&opt,sizeof(opt));
-    sockaddr_in a = {AF_INET,htons(18923)}; a.sin_addr.s_addr=INADDR_ANY;
-    if (bind(s,(sockaddr*)&a,sizeof(a))!=0 || listen(s,8)!=0) return;
-    while (true) {
-      SOCKET c = accept(s,0,0); if (c==INVALID_SOCKET) continue;
-      std::vector<char> b(1024); recv(c,b.data(),1023,0); std::vector<char> j;
-      { std::lock_guard<std::mutex> lk(g_mtx); j = g_jpg; }
-      if (!j.empty()) {
-        std::string h="HTTP/1.1 200 OK\r\nContent-Type: image/jpeg\r\n";
-        h+="transferMode.dlna.org: Interactive\r\n";
-        h+="contentFeatures.dlna.org: DLNA.ORG_PN=JPEG_LRG;DLNA.ORG_OP=01;DLNA.ORG_FLAGS=00F00000000000000000000000000000\r\n";
-        h+="Content-Length: "+std::to_string(j.size())+"\r\nConnection: close\r\n\r\n";
-        send(c,h.c_str(),(int)h.size(),0); send(c,j.data(),(int)j.size(),0);
+    SOCKET s=socket(AF_INET,SOCK_STREAM,IPPROTO_TCP); int opt=1; setsockopt(s,SOL_SOCKET,SO_REUSEADDR,(char*)&opt,sizeof(opt));
+    sockaddr_in a={AF_INET,htons(18923)}; a.sin_addr.s_addr=INADDR_ANY;
+    if(bind(s,(sockaddr*)&a,sizeof(a))!=0 || listen(s,8)!=0) return;
+    while(true){
+      SOCKET c=accept(s,0,0); if(c==INVALID_SOCKET) continue;
+      std::vector<char> b(1024); recv(c,b.data(),1023,0);
+      std::vector<char> dat; std::string mime;
+      { std::lock_guard<std::mutex> lk(g_mtx); dat=g_mediaBytes; mime=g_mediaMime; }
+      if(!dat.empty()){
+        std::string h="HTTP/1.1 200 OK\r\nContent-Type: "+mime+"\r\nAccept-Ranges: bytes\r\n";
+        h+="Content-Length: "+std::to_string(dat.size())+"\r\nConnection: close\r\n\r\n";
+        send(c,h.c_str(),(int)h.size(),0); send(c,dat.data(),(int)dat.size(),0);
       } closesocket(c);
     }
   }).detach();
 }
-static void MakeJpg(int idx, const std::wstring& txt) {
-  const int W=1920, H=1080;
-  Gdiplus::Bitmap bmp(W,H,PixelFormat24bppRGB); Gdiplus::Graphics g(&bmp);
-  g.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
-  Gdiplus::SolidBrush bg(Gdiplus::Color(255,150,15,15)); g.FillRectangle(&bg,0,0,W,H);
-  Gdiplus::Pen pen(Gdiplus::Color(255,255,220,80),8.0f); g.DrawRectangle(&pen,30,30,W-60,H-60);
+static void BuildMediaPayload(int idx, const std::wstring& txt) {
+  std::wstring dir = ExeDir(); std::wstring jpgPath = dir + L"alarm_frame.jpg";
+  Gdiplus::Bitmap bmp(1920,1080,PixelFormat24bppRGB); Gdiplus::Graphics g(&bmp);
+  Gdiplus::SolidBrush bg(Gdiplus::Color(255,150,15,15)); g.FillRectangle(&bg,0,0,1920,1080);
+  Gdiplus::Pen pen(Gdiplus::Color(255,255,220,80),8.0f); g.DrawRectangle(&pen,30,30,1860,1020);
   Gdiplus::FontFamily ff(L"Segoe UI"); Gdiplus::StringFormat sf;
   sf.SetAlignment(Gdiplus::StringAlignmentCenter); sf.SetLineAlignment(Gdiplus::StringAlignmentCenter);
   Gdiplus::SolidBrush wh(Gdiplus::Color(255,255,255,255));
-  Gdiplus::SolidBrush yl(Gdiplus::Color(255,255,245,100));
-  bool hasG = (idx>=0 && idx<(int)alarms.size() && !alarms.at(idx).medGroups.empty());
-  if (!hasG) {
-    Gdiplus::Font fn(&ff,86,Gdiplus::FontStyleBold,Gdiplus::UnitPixel);
-    Gdiplus::RectF r(60,60,W-120,H-120); g.DrawString(txt.c_str(),-1,&fn,r,&sf,&wh);
-  } else {
-    Gdiplus::Font fn(&ff,62,Gdiplus::FontStyleBold,Gdiplus::UnitPixel);
-    Gdiplus::RectF r(60,45,W-120,250); g.DrawString(txt.c_str(),-1,&fn,r,&sf,&wh);
-    wchar_t ep[MAX_PATH]=L""; GetModuleFileNameW(0,ep,MAX_PATH); std::wstring base(ep);
-    size_t sp=base.find_last_of(L"\\/"); base=(sp!=std::wstring::npos)?base.substr(0,sp+1):L"";
-    const auto& gs = alarms.at(idx).medGroups; int cnt=(int)gs.size(), gap=28;
-    int cw=(W-120-gap*(cnt-1))/cnt, ty=320, by=H-60;
-    Gdiplus::Font gf(&ff,42,Gdiplus::FontStyleBold,Gdiplus::UnitPixel);
-    Gdiplus::SolidBrush cb(Gdiplus::Color(255,120,12,12));
-    for(int i=0;i<cnt;++i){
-      int cx=60+i*(cw+gap); g.FillRectangle(&cb,cx,ty,cw,by-ty); g.DrawRectangle(&pen,cx,ty,cw,by-ty);
-      Gdiplus::RectF rn((float)cx+10,(float)ty+10,(float)cw-20,60);
-      g.DrawString(gs.at(i).name.c_str(),-1,&gf,rn,&sf,&yl);
-      int pc=(int)gs.at(i).photos.size(); if(pc>0){
-        int sh=((by-ty-90)-15*(pc-1))/pc;
-        for(int p=0;p<pc;++p){
-          std::wstring rl=gs.at(i).photos.at(p);
-          std::wstring fp=(rl.find(L':')!=std::wstring::npos)?rl:(base+rl);
-          Gdiplus::Image im(fp.c_str());
-          if(im.GetLastStatus()==Gdiplus::Ok && im.GetWidth()>0){
-            int rw=cw-30, rh=(std::max)(40,sh);
-            double sc=(std::min)((double)rw/im.GetWidth(),(double)rh/im.GetHeight());
-            int dw=(int)(im.GetWidth()*sc), dh=(int)(im.GetHeight()*sc);
-            g.DrawImage(&im,cx+15+(rw-dw)/2,ty+80+p*(sh+15)+(rh-dh)/2,dw,dh);
-          }
-        }
-      }
-    }
-  }
+  Gdiplus::Font fn(&ff,84,Gdiplus::FontStyleBold,Gdiplus::UnitPixel);
+  Gdiplus::RectF r(60,60,1800,960); g.DrawString(txt.c_str(),-1,&fn,r,&sf,&wh);
   UINT num=0,sz=0; Gdiplus::GetImageEncodersSize(&num,&sz); std::vector<BYTE> bf(sz);
   auto* inf=(Gdiplus::ImageCodecInfo*)bf.data(); Gdiplus::GetImageEncoders(num,sz,inf);
   CLSID cl={}; for(UINT i=0;i<num;++i) if(!wcscmp(inf[i].MimeType,L"image/jpeg")) cl=inf[i].Clsid;
-  IStream* st=0; if(CreateStreamOnHGlobal(0,TRUE,&st)==S_OK){
-    bmp.Save(st,&cl,0); STATSTG sg={}; st->Stat(&sg,STATFLAG_NONAME);
-    ULONG ln=(ULONG)sg.cbSize.QuadPart; LARGE_INTEGER z={}; st->Seek(z,STREAM_SEEK_SET,0);
-    std::vector<char> out(ln); ULONG rd=0; st->Read(out.data(),ln,&rd); st->Release();
-    std::lock_guard<std::mutex> lk(g_mtx); g_jpg=std::move(out);
+  bmp.Save(jpgPath.c_str(), &cl, 0);
+  std::wstring mp4Path = dir + L"alarm_cast.mp4"; DeleteFileW(mp4Path.c_str());
+  std::wstring sndPath = (idx>=0 && idx<(int)alarms.size() && alarms.at(idx).soundMode==2) ? alarms.at(idx).soundPath : L"";
+  std::wstring ffExe = (GetFileAttributesW((dir+L"ffmpeg.exe").c_str())!=INVALID_FILE_ATTRIBUTES) ? (dir+L"ffmpeg.exe") : L"ffmpeg.exe";
+  std::wstring cmd = L"\"" + ffExe + L"\" -y -loop 1 -framerate 2 -i \"" + jpgPath + L"\" ";
+  if (!sndPath.empty() && GetFileAttributesW(sndPath.c_str())!=INVALID_FILE_ATTRIBUTES)
+    cmd += L"-stream_loop -1 -i \"" + sndPath + L"\" ";
+  else
+    cmd += L"-f lavfi -i \"sine=frequency=880:beep_factor=4:duration=30\" ";
+  cmd += L"-c:v libx264 -preset ultrafast -tune stillimage -pix_fmt yuv420p ";
+  cmd += L"-c:a aac -b:a 128k -t 25 -movflags +faststart \"" + mp4Path + L"\"";
+  STARTUPINFOW si={sizeof(si)}; si.dwFlags=STARTF_USESHOWWINDOW; si.wShowWindow=SW_HIDE;
+  PROCESS_INFORMATION pi={}; std::vector<wchar_t> cb(cmd.begin(),cmd.end()); cb.push_back(0);
+  if (CreateProcessW(0,cb.data(),0,0,FALSE,CREATE_NO_WINDOW,0,0,&si,&pi)) {
+    WaitForSingleObject(pi.hProcess, 4500); CloseHandle(pi.hProcess); CloseHandle(pi.hThread);
+  }
+  std::wstring chosen = jpgPath; std::string mime = "image/jpeg"; std::string ext = "alarm.jpg";
+  if (GetFileAttributesW(mp4Path.c_str()) != INVALID_FILE_ATTRIBUTES) {
+    chosen = mp4Path; mime = "video/mp4"; ext = "alarm.mp4";
+  } else if (!sndPath.empty() && GetFileAttributesW(sndPath.c_str()) != INVALID_FILE_ATTRIBUTES) {
+    chosen = sndPath; mime = "audio/mpeg"; ext = "alarm.mp3";
+  }
+  std::ifstream ifs(chosen, std::ios::binary);
+  if (ifs.is_open()) {
+    std::vector<char> buf((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
+    std::lock_guard<std::mutex> lk(g_mtx); g_mediaBytes = std::move(buf); g_mediaMime = mime; g_mediaExt = ext;
   }
 }
 static std::string HttpGet(const std::string& url) {
-  std::wstring wu=ToW(url); URL_COMPONENTS uc={sizeof(uc)}; std::vector<wchar_t> h(256,0),p(1024,0);
+  std::wstring wu=ToW(url); URL_COMPONENTS uc={sizeof(uc)};
+  std::vector<wchar_t> h(256,0),p(1024,0);
   uc.lpszHostName=h.data(); uc.dwHostNameLength=255; uc.lpszUrlPath=p.data(); uc.dwUrlPathLength=1023;
   if(!WinHttpCrackUrl(wu.c_str(),0,0,&uc)) return "";
   HINTERNET s=WinHttpOpen(L"DLNA/1.0",1,0,0,0); if(!s) return "";
@@ -132,13 +103,15 @@ static std::string HttpGet(const std::string& url) {
   } WinHttpCloseHandle(s); return out;
 }
 static void Soap(const std::string& url, const std::string& act, const std::string& xml) {
-  std::wstring wu=ToW(url); URL_COMPONENTS uc={sizeof(uc)}; std::vector<wchar_t> h(256,0),p(1024,0);
+  std::wstring wu=ToW(url); URL_COMPONENTS uc={sizeof(uc)};
+  std::vector<wchar_t> h(256,0),p(1024,0);
   uc.lpszHostName=h.data(); uc.dwHostNameLength=255; uc.lpszUrlPath=p.data(); uc.dwUrlPathLength=1023;
   if(!WinHttpCrackUrl(wu.c_str(),0,0,&uc)) return;
   HINTERNET s=WinHttpOpen(L"DLNA/1.0",1,0,0,0); if(!s) return;
   HINTERNET c=WinHttpConnect(s,h.data(),uc.nPort,0);
   if(c){ HINTERNET r=WinHttpOpenRequest(c,L"POST",p.data(),0,0,0,0);
-    if(r){ std::wstring hd=L"Content-Type: text/xml; charset=\"utf-8\"\r\nSOAPACTION: \"urn:schemas-upnp-org:service:AVTransport:1#"+ToW(act)+L"\"\r\n";
+    if(r){ std::wstring hd=L"Content-Type: text/xml; charset=\"utf-8\"\r\n";
+      hd+=L"SOAPACTION: \"urn:schemas-upnp-org:service:AVTransport:1#"+ToW(act)+L"\"\r\n";
       WinHttpSendRequest(r,hd.c_str(),(DWORD)hd.size(),(LPVOID)xml.c_str(),(DWORD)xml.size(),(DWORD)xml.size(),0);
       WinHttpReceiveResponse(r,0); WinHttpCloseHandle(r);
     } WinHttpCloseHandle(c);
@@ -156,10 +129,13 @@ static std::string GetCtrlUrl(const std::string& loc, const std::string& xml) {
   return base+path;
 }
 void StartDlnaCast(int idx, const std::wstring& txt, const std::wstring& tgt) {
-  RunHttp(); MakeJpg(idx, txt); std::string tf=ToU8(tgt);
-  std::thread([tf](){
-    for(int tryN=0; tryN<2; ++tryN){
-      if(tryN>0) Sleep(4500);
+  RunHttp(); std::string tf=ToU8(tgt);
+  std::thread([idx, txt, tf](){
+    BuildMediaPayload(idx, txt);
+    std::string mime, ext; { std::lock_guard<std::mutex> lk(g_mtx); mime=g_mediaMime; ext=g_mediaExt; }
+    std::string uCls = (mime=="video/mp4") ? "object.item.videoItem" : "object.item.imageItem.photo";
+    for(int tryN=0; tryN<3; ++tryN){
+      if(tryN>0) Sleep(3500);
       SOCKET u=socket(AF_INET,SOCK_DGRAM,IPPROTO_UDP); if(u==INVALID_SOCKET) continue;
       DWORD to=2000; setsockopt(u,SOL_SOCKET,SO_RCVTIMEO,(char*)&to,sizeof(to));
       if(!tf.empty()){ std::string my=LocalIp(tf); if(!my.empty()){ sockaddr_in la={AF_INET}; la.sin_addr.s_addr=inet_addr(my.c_str()); bind(u,(sockaddr*)&la,sizeof(la)); } }
@@ -169,23 +145,21 @@ void StartDlnaCast(int idx, const std::wstring& txt, const std::wstring& tgt) {
       sendto(u,q.c_str(),(int)q.size(),0,(sockaddr*)&d,sizeof(d));
       if(!tf.empty()){ d.sin_addr.s_addr=inet_addr(tf.c_str()); sendto(u,q.c_str(),(int)q.size(),0,(sockaddr*)&d,sizeof(d)); }
       std::set<std::string> seen; std::vector<char> b(2048,0); sockaddr_in sr={}; int sl=sizeof(sr);
-      bool sentOk=false; ULONGLONG t0=GetTickCount64();
+      bool ok=false; ULONGLONG t0=GetTickCount64();
       while(GetTickCount64()-t0<2200){
         int r=recvfrom(u,b.data(),2047,0,(sockaddr*)&sr,&sl); if(r<=0) break;
-        std::string pkt(b.data(),r), ip=inet_ntoa(sr.sin_addr);
-        if(!tf.empty() && ip!=tf) continue;
+        std::string pkt(b.data(),r), ip=inet_ntoa(sr.sin_addr); if(!tf.empty() && ip!=tf) continue;
         size_t lp=Low(pkt).find("location:"); if(lp==std::string::npos) continue;
         size_t eol=pkt.find("\r\n",lp); std::string loc=pkt.substr(lp+9,(eol==std::string::npos?pkt.size():eol)-(lp+9));
         while(!loc.empty() && (loc.front()==' '||loc.front()=='\t')) loc.erase(0,1);
         if(!seen.insert(loc).second) continue;
         std::string xml=HttpGet(loc), ctrl=GetCtrlUrl(loc,xml); if(ctrl.empty()) continue;
         std::string my=LocalIp(ip); if(my.empty()) continue;
-        std::string mu="http://"+my+":18923/alarm.jpg";
+        std::string mu="http://"+my+":18923/"+ext;
         std::string didl="&lt;DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" ";
         didl+="xmlns:dc=\"http://purl.org\" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\"&gt;";
         didl+="&lt;item id=\"0\" parentID=\"-1\" restricted=\"1\"&gt;&lt;dc:title&gt;Alarma&lt;/dc:title&gt;";
-        didl+="&lt;upnp:class&gt;object.item.imageItem.photo&lt;/upnp:class&gt;";
-        didl+="&lt;res protocolInfo=\"http-get:*:image/jpeg:DLNA.ORG_PN=JPEG_LRG\"&gt;"+mu+"&lt;/res&gt;&lt;/item&gt;&lt;/DIDL-Lite&gt;";
+        didl+="&lt;upnp:class&gt;"+uCls+"&lt;/upnp:class&gt;&lt;res protocolInfo=\"http-get:*:"+mime+":*\"&gt;"+mu+"&lt;/res&gt;&lt;/item&gt;&lt;/DIDL-Lite&gt;";
         std::string body="<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"http://xmlsoap.org\" ";
         body+="s:encodingStyle=\"http://xmlsoap.org\"><s:Body>";
         body+="<u:SetAVTransportURI xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\">";
@@ -195,8 +169,8 @@ void StartDlnaCast(int idx, const std::wstring& txt, const std::wstring& tgt) {
         play+="s:encodingStyle=\"http://xmlsoap.org\"><s:Body>";
         play+="<u:Play xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><InstanceID>0</InstanceID><Speed>1</Speed></u:Play>";
         play+="</s:Body></s:Envelope>";
-        g_ctrl=ctrl; Soap(ctrl,"SetAVTransportURI",body); Sleep(150); Soap(ctrl,"Play",play); sentOk=true;
-      } closesocket(u); if(sentOk) break;
+        g_ctrl=ctrl; Soap(ctrl,"SetAVTransportURI",body); Sleep(150); Soap(ctrl,"Play",play); ok=true;
+      } closesocket(u); if(ok) break;
     }
   }).detach();
 }

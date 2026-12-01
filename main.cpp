@@ -468,14 +468,26 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             COLORREF borderColor = RGB(70, 130, 180);
 
             int gap = 15;
-            int leftW = (int)((W - 2 * margin - gap) * 0.55);
-            int rightX = margin + leftW + gap;
+            int totalAvailW = W - 2 * margin - 2 * gap;
+
+            int weeklyW = (int)(totalAvailW * 0.24);
+            RECT rectWeekly = { margin, margin, margin + weeklyW, margin + usableH };
+            DrawBox(memDC, rectWeekly, RGB(24, 30, 42), RGB(75, 110, 165));
+            RECT innerWeekly = { rectWeekly.left + 12, rectWeekly.top + 12, rectWeekly.right - 12, rectWeekly.bottom - 12 };
+            int weeklyFontSize = (std::max)(18, (std::min)((int)(usableH / 20.0), (int)(weeklyW / 14.0)));
+            DrawCenteredText(memDC, innerWeekly, BuildWeeklySummaryText(), weeklyFontSize, RGB(220, 235, 255), true);
+
+            int clockStartX = margin + weeklyW + gap;
+            int clockAvailW = totalAvailW - weeklyW;
+            int leftW = (int)(clockAvailW * 0.55);
+            int rightX = clockStartX + leftW + gap;
             int rightW = W - margin - rightX;
 
-            int topRightH = (int)((usableH - gap) * 0.62);
+            int topRightH = (int)((usableH - gap) * 0.52);
             int bottomRightY = margin + topRightH + gap;
+            int bottomRightH = (margin + usableH) - bottomRightY;
 
-            RECT rectHora = { margin, margin, margin + leftW, margin + usableH };
+            RECT rectHora = { clockStartX, margin, clockStartX + leftW, margin + usableH };
             RECT rectMin  = { rightX, margin, rightX + rightW, margin + topRightH };
             RECT rectSeg  = { rightX, bottomRightY, rightX + rightW, margin + usableH };
 
@@ -483,13 +495,13 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             DrawBox(memDC, rectMin, panelColor, borderColor);
             DrawBox(memDC, rectSeg, panelColor, borderColor);
 
-            int fontH = (std::min)((int)(usableH * 0.65), (int)(leftW * 0.65));
-            int fontM = (std::min)((int)(topRightH * 0.65), (int)(rightW * 0.55));
-            int fontS = (std::min)((int)((usableH - topRightH - gap) * 0.65), (int)(rightW * 0.45));
+            int fontH = (std::min)((int)(usableH * 0.85), (int)(leftW * 0.85));
+            int fontM = (std::min)((int)(topRightH * 0.85), (int)(rightW * 0.78));
+            int fontS = (std::min)((int)(bottomRightH * 0.88), (int)(rightW * 0.78));
 
-            DrawCenteredText(memDC, rectHora, bufH, fontH, RGB(240, 240, 245));
+            DrawCenteredText(memDC, rectHora, bufH, fontH, RGB(245, 248, 255));
             DrawCenteredText(memDC, rectMin, bufM, fontM, RGB(100, 200, 255));
-            DrawCenteredText(memDC, rectSeg, bufS, fontS, RGB(160, 170, 185));
+            DrawCenteredText(memDC, rectSeg, bufS, fontS, RGB(175, 190, 215));
         }
 
         if (W > 680) {

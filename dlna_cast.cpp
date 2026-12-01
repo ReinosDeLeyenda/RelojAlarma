@@ -20,6 +20,31 @@
 static std::vector<char> g_mediaBytes; static std::string g_mediaMime = "image/jpeg";
 static std::string g_mediaExt = "alarm.jpg"; static std::mutex g_mtx;
 static bool g_srv = false; static std::string g_ctrl;
+static std::mutex g_logMtx;
+static void CastLog(const std::string& msg) {
+  std::lock_guard<std::mutex> lk(g_logMtx);
+  SYSTEMTIME st; GetLocalTime(&st);
+  wchar_t ts[64] = {};
+  swprintf(ts, 64, L"[%04d-%02d-%02d %02d:%02d:%02d.%03d] ", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond, st.wMilliseconds);
+  std::wstring logPath = ExeDir() + L"tv_cast_debug.log";
+  FILE* fp = nullptr;
+  if (_wfopen_s(&fp, logPath.c_str(), L"a, ccs=UTF-8") == 0 && fp) {
+    fwprintf(fp, L"%s%s\n", ts, ToW(msg).c_str());
+    fclose(fp);
+  }
+}
+static void CheckCastRequirements(const std::string& targetIp, const std::string& localIp) {
+  CastLog("=== INICIO DIAGNOSTICO CAST (Xiaomi Fire TV / AirScreen) ===");
+  CastLog("IP Destino TV: " + (targetIp.empty() ? std::string("(Auto SSDP)") : targetIp) + " | IP Local PC: " + (localIp.empty() ? std::string("NO DETECTADA") : localIp));
+  std::wstring dir = ExeDir();
+  bool hasLocalFf = (GetFileAttributesW((dir + L"ffmpeg.exe").c_str()) != INVALID_FILE_ATTRIBUTES);
+  wchar_t pathFf[MAX_PATH] = L"";
+  bool hasPathFf = (SearchPathW(NULL, L"ffmpeg.exe", NULL, MAX_PATH, pathFf, NULL) > 0);
+  if (hasLocalFf || hasPathFf) CastLog("[REQ OK] ffmpeg.exe encontrado -> Generara video MP4 con audio.");
+  else CastLog("[REQ AVISO] ffmpeg.exe NO encontrado -> Sin ffmpeg se enviara solo imagen/audio suelto (instala ffmpeg.exe junto al .exe para video+sonido).");
+  CastLog("[REQ INFO] Puerto HTTP local: 18923 (debe estar abierto en Firewall de Windows para que AirScreen descargue el medio).");
+  CastLog("[REQ INFO] En Xiaomi Fire TV: la app AirScreen debe estar abierta y en la misma subred Wi-Fi/LAN que " + localIp);
+}
 static std::wstring ExeDir() { wchar_t b[MAX_PATH]=L""; GetModuleFileNameW(0,b,MAX_PATH); std::wstring p(b); size_t i=p.find_last_of(L"\\/"); return (i!=std::wstring::npos)?p.substr(0,i+1):L""; }
 static std::string ToU8(const std::wstring& w) { if (w.empty()) return ""; int n=WideCharToMultiByte(CP_UTF8,0,w.c_str(),-1,0,0,0,0); std::vector<char> b(n,0); WideCharToMultiByte(CP_UTF8,0,w.c_str(),-1,b.data(),n,0,0); return std::string(b.data()); }
 static std::wstring ToW(const std::string& s) { if (s.empty()) return L""; int n=MultiByteToWideChar(CP_UTF8,0,s.c_str(),-1,0,0); std::vector<wchar_t> b(n,0); MultiByteToWideChar(CP_UTF8,0,s.c_str(),-1,b.data(),n); return std::wstring(b.data()); }
@@ -65,7 +90,7 @@ static void RunHttp() {
             if(hasRange) h += "Content-Range: bytes " + std::to_string(start) + "-" + std::to_string(end) + "/" + std::to_string(total) + "\r\n";
             h += "Content-Length: " + std::to_string(len) + "\r\nConnection: close\r\n\r\n";
             send(c,h.c_str(),(int)h.size(),0);
-            if(!isHead && len>0) send(c,dat.data()+start,(int)len,0);
+            CastLog("HTTP " + std::string(isHead ? "HEAD" : "GET") + " -> Respuesta " + std::string(hasRange ? "206" : "200") + " (" + std::to_string(len) + "/" + std::to_string(total) + " bytes, " + mime + ")"); if(!isHead && len>0) send(c,dat.data()+start,(int)len,0);
           }
         }
         closesocket(c);
@@ -111,7 +136,7 @@ static void BuildMediaPayload(int idx, const std::wstring& txt) {
   std::ifstream ifs(chosen, std::ios::binary);
   if (ifs.is_open()) {
     std::vector<char> buf((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
-    std::lock_guard<std::mutex> lk(g_mtx); g_mediaBytes = std::move(buf); g_mediaMime = mime; g_mediaExt = ext;
+    size_t bSz = buf.size(); std::lock_guard<std::mutex> lk(g_mtx); g_mediaBytes = std::move(buf); g_mediaMime = mime; g_mediaExt = ext; CastLog("Medio generado: " + ext + " (" + mime + ", " + std::to_string(bSz) + " bytes)");
   }
 }
 static std::string HttpGet(const std::string& url) {
@@ -183,7 +208,7 @@ void StartDlnaCast(int idx, const std::wstring& txt, const std::wstring& tgt) {
         while(!loc.empty() && (loc.front()==' '||loc.front()=='\t')) loc.erase(0,1);
         if(!seen.insert(loc).second) continue;
         std::string xml=HttpGet(loc), ctrl=GetCtrlUrl(loc,xml); if(ctrl.empty()) continue;
-        std::string my=LocalIp(ip); if(my.empty()) continue;
+        std::string my=LocalIp(ip); CheckCastRequirements(ip, my); if(my.empty()) continue; CastLog("SSDP OK -> LOCATION: " + loc + " | controlURL: " + ctrl);
         std::string mu="http://"+my+":18923/"+ext;
         std::string didl="&lt;DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" ";
         didl+="xmlns:dc=\"http://purl.org\" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\"&gt;";
@@ -198,7 +223,7 @@ void StartDlnaCast(int idx, const std::wstring& txt, const std::wstring& tgt) {
         play+="s:encodingStyle=\"http://xmlsoap.org\"><s:Body>";
         play+="<u:Play xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><InstanceID>0</InstanceID><Speed>1</Speed></u:Play>";
         play+="</s:Body></s:Envelope>";
-        g_ctrl=ctrl; Soap(ctrl,"SetAVTransportURI",body); Sleep(150); Soap(ctrl,"Play",play); ok=true;
+        g_ctrl=ctrl; CastLog("Enviando SOAP SetAVTransportURI -> " + mu); Soap(ctrl,"SetAVTransportURI",body); Sleep(150); CastLog("Enviando SOAP Play"); Soap(ctrl,"Play",play); ok=true;
       } closesocket(u); if(ok) break;
     }
   }).detach();
@@ -210,4 +235,5 @@ void StopDlnaCast() {
   st+="<u:Stop xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><InstanceID>0</InstanceID></u:Stop></s:Body></s:Envelope>";
   Soap(g_ctrl,"Stop",st); g_ctrl.clear();
 }
+
 

@@ -16,6 +16,16 @@ bool optTvEnabled = false;
 std::wstring optTvName = L"", optTvPin = L"";
 std::vector<std::wstring> optTvMacs;
 static bool wsaInit = false;
+static void WolLog(const std::string& msg) {
+  SYSTEMTIME st; GetLocalTime(&st);
+  wchar_t ep[MAX_PATH]=L""; GetModuleFileNameW(0,ep,MAX_PATH); std::wstring p(ep);
+  size_t i=p.find_last_of(L"\\/"); std::wstring lf=((i!=std::wstring::npos)?p.substr(0,i+1):L"")+L"tv_cast_debug.log";
+  FILE* fp=nullptr;
+  if(_wfopen_s(&fp,lf.c_str(),L"a, ccs=UTF-8")==0 && fp){
+    fwprintf(fp,L"[%04d-%02d-%02d %02d:%02d:%02d.%03d] %S\n",st.wYear,st.wMonth,st.wDay,st.wHour,st.wMinute,st.wSecond,st.wMilliseconds,msg.c_str());
+    fclose(fp);
+  }
+}
 static void EnsureWsa() { if (!wsaInit) { WSADATA w; if (WSAStartup(MAKEWORD(2,2),&w)==0) wsaInit=true; } }
 static std::wstring U8ToW(const std::string& s) { if (s.empty()) return L""; int n=MultiByteToWideChar(CP_UTF8,0,s.c_str(),-1,0,0); std::vector<wchar_t> b(n,0); MultiByteToWideChar(CP_UTF8,0,s.c_str(),-1,b.data(),n); return std::wstring(b.data()); }
 static bool BuildWolPkt(const std::wstring& mac, std::vector<unsigned char>& pkt) {
@@ -53,7 +63,8 @@ void SendWakeOnLanAll() {
     }
   }).detach();
 }
-void TriggerTvAlarmCast(int idx, const std::wstring& txt) { if (!optTvEnabled) return; SendWakeOnLanAll(); StartDlnaCast(idx, txt, optTvName); }
+void TriggerTvAlarmCast(int idx, const std::wstring& txt) { if (!optTvEnabled) return; WolLog("Alarma disparada -> Iniciando WOL (" + std::to_string(optTvMacs.size()) + " MACs) y DLNA Cast"); SendWakeOnLanAll(); StartDlnaCast(idx, txt, optTvName); }
 void StopTvAlarmCast() { StopDlnaCast(); }
 static std::string GetMacForIp(const std::string& ipStr) { ULONG dip=inet_addr(ipStr.c_str()); if (dip==INADDR_NONE||!dip) return ""; std::vector<ULONG> mac(2,0); ULONG len=6; if (SendARP(dip,0,mac.data(),&len)==NO_ERROR && len==6) { BYTE* b=(BYTE*)mac.data(); std::vector<char> buf(32,0); sprintf_s(buf.data(),32,"%02X:%02X:%02X:%02X:%02X:%02X",*(b+0),*(b+1),*(b+2),*(b+3),*(b+4),*(b+5)); return buf.data(); } return ""; }
 std::vector<SmartTvDevice> DiscoverSmartTvs(int timeoutMs) { EnsureWsa(); std::map<std::string, SmartTvDevice> found; SOCKET mdns=socket(AF_INET,SOCK_DGRAM,IPPROTO_UDP); if (mdns!=INVALID_SOCKET) { DWORD to=(DWORD)timeoutMs; setsockopt(mdns,SOL_SOCKET,SO_RCVTIMEO,(char*)&to,sizeof(to)); sockaddr_in mc={AF_INET,htons(5353)}; mc.sin_addr.s_addr=inet_addr("224.0.0.251"); const unsigned char qGc[]={0,0,0,0,0,1,0,0,0,0,0,0,11,'_','g','o','o','g','l','e','c','a','s','t',4,'_','t','c','p',5,'l','o','c','a','l',0,0,12,0,1}; sendto(mdns,(const char*)qGc,sizeof(qGc),0,(sockaddr*)&mc,sizeof(mc)); std::vector<char> mbuf(2048,0); sockaddr_in src={}; int slen=sizeof(src); ULONGLONG t0=GetTickCount64(); while (GetTickCount64()-t0<(ULONGLONG)timeoutMs) { int r=recvfrom(mdns,mbuf.data(),2048,0,(sockaddr*)&src,&slen); if (r<=0) break; std::string ip=inet_ntoa(src.sin_addr); if (ip.empty()||ip=="127.0.0.1") continue; SmartTvDevice d; d.ip=U8ToW(ip); d.name=d.ip; d.tvType=L"Fire TV / AirScreen (DLNA)"; d.mac=U8ToW(GetMacForIp(ip)); found[ip]=d; } closesocket(mdns); } std::vector<SmartTvDevice> res; for (const auto& kv : found) res.push_back(kv.second); return res; }
+

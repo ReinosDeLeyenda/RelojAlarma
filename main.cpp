@@ -74,7 +74,7 @@ void BringAlarmToFrontMaximized(HWND hwnd) {
 void ClearAlarmTopMost(HWND hwnd) {
     SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
 }
-HWND hBtnManage, hBtnFont, hComboSound, hBtnAudio, hBtnTest, hBtnOptions, hBtnStopBig, hBtnRouteBig;
+HWND hBtnManage, hBtnPharm, hBtnOptions, hBtnStopBig, hBtnRouteBig;
 
 #define ID_BTN_MANAGE   101
 #define ID_BTN_FONT     102
@@ -84,6 +84,7 @@ HWND hBtnManage, hBtnFont, hComboSound, hBtnAudio, hBtnTest, hBtnOptions, hBtnSt
 #define ID_BTN_STOPBIG  106
 #define ID_BTN_ROUTEBIG 107
 #define ID_BTN_OPTIONS  108
+#define ID_BTN_PHARM    109
 
 void TriggerTestAlarm(int alarmIndex) {
     if (alarmIndex < 0 || alarmIndex >= (int)alarms.size()) return;
@@ -107,18 +108,16 @@ void TriggerTestAlarm(int alarmIndex) {
     BringAlarmToFrontMaximized(hMainWnd);
     ShowWindow(hBtnStopBig, SW_SHOW);
     if (alarms[ alarmIndex ].type == 1) ShowWindow(hBtnRouteBig, SW_SHOW);
-    if (soundMode == 2 && !customAudioPath.empty()) StartCustomAudio();
+    if (alarms[ alarmIndex ].soundMode == 2 && !alarms[ alarmIndex ].soundPath.empty()) StartCustomAudioFile(alarms[ alarmIndex ].soundPath);
     InvalidateRect(hMainWnd, NULL, FALSE);
 }
 void RepositionMainControls(int width, int height) {
     int barY = height - 42;
     if (barY < 50) barY = 50;
 
-    MoveWindow(hBtnManage, 18, barY, 105, 28, TRUE);
-    MoveWindow(hBtnFont, 130, barY, 78, 28, TRUE);
-    MoveWindow(hComboSound, 215, barY, 165, 120, TRUE);
-    MoveWindow(hBtnAudio, 387, barY, 68, 28, TRUE);
-    MoveWindow(hBtnOptions, 462, barY, 88, 28, TRUE);
+    MoveWindow(hBtnManage, 20, barY, 120, 28, TRUE);
+    MoveWindow(hBtnPharm, 150, barY, 120, 28, TRUE);
+    MoveWindow(hBtnOptions, 280, barY, 110, 28, TRUE);
 
     int totalW = (std::min)(620, width - 40);
     int gap = 15;
@@ -138,27 +137,13 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
         LoadConfigAndAlarms();
 
         hBtnManage = CreateWindowW(L"BUTTON", L"Alarmas...",
-            WS_VISIBLE | WS_CHILD, 20, 360, 115, 28, hwnd, (HMENU)ID_BTN_MANAGE, NULL, NULL);
+            WS_VISIBLE | WS_CHILD, 20, 360, 120, 28, hwnd, (HMENU)ID_BTN_MANAGE, NULL, NULL);
 
-        hBtnFont = CreateWindowW(L"BUTTON", L"Fuente...",
-            WS_VISIBLE | WS_CHILD, 143, 360, 80, 28, hwnd, (HMENU)ID_BTN_FONT, NULL, NULL);
-
-        hComboSound = CreateWindowW(L"COMBOBOX", L"",
-            WS_VISIBLE | WS_CHILD | CBS_DROPDOWNLIST,
-            231, 360, 165, 120, hwnd, (HMENU)ID_COMBO_SOUND, NULL, NULL);
-        SendMessageW(hComboSound, CB_ADDSTRING, 0, (LPARAM)L"Progresivo ascendente");
-        SendMessageW(hComboSound, CB_ADDSTRING, 0, (LPARAM)L"Pitido cl\u00E1sico");
-        SendMessageW(hComboSound, CB_ADDSTRING, 0, (LPARAM)L"MP3 / WAV");
-        SendMessageW(hComboSound, CB_SETCURSEL, 0, 0);
-
-        hBtnAudio = CreateWindowW(L"BUTTON", L"Archivo",
-            WS_VISIBLE | WS_CHILD, 404, 360, 70, 28, hwnd, (HMENU)ID_BTN_AUDIO, NULL, NULL);
-        EnableWindow(hBtnAudio, FALSE);
-
-        hBtnTest = NULL;
+        hBtnPharm = CreateWindowW(L"BUTTON", L"Farmacias",
+            WS_VISIBLE | WS_CHILD, 150, 360, 120, 28, hwnd, (HMENU)ID_BTN_PHARM, NULL, NULL);
 
         hBtnOptions = CreateWindowW(L"BUTTON", L"Opciones...",
-            WS_VISIBLE | WS_CHILD, 490, 360, 82, 28, hwnd, (HMENU)ID_BTN_OPTIONS, NULL, NULL);
+            WS_VISIBLE | WS_CHILD, 280, 360, 110, 28, hwnd, (HMENU)ID_BTN_OPTIONS, NULL, NULL);
 
         HFONT hBtnFontBig = CreateFontW(22, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
             DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
@@ -224,7 +209,10 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
         int id = LOWORD(wParam);
         int code = HIWORD(wParam);
 
-        if (id == ID_BTN_OPTIONS) {
+        if (id == ID_BTN_PHARM) {
+            OpenNearbyPharmacies();
+        }
+        else if (id == ID_BTN_OPTIONS) {
             OpenOptionsWindow(hwnd);
         }
         else if (id == ID_BTN_MANAGE) {
@@ -288,7 +276,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                 ringTicks = 0;
                 testStartTime = GetTickCount64();
                 SetWindowTextW(hBtnTest, L"Parar");
-                if (soundMode == 2 && !customAudioPath.empty()) StartCustomAudio();
+                if (alarms[ alarmIndex ].soundMode == 2 && !alarms[ alarmIndex ].soundPath.empty()) StartCustomAudioFile(alarms[ alarmIndex ].soundPath);
                 else PlayAlarmStep(ringTicks++);
             }
         }
@@ -366,7 +354,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                         BringAlarmToFrontMaximized(hwnd);
                         ShowWindow(hBtnStopBig, SW_SHOW);
                         if (alarms[ i ].type == 1) ShowWindow(hBtnRouteBig, SW_SHOW);
-                        if (soundMode == 2 && !customAudioPath.empty()) StartCustomAudio();
+                        if (alarms[ alarmIndex ].soundMode == 2 && !alarms[ alarmIndex ].soundPath.empty()) StartCustomAudioFile(alarms[ alarmIndex ].soundPath);
                         break;
                     }
                 }
@@ -389,8 +377,8 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             SetWindowTextW(hBtnTest, L"Probar");
         }
 
-        if (activeRingingIndex != -1 || isTestingSound) {
-            PlayAlarmStep(ringTicks++);
+        if (activeRingingIndex >= 0 && activeRingingIndex < (int)alarms.size()) {
+            PlayAlarmStepMode(ringTicks++, alarms[ activeRingingIndex ].soundMode, alarms[ activeRingingIndex ].soundPath);
         }
 
         InvalidateRect(hwnd, NULL, FALSE);
@@ -524,7 +512,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
         if (W > 680) {
             int activeCount = 0;
             for (const auto& a : alarms) if (a.enabled) activeCount++;
-            RECT rectStatus = { 560, H - 42, W - 20, H - 14 };
+            RECT rectStatus = { 410, H - 42, W - 20, H - 14 };
             wchar_t statusText[ 64 ];
             swprintf(statusText, 64, L"Alarmas activas: %d", activeCount);
             DrawCenteredText(memDC, rectStatus, statusText, 16, activeCount > 0 ? RGB(80, 220, 120) : RGB(140, 140, 140));

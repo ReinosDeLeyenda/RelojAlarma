@@ -55,7 +55,8 @@ void StopCustomAudio() {
     mciSendStringW(L"close alarm_audio", NULL, 0, NULL);
 }
 
-void StartCustomAudio() {
+void StartCustomAudioFile(const std::wstring& path) {
+    customAudioPath = path;
     if (customAudioPath.empty()) return;
     StopCustomAudio();
     std::wstring openCmd = L"open \"" + customAudioPath + L"\" alias alarm_audio";
@@ -64,7 +65,9 @@ void StartCustomAudio() {
     }
 }
 
-void PlayAlarmStep(int tick) {
+void PlayAlarmStepMode(int tick, int mode, const std::wstring& path) {
+    soundMode = mode;
+    customAudioPath = path;
     if (soundMode == 0) {
         int cycle = (tick / 24) % 4;
         int step = tick % 24;

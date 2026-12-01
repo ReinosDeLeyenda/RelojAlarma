@@ -30,6 +30,9 @@ static std::vector<MedGroup> pendingGroups;
 static int editingIndex = -1;
 static HWND hMgrBtnAdd = NULL;
 static HWND hMgrBtnCancelEdit = NULL;
+static HWND hMgrComboSnd = NULL;
+static HWND hMgrBtnSndFile = NULL;
+static std::wstring pendingSoundPath = L"";
 static HWND hMgrComboCopy = NULL;
 static std::vector<int> copySourceIndices;
 
@@ -53,6 +56,8 @@ static std::vector<int> copySourceIndices;
 #define ID_MGR_COPYBTN  218
 #define ID_MGR_TESTSEL  219
 #define ID_MGR_CANCELED 220
+#define ID_MGR_SNDMODE  221
+#define ID_MGR_SNDFILE  222
 
 static std::string WideToUtf8(const std::wstring& wstr) {
     if (wstr.empty()) return "";
@@ -172,6 +177,19 @@ void OpenGoogleCalendarEvent(const AlarmItem& item) {
     ShellExecuteW(NULL, L"open", url.c_str(), NULL, NULL, SW_SHOWNORMAL);
 }
 
+void OpenNearbyPharmacies() {
+    std::wstring homeClean = TrimWString(homeAddress);
+    std::wstring url = L"https://";
+    url += L"www.";
+    url += L"google.";
+    url += L"com/maps/search/";
+    if (!homeClean.empty()) {
+        url += UrlEncodeUtf8(L"farmacias cerca de " + homeClean);
+    } else {
+        url += UrlEncodeUtf8(L"farmacias cercanas");
+    }
+    ShowMapWebView(hMainWnd, url, -1);
+}
 void OpenGoogleMapsTransitRoute(const std::wstring& destination, int arrivalHour, int arrivalMinute, int alarmIndex) {
     std::wstring destClean = TrimWString(destination);
     if (destClean.empty()) {
@@ -341,7 +359,7 @@ void SaveAlarmsToFile() {
     for (const auto& a : alarms) {
         file << (a.enabled ? 1 : 0) << "|" << a.type << "|" << a.hour << "|" << a.minute << "|"
              << WideToUtf8(EscapeText(a.destination)) << "|" << WideToUtf8(EscapeText(a.message)) << "|"
-             << a.travelMinutes << "|" << WideToUtf8(EscapeText(JoinGroups(a.medGroups))) << "\n";
+             << a.travelMinutes << "|" << WideToUtf8(EscapeText(JoinGroups(a.medGroups))) << "|" << a.soundMode << "|" << WideToUtf8(EscapeText(a.soundPath)) << "\n";
     }
 }
 
@@ -354,7 +372,21 @@ void UpdateAlarmTravelTime(int alarmIndex, int minutes) {
 }
 
 void LoadConfigAndAlarms() {
-    LoadDestinations();
+    CreateWindowW(L"STATIC", L"Sonido alarma:", WS_VISIBLE | WS_CHILD,
+            15, 226, 95, 20, hwnd, NULL, NULL, NULL);
+        hMgrComboSnd = CreateWindowW(L"COMBOBOX", L"",
+            WS_VISIBLE | WS_CHILD | CBS_DROPDOWNLIST,
+            115, 223, 210, 120, hwnd, (HMENU)ID_MGR_SNDMODE, NULL, NULL);
+        SendMessageW(hMgrComboSnd, CB_ADDSTRING, 0, (LPARAM)L"Progresivo ascendente");
+        SendMessageW(hMgrComboSnd, CB_ADDSTRING, 0, (LPARAM)L"Pitido cl\u00E1sico");
+        SendMessageW(hMgrComboSnd, CB_ADDSTRING, 0, (LPARAM)L"MP3 / WAV");
+        SendMessageW(hMgrComboSnd, CB_SETCURSEL, 0, 0);
+
+        hMgrBtnSndFile = CreateWindowW(L"BUTTON", L"Elegir Audio...", WS_VISIBLE | WS_CHILD,
+            332, 223, 140, 24, hwnd, (HMENU)ID_MGR_SNDFILE, NULL, NULL);
+        EnableWindow(hMgrBtnSndFile, FALSE);
+
+        LoadDestinations();
     std::ifstream cfg(GetExeDirFile(L"config.txt"), std::ios::binary);
     if (cfg.is_open()) {
         std::string line;
@@ -366,7 +398,7 @@ void LoadConfigAndAlarms() {
     alarms.clear();
     std::ifstream file(GetExeDirFile(L"alarmas.txt"), std::ios::binary);
     if (!file.is_open()) {
-        alarms.push_back({ 9, 0, L"Es hora de aspirina", L"", true, 2, 0, {} });
+        alarms.push_back({ 9, 0, L"Es hora de aspirina", L"", true, 2, 0, {}, 0, L"" });
         SaveAlarmsToFile();
         return;
     }
@@ -384,8 +416,8 @@ void LoadConfigAndAlarms() {
             std::wstring dest = UnescapeText(Utf8ToWide(line.substr(sep.at(3) + 1, sep.at(4) - sep.at(3) - 1)));
             std::wstring msg = UnescapeText(Utf8ToWide(line.substr(sep.at(4) + 1, sep.at(5) - sep.at(4) - 1)));
             int trav = std::stoi(line.substr(sep.at(5) + 1, sep.at(6) - sep.at(5) - 1));
-            std::vector<MedGroup> photos = SplitGroups(UnescapeText(Utf8ToWide(line.substr(sep.at(6) + 1))));
-            alarms.push_back({ h, m, msg, dest, en, tp, trav, photos });
+            std::wstring rawPhotos = (sep.size() >= 8) ? line.substr(sep.at(6) + 1, sep.at(7) - sep.at(6) - 1) : line.substr(sep.at(6) + 1); std::vector<MedGroup> photos = SplitGroups(UnescapeText(Utf8ToWide(rawPhotos)));
+            int sMode = (sep.size() >= 8) ? std::stoi(line.substr(sep.at(6) + 1, sep.at(7) - sep.at(6) - 1)) : 0; std::wstring sPath = (sep.size() >= 8) ? UnescapeText(Utf8ToWide(line.substr(sep.at(7) + 1))) : L""; alarms.push_back({ h, m, msg, dest, en, tp, trav, photos, sMode, sPath });
         } else if (sep.size() >= 5) {
             bool en = (std::stoi(line.substr(0, sep.at(0))) != 0);
             int tp = std::stoi(line.substr(sep.at(0) + 1, sep.at(1) - sep.at(0) - 1));
@@ -393,7 +425,7 @@ void LoadConfigAndAlarms() {
             int m = std::stoi(line.substr(sep.at(2) + 1, sep.at(3) - sep.at(2) - 1));
             std::wstring dest = UnescapeText(Utf8ToWide(line.substr(sep.at(3) + 1, sep.at(4) - sep.at(3) - 1)));
             std::wstring msg = UnescapeText(Utf8ToWide(line.substr(sep.at(4) + 1)));
-            alarms.push_back({ h, m, msg, dest, en, tp, 30, {} });
+            alarms.push_back({ h, m, msg, dest, en, tp, 30, {}, 0, L"" });
         }
     }
     LoadLibraryGroupsFromFile();
@@ -472,6 +504,9 @@ static void LoadAlarmIntoForm(int idx) {
     SetWindowTextW(hMgrEditMsg, a.message.c_str());
 
     pendingGroups = a.medGroups;
+    pendingSoundPath = a.soundPath;
+    if (hMgrComboSnd) SendMessageW(hMgrComboSnd, CB_SETCURSEL, a.soundMode, 0);
+    if (hMgrBtnSndFile) EnableWindow(hMgrBtnSndFile, a.soundMode == 2);
     wchar_t lbl[128] = {};
     swprintf(lbl, 128, L"Grupos (Caja + Pastilla): %d", (int)pendingGroups.size());
     SetWindowTextW(hMgrLblPhotos, lbl);
@@ -487,6 +522,7 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
     switch (uMsg) {
     case WM_CREATE: {
         pendingGroups.clear();
+            pendingSoundPath.clear();
         editingIndex = -1;
         CreateWindowW(L"STATIC", L"Direcci\u00F3n de Casa (origen para ruta en autob\u00FAs):", WS_VISIBLE | WS_CHILD,
             15, 10, 420, 20, hwnd, NULL, NULL, NULL);
@@ -547,6 +583,20 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
         CreateWindowW(L"STATIC", L"Destino (solo para Cita):", WS_VISIBLE | WS_CHILD,
             15, 174, 440, 20, hwnd, NULL, NULL, NULL);
 
+        CreateWindowW(L"STATIC", L"Sonido alarma:", WS_VISIBLE | WS_CHILD,
+            15, 226, 95, 20, hwnd, NULL, NULL, NULL);
+        hMgrComboSnd = CreateWindowW(L"COMBOBOX", L"",
+            WS_VISIBLE | WS_CHILD | CBS_DROPDOWNLIST,
+            115, 223, 210, 120, hwnd, (HMENU)ID_MGR_SNDMODE, NULL, NULL);
+        SendMessageW(hMgrComboSnd, CB_ADDSTRING, 0, (LPARAM)L"Progresivo ascendente");
+        SendMessageW(hMgrComboSnd, CB_ADDSTRING, 0, (LPARAM)L"Pitido cl\u00E1sico");
+        SendMessageW(hMgrComboSnd, CB_ADDSTRING, 0, (LPARAM)L"MP3 / WAV");
+        SendMessageW(hMgrComboSnd, CB_SETCURSEL, 0, 0);
+
+        hMgrBtnSndFile = CreateWindowW(L"BUTTON", L"Elegir Audio...", WS_VISIBLE | WS_CHILD,
+            332, 223, 140, 24, hwnd, (HMENU)ID_MGR_SNDFILE, NULL, NULL);
+        EnableWindow(hMgrBtnSndFile, FALSE);
+
         LoadDestinations();
         hMgrComboDest = CreateWindowW(L"COMBOBOX", L"",
             WS_VISIBLE | WS_CHILD | CBS_DROPDOWN | CBS_AUTOHSCROLL | WS_VSCROLL,
@@ -559,33 +609,33 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
         }
 
         CreateWindowW(L"STATIC", L"Texto del aviso / Medicamento y dosis:", WS_VISIBLE | WS_CHILD,
-            15, 224, 420, 20, hwnd, NULL, NULL, NULL);
+            15, 254, 420, 20, hwnd, NULL, NULL, NULL);
 
         hMgrEditMsg = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"Es hora de aspirina",
             WS_VISIBLE | WS_CHILD | ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL,
-            15, 244, 457, 52, hwnd, (HMENU)ID_MGR_MSG, NULL, NULL);
+            15, 274, 457, 48, hwnd, (HMENU)ID_MGR_MSG, NULL, NULL);
 
         hListAlarms = CreateWindowExW(WS_EX_CLIENTEDGE, L"LISTBOX", L"",
             WS_VISIBLE | WS_CHILD | LBS_NOTIFY | WS_VSCROLL,
-            15, 304, 457, 115, hwnd, (HMENU)ID_MGR_LIST, NULL, NULL);
+            15, 330, 457, 115, hwnd, (HMENU)ID_MGR_LIST, NULL, NULL);
 
         CreateWindowW(L"BUTTON", L"Activar/Des.", WS_VISIBLE | WS_CHILD,
-            15, 422, 92, 30, hwnd, (HMENU)ID_MGR_TOGGLE, NULL, NULL);
+            15, 452, 92, 30, hwnd, (HMENU)ID_MGR_TOGGLE, NULL, NULL);
 
         CreateWindowW(L"BUTTON", L"Editar", WS_VISIBLE | WS_CHILD,
-            112, 422, 68, 30, hwnd, (HMENU)ID_MGR_EDIT, NULL, NULL);
+            112, 452, 68, 30, hwnd, (HMENU)ID_MGR_EDIT, NULL, NULL);
 
         CreateWindowW(L"BUTTON", L"Eliminar", WS_VISIBLE | WS_CHILD,
-            185, 422, 76, 30, hwnd, (HMENU)ID_MGR_DEL, NULL, NULL);
+            185, 452, 76, 30, hwnd, (HMENU)ID_MGR_DEL, NULL, NULL);
 
         CreateWindowW(L"BUTTON", L"Probar", WS_VISIBLE | WS_CHILD,
-            266, 422, 62, 30, hwnd, (HMENU)ID_MGR_TESTSEL, NULL, NULL);
+            266, 452, 62, 30, hwnd, (HMENU)ID_MGR_TESTSEL, NULL, NULL);
 
         CreateWindowW(L"BUTTON", L"Ruta Bus", WS_VISIBLE | WS_CHILD,
-            332, 422, 68, 30, hwnd, (HMENU)ID_MGR_ROUTE, NULL, NULL);
+            332, 452, 68, 30, hwnd, (HMENU)ID_MGR_ROUTE, NULL, NULL);
 
         CreateWindowW(L"BUTTON", L"G. Calendar", WS_VISIBLE | WS_CHILD,
-            404, 422, 68, 30, hwnd, (HMENU)ID_MGR_GCAL, NULL, NULL);
+            404, 452, 68, 30, hwnd, (HMENU)ID_MGR_GCAL, NULL, NULL);
 
         RefreshAlarmList();
             RefreshCopySourceCombo();
@@ -605,7 +655,25 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
             else MessageBoxW(hwnd, L"Selecciona primero una alarma de la lista para editarla.", L"Editar", MB_OK | MB_ICONINFORMATION);
             return 0;
         }
-                if (id == ID_MGR_TESTSEL) {
+                if (id == ID_MGR_SNDMODE && code == CBN_SELCHANGE) {
+            int sm = (int)SendMessageW(hMgrComboSnd, CB_GETCURSEL, 0, 0);
+            EnableWindow(hMgrBtnSndFile, sm == 2);
+            return 0;
+        }
+        if (id == ID_MGR_SNDFILE) {
+            OPENFILENAMEW ofn = { sizeof(OPENFILENAMEW) };
+            wchar_t fName[MAX_PATH] = L"";
+            ofn.hwndOwner = hwnd;
+            ofn.lpstrFilter = L"Audio (MP3, WAV)\0*.mp3;*.wav\0Todos\0*.*\0";
+            ofn.lpstrFile = fName;
+            ofn.nMaxFile = MAX_PATH;
+            ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST;
+            if (GetOpenFileNameW(&ofn)) {
+                pendingSoundPath = fName;
+            }
+            return 0;
+        }
+        if (id == ID_MGR_TESTSEL) {
             int sel = (int)SendMessageW(hListAlarms, LB_GETCURSEL, 0, 0);
             if (sel >= 0 && sel < (int)alarms.size()) {
                 TriggerTestAlarm(sel);
@@ -617,6 +685,7 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
         if (id == ID_MGR_CANCELED) {
             editingIndex = -1;
             pendingGroups.clear();
+            pendingSoundPath.clear();
             SetWindowTextW(hMgrLblPhotos, L"Grupos (Caja + Pastilla): 0");
             if (hMgrBtnAdd) SetWindowTextW(hMgrBtnAdd, L"A\u00F1adir Alarma"); if (hMgrBtnCancelEdit) ShowWindow(hMgrBtnCancelEdit, SW_HIDE);
             if (hMgrBtnCancelEdit) ShowWindow(hMgrBtnCancelEdit, SW_HIDE);
@@ -643,6 +712,7 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
         }
         else if (id == ID_MGR_CLRGRP) {
             pendingGroups.clear();
+            pendingSoundPath.clear();
         editingIndex = -1;
             SetWindowTextW(hMgrLblPhotos, L"Grupos (Caja + Pastilla): 0");
         }
@@ -694,15 +764,18 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
             if (editingIndex >= 0 && editingIndex < (int)alarms.size()) {
                 int oldTravel = alarms.at(editingIndex).travelMinutes;
                 bool oldEnabled = alarms.at(editingIndex).enabled;
-                alarms.at(editingIndex) = { h, m, msg, dest, oldEnabled, tp, (tp == 1 ? (oldTravel > 0 ? oldTravel : 30) : 0), pendingGroups };
+                int sMode = hMgrComboSnd ? (int)SendMessageW(hMgrComboSnd, CB_GETCURSEL, 0, 0) : 0;
+                alarms.at(editingIndex) = { h, m, msg, dest, oldEnabled, tp, (tp == 1 ? (oldTravel > 0 ? oldTravel : 30) : 0), pendingGroups, sMode, pendingSoundPath };
                 targetIdx = editingIndex;
                 editingIndex = -1;
             } else {
-                alarms.push_back({ h, m, msg, dest, true, tp, (tp == 1 ? 30 : 0), pendingGroups });
+                int sMode = hMgrComboSnd ? (int)SendMessageW(hMgrComboSnd, CB_GETCURSEL, 0, 0) : 0;
+                alarms.push_back({ h, m, msg, dest, true, tp, (tp == 1 ? 30 : 0), pendingGroups, sMode, pendingSoundPath });
                 targetIdx = (int)alarms.size() - 1;
             }
 
             pendingGroups.clear();
+            pendingSoundPath.clear();
             SetWindowTextW(hMgrLblPhotos, L"Grupos (Caja + Pastilla): 0");
             if (hMgrBtnAdd) SetWindowTextW(hMgrBtnAdd, L"A\u00F1adir Alarma");
             if (hMgrBtnCancelEdit) ShowWindow(hMgrBtnCancelEdit, SW_HIDE);
@@ -812,7 +885,7 @@ void OpenAlarmManagerWindow(HWND parent) {
     if (!hMgrWnd) {
         hMgrWnd = CreateWindowExW(0, L"AlarmManagerClass", L"Administraci\u00F3n de Alarmas",
             WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU,
-            CW_USEDEFAULT, CW_USEDEFAULT, 505, 515, NULL, NULL, GetModuleHandle(NULL), NULL);
+            CW_USEDEFAULT, CW_USEDEFAULT, 505, 545, NULL, NULL, GetModuleHandle(NULL), NULL);
         ShowWindow(hMgrWnd, SW_SHOW);
     } else {
         SetForegroundWindow(hMgrWnd);

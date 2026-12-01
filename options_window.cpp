@@ -1,8 +1,13 @@
 #include "options_window.h"
+#include "audio_ui.h"
+#include "alarm_manager.h"
+#include <commdlg.h>
 #include <fstream>
 #include <string>
+#include <vector>
 
 #pragma comment(lib, "advapi32.lib")
+#pragma comment(lib, "comdlg32.lib")
 
 bool optStartMinimized = false;
 bool optMinimizeToTray = true;
@@ -11,11 +16,13 @@ static HWND hOptWnd = NULL;
 static HWND hChkAutoStart = NULL;
 static HWND hChkStartMin = NULL;
 static HWND hChkMinTray = NULL;
+static HWND hLblFontName = NULL;
 
 #define ID_OPT_AUTOSTART 801
 #define ID_OPT_STARTMIN  802
 #define ID_OPT_MINTRAY   803
 #define ID_OPT_SAVE      804
+#define ID_OPT_FONT      805
 
 static const wchar_t* REG_RUN_PATH = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 static const wchar_t* REG_APP_NAME = L"RelojAlarmaDigital";
@@ -40,20 +47,31 @@ void LoadOptionsFromFile() {
         if (line.size() >= 1) optStartMinimized = (line.at(0) == '1');
         if (line.size() >= 2) optMinimizeToTray = (line.at(1) == '1');
     }
+    if (std::getline(f, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (!line.empty()) {
+            int sz = MultiByteToWideChar(CP_UTF8, 0, line.c_str(), -1, NULL, 0);
+            std::vector<wchar_t> buf(sz, 0);
+            MultiByteToWideChar(CP_UTF8, 0, line.c_str(), -1, buf.data(), sz);
+            currentFontName = buf.data();
+        }
+    }
 }
 
 static void SaveOptionsToFile() {
     std::ofstream f(GetOptionsFilePath(), std::ios::binary);
     if (f.is_open()) {
         f << (optStartMinimized ? "1" : "0") << (optMinimizeToTray ? "1" : "0") << "\n";
+        int sz = WideCharToMultiByte(CP_UTF8, 0, currentFontName.c_str(), -1, NULL, 0, NULL, NULL);
+        std::vector<char> buf(sz, 0);
+        WideCharToMultiByte(CP_UTF8, 0, currentFontName.c_str(), -1, buf.data(), sz, NULL, NULL);
+        f << buf.data() << "\n";
     }
 }
 
 bool IsAutoStartEnabled() {
     HKEY hKey;
-    if (RegOpenKeyExW(HKEY_CURRENT_USER, REG_RUN_PATH, 0, KEY_READ, &hKey) != ERROR_SUCCESS) {
-        return false;
-    }
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, REG_RUN_PATH, 0, KEY_READ, &hKey) != ERROR_SUCCESS) return false;
     DWORD type = 0, size = 0;
     LONG res = RegQueryValueExW(hKey, REG_APP_NAME, NULL, &type, NULL, &size);
     RegCloseKey(hKey);
@@ -62,9 +80,7 @@ bool IsAutoStartEnabled() {
 
 void SetAutoStartEnabled(bool enable) {
     HKEY hKey;
-    if (RegOpenKeyExW(HKEY_CURRENT_USER, REG_RUN_PATH, 0, KEY_WRITE, &hKey) != ERROR_SUCCESS) {
-        return;
-    }
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, REG_RUN_PATH, 0, KEY_WRITE, &hKey) != ERROR_SUCCESS) return;
     if (enable) {
         std::wstring cmd = L"\"" + GetExeFullPath() + L"\"";
         RegSetValueExW(hKey, REG_APP_NAME, 0, REG_SZ,
@@ -84,37 +100,61 @@ static LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPAR
 
         hChkAutoStart = CreateWindowW(L"BUTTON", L"Iniciar autom\u00E1ticamente al encender Windows",
             WS_VISIBLE | WS_CHILD | BS_AUTOCHECKBOX,
-            20, 20, 380, 26, hwnd, (HMENU)ID_OPT_AUTOSTART, NULL, NULL);
+            20, 18, 380, 26, hwnd, (HMENU)ID_OPT_AUTOSTART, NULL, NULL);
         SendMessageW(hChkAutoStart, WM_SETFONT, (WPARAM)hFont, TRUE);
         SendMessageW(hChkAutoStart, BM_SETCHECK, IsAutoStartEnabled() ? BST_CHECKED : BST_UNCHECKED, 0);
 
         hChkStartMin = CreateWindowW(L"BUTTON", L"Iniciar minimizado en la bandeja del sistema (Tray)",
             WS_VISIBLE | WS_CHILD | BS_AUTOCHECKBOX,
-            20, 54, 380, 26, hwnd, (HMENU)ID_OPT_STARTMIN, NULL, NULL);
+            20, 50, 380, 26, hwnd, (HMENU)ID_OPT_STARTMIN, NULL, NULL);
         SendMessageW(hChkStartMin, WM_SETFONT, (WPARAM)hFont, TRUE);
         SendMessageW(hChkStartMin, BM_SETCHECK, optStartMinimized ? BST_CHECKED : BST_UNCHECKED, 0);
 
         hChkMinTray = CreateWindowW(L"BUTTON", L"Minimizar y cerrar (X) hacia la bandeja (Tray)",
             WS_VISIBLE | WS_CHILD | BS_AUTOCHECKBOX,
-            20, 88, 380, 26, hwnd, (HMENU)ID_OPT_MINTRAY, NULL, NULL);
+            20, 82, 380, 26, hwnd, (HMENU)ID_OPT_MINTRAY, NULL, NULL);
         SendMessageW(hChkMinTray, WM_SETFONT, (WPARAM)hFont, TRUE);
         SendMessageW(hChkMinTray, BM_SETCHECK, optMinimizeToTray ? BST_CHECKED : BST_UNCHECKED, 0);
 
+        std::wstring fontTxt = L"Fuente del reloj: " + currentFontName;
+        hLblFontName = CreateWindowW(L"STATIC", fontTxt.c_str(),
+            WS_VISIBLE | WS_CHILD, 20, 120, 260, 24, hwnd, NULL, NULL, NULL);
+        SendMessageW(hLblFontName, WM_SETFONT, (WPARAM)hFont, TRUE);
+
+        HWND hBtnFont = CreateWindowW(L"BUTTON", L"Cambiar Fuente...",
+            WS_VISIBLE | WS_CHILD, 285, 116, 125, 28, hwnd, (HMENU)ID_OPT_FONT, NULL, NULL);
+        SendMessageW(hBtnFont, WM_SETFONT, (WPARAM)hFont, TRUE);
+
         HWND hBtnSave = CreateWindowW(L"BUTTON", L"Guardar Opciones",
             WS_VISIBLE | WS_CHILD,
-            140, 132, 145, 32, hwnd, (HMENU)ID_OPT_SAVE, NULL, NULL);
+            140, 162, 145, 32, hwnd, (HMENU)ID_OPT_SAVE, NULL, NULL);
         SendMessageW(hBtnSave, WM_SETFONT, (WPARAM)hFont, TRUE);
         break;
     }
 
     case WM_COMMAND: {
-        if (LOWORD(wParam) == ID_OPT_SAVE) {
+        int id = LOWORD(wParam);
+        if (id == ID_OPT_FONT) {
+            CHOOSEFONTW cf = { sizeof(CHOOSEFONTW) };
+            LOGFONTW lf = {};
+            wcscpy_s(lf.lfFaceName, currentFontName.c_str());
+            cf.hwndOwner = hwnd;
+            cf.lpLogFont = &lf;
+            cf.Flags = CF_SCREENFONTS | CF_INITTOLOGFONTSTRUCT;
+            if (ChooseFontW(&cf)) {
+                currentFontName = lf.lfFaceName;
+                std::wstring fontTxt = L"Fuente del reloj: " + currentFontName;
+                SetWindowTextW(hLblFontName, fontTxt.c_str());
+                if (hMainWnd) InvalidateRect(hMainWnd, NULL, FALSE);
+            }
+        } else if (id == ID_OPT_SAVE) {
             bool autoRun = (SendMessageW(hChkAutoStart, BM_GETCHECK, 0, 0) == BST_CHECKED);
             optStartMinimized = (SendMessageW(hChkStartMin, BM_GETCHECK, 0, 0) == BST_CHECKED);
             optMinimizeToTray = (SendMessageW(hChkMinTray, BM_GETCHECK, 0, 0) == BST_CHECKED);
 
             SetAutoStartEnabled(autoRun);
             SaveOptionsToFile();
+            if (hMainWnd) InvalidateRect(hMainWnd, NULL, FALSE);
 
             MessageBoxW(hwnd, L"Opciones guardadas correctamente.", L"Opciones", MB_OK | MB_ICONINFORMATION);
             DestroyWindow(hwnd);
@@ -143,10 +183,11 @@ void RegisterOptionsClass(HINSTANCE hInstance) {
 }
 
 void OpenOptionsWindow(HWND parent) {
+    (void)parent;
     if (!hOptWnd) {
         hOptWnd = CreateWindowExW(0, L"OptionsWindowClass", L"Opciones del Reloj",
             WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU,
-            CW_USEDEFAULT, CW_USEDEFAULT, 430, 215, NULL, NULL, GetModuleHandle(NULL), NULL);
+            CW_USEDEFAULT, CW_USEDEFAULT, 440, 245, NULL, NULL, GetModuleHandle(NULL), NULL);
         ShowWindow(hOptWnd, SW_SHOW);
     } else {
         SetForegroundWindow(hOptWnd);

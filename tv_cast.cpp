@@ -150,7 +150,7 @@ std::vector<SmartTvDevice> DiscoverSmartTvs(int timeoutMs) {
             if (lp != std::string::npos) {
                 size_t eol = pkt.find("\r\n", lp);
                 loc = pkt.substr(lp + 9, (eol == std::string::npos ? pkt.size() : eol) - (lp + 9));
-                while (!loc.empty() && (loc == ' ' || loc == '\t')) loc.erase(0, 1);
+                while (!loc.empty() && (loc[0] == ' ' || loc[0] == '\t')) loc.erase(0, 1);
             }
             std::string info = pkt, friendly;
             if (!loc.empty() && visitedLocs.insert(loc).second) {
@@ -217,4 +217,5 @@ std::vector<SmartTvDevice> DiscoverSmartTvs(int timeoutMs) {
     for (const auto& kv : found) res.push_back(kv.second);
     return res;
 }
+
 

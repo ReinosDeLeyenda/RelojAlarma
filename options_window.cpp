@@ -1,4 +1,4 @@
-#include "options_window.h"
+﻿#include "options_window.h"
 #include "config_json.h"
 #include "tv_cast.h"
 #include "audio_ui.h"
@@ -21,6 +21,8 @@ static HWND hChkMinTray = NULL;
 static HWND hLblFontName = NULL;
 static HWND hChkTvEn = NULL;
 static HWND hEditTvName = NULL;
+static HWND hEditTvPin = NULL;
+static HWND hEditTvPin = NULL;
 static HWND hEditTvMac = NULL;
 static HWND hListTvMacs = NULL;
 
@@ -37,6 +39,8 @@ static HWND hListTvMacs = NULL;
 #define ID_OPT_TVADD     812
 #define ID_OPT_TVDEL     813
 #define ID_OPT_TVNAME    814
+#define ID_OPT_TVPIN     815
+#define ID_OPT_TVPIN     815
 
 static const wchar_t* REG_RUN_PATH = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 static const wchar_t* REG_APP_NAME = L"RelojAlarmaDigital";
@@ -129,8 +133,8 @@ static LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPAR
         SendMessageW(lTvN, WM_SETFONT, (WPARAM)hFont, TRUE);
 
         hEditTvName = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", optTvName.c_str(),
-            WS_VISIBLE | WS_CHILD | ES_AUTOHSCROLL, 116, 187, 306, 26, hwnd, (HMENU)ID_OPT_TVNAME, NULL, NULL);
-        SendMessageW(hEditTvName, WM_SETFONT, (WPARAM)hFont, TRUE);
+            WS_VISIBLE | WS_CHILD | ES_AUTOHSCROLL, 116, 187, 178, 26, hwnd, (HMENU)ID_OPT_TVNAME, NULL, NULL);
+        SendMessageW(hEditTvName, WM_SETFONT, (WPARAM)hFont, TRUE); HWND lP=CreateWindowW(L"STATIC",L"PIN:",WS_VISIBLE|WS_CHILD,302,190,36,22,hwnd,NULL,NULL,NULL); SendMessageW(lP,WM_SETFONT,(WPARAM)hFont,TRUE); hEditTvPin=CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",optTvPin.c_str(),WS_VISIBLE|WS_CHILD|ES_AUTOHSCROLL|ES_NUMBER,342,187,80,26,hwnd,(HMENU)ID_OPT_TVPIN,NULL,NULL); SendMessageW(hEditTvPin,WM_SETFONT,(WPARAM)hFont,TRUE); HWND lP=CreateWindowW(L"STATIC",L"PIN:",WS_VISIBLE|WS_CHILD,302,190,36,22,hwnd,NULL,NULL,NULL); SendMessageW(lP,WM_SETFONT,(WPARAM)hFont,TRUE); hEditTvPin=CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",optTvPin.c_str(),WS_VISIBLE|WS_CHILD|ES_AUTOHSCROLL|ES_NUMBER,342,187,80,26,hwnd,(HMENU)ID_OPT_TVPIN,NULL,NULL); SendMessageW(hEditTvPin,WM_SETFONT,(WPARAM)hFont,TRUE);
 
         HWND lMac = CreateWindowW(L"STATIC", L"MAC TV:", WS_VISIBLE | WS_CHILD, 20, 224, 68, 22, hwnd, NULL, NULL, NULL);
         SendMessageW(lMac, WM_SETFONT, (WPARAM)hFont, TRUE);
@@ -239,7 +243,7 @@ static LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPAR
             optStartMinimized = (SendMessageW(hChkStartMin, BM_GETCHECK, 0, 0) == BST_CHECKED);
             optMinimizeToTray = (SendMessageW(hChkMinTray, BM_GETCHECK, 0, 0) == BST_CHECKED);
             optTvEnabled = (SendMessageW(hChkTvEn, BM_GETCHECK, 0, 0) == BST_CHECKED);
-            wchar_t bTvN[128] = {}; GetWindowTextW(hEditTvName, bTvN, 128); optTvName = bTvN;
+            wchar_t bTvN[128] = {}; GetWindowTextW(hEditTvName, bTvN, 128); optTvName = bTvN; wchar_t bTvP[32]={}; GetWindowTextW(hEditTvPin,bTvP,32); optTvPin=bTvP; wchar_t bTvP[32]={}; GetWindowTextW(hEditTvPin,bTvP,32); optTvPin=bTvP;
 
             SetAutoStartEnabled(autoRun);
             SaveOptionsToFile();
@@ -282,3 +286,4 @@ void OpenOptionsWindow(HWND parent) {
         SetForegroundWindow(hOptWnd);
     }
 }
+

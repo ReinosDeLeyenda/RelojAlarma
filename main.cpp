@@ -1,4 +1,4 @@
-#include "version.h"
+﻿#include "version.h"
 #include "tv_cast.h"
 #include "pharmacy_finder.h"
 #include "options_window.h"
@@ -333,7 +333,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
         else if (id == ID_BTN_STOPBIG) {
             activeRingingIndex = -1;
             ringTicks = 0;
-            StopCustomAudio();
+            StopCustomAudio(); StopTvAlarmCast(); StopTvAlarmCast();
             ShowWindow(hBtnStopBig, SW_HIDE);
             
             ClearAlarmTopMost(hwnd);
@@ -422,7 +422,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
         if (activeRingingIndex != -1 && (GetTickCount64() - alarmStartTime >= activeMaxDurationMs)) {
             activeRingingIndex = -1;
             ringTicks = 0;
-            StopCustomAudio();
+            StopCustomAudio(); StopTvAlarmCast(); StopTvAlarmCast();
             ShowWindow(hBtnStopBig, SW_HIDE);
             
             ClearAlarmTopMost(hwnd);
@@ -664,7 +664,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
 
     case WM_DESTROY:
         RemoveTrayIcon();
-        StopCustomAudio();
+        StopCustomAudio(); StopTvAlarmCast(); StopTvAlarmCast();
         KillTimer(hwnd, 1);
         PostQuitMessage(0);
         return 0;
@@ -715,3 +715,5 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow) {
 
     return 0;
 }
+
+

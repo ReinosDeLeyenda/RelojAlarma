@@ -25,6 +25,8 @@
 #define ID_OPT_TVMAPS    817
 #define ID_OPT_TVMETHOD  818
 #define ID_OPT_SRVMODE   819
+#define ID_OPT_TVCASTTEST 820
+#define ID_OPT_TVCASTSTOP 821
 #define WM_TV_SCAN_DONE  (WM_USER + 77)
 bool optStartMinimized = false;
 bool optMinimizeToTray = true;
@@ -98,9 +100,11 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     mk(L"BUTTON", L"Quitar MAC", 0, 20, 346, 130, 28, ID_OPT_TVDEL);
     mk(L"BUTTON", L"Probar Encender (WOL)", 0, 158, 346, 165, 28, ID_OPT_TVTEST);
     mk(L"BUTTON", L"Buscar SmartTVs", 0, 331, 346, 144, 28, ID_OPT_TVSCAN);
-    mk(L"BUTTON", L"Exportar JSON...", 0, 20, 386, 220, 28, ID_OPT_EXPORT);
-    mk(L"BUTTON", L"Importar JSON...", 0, 255, 386, 220, 28, ID_OPT_IMPORT);
-    mk(L"BUTTON", L"Guardar Opciones", BS_DEFPUSHBUTTON, 155, 424, 185, 32, ID_OPT_SAVE);
+    mk(L"BUTTON", L"Probar Enviar a TV", 0, 20, 382, 220, 28, ID_OPT_TVCASTTEST);
+    mk(L"BUTTON", L"Detener Prueba TV", 0, 255, 382, 220, 28, ID_OPT_TVCASTSTOP);
+    mk(L"BUTTON", L"Exportar JSON...", 0, 20, 418, 220, 28, ID_OPT_EXPORT);
+    mk(L"BUTTON", L"Importar JSON...", 0, 255, 418, 220, 28, ID_OPT_IMPORT);
+    mk(L"BUTTON", L"Guardar Opciones", BS_DEFPUSHBUTTON, 155, 456, 185, 32, ID_OPT_SAVE);
     return 0;
   }
   case WM_COMMAND: {
@@ -115,6 +119,14 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     } else if (id == ID_OPT_TVDEL) {
       int sel = (int)SendMessageW(hListTvMacs, LB_GETCURSEL, 0, 0);
       if (sel >= 0 && sel < (int)optTvMacs.size()) { optTvMacs.erase(optTvMacs.begin() + sel); RefreshTvMacList(); }
+    } else if (id == ID_OPT_TVCASTTEST) {
+      std::vector<wchar_t> bn(128, 0); GetWindowTextW(hEditTvName, bn.data(), 127); optTvName = bn.data();
+      optTvMethod = (int)SendMessageW(hComboTvMethod, CB_GETCURSEL, 0, 0); if (optTvMethod < 0) optTvMethod = 0;
+      bool prevEn = optTvEnabled; optTvEnabled = true;
+      TriggerTvAlarmCast(-1, L"PRUEBA DE ALARMA EN TV");
+      optTvEnabled = prevEn;
+    } else if (id == ID_OPT_TVCASTSTOP) {
+      StopTvAlarmCast();
     } else if (id == ID_OPT_TVTEST) {
       std::vector<wchar_t> b(128, 0); GetWindowTextW(hEditTvName, b.data(), 127); optTvName = b.data();
       SendWakeOnLanAll();
@@ -182,6 +194,7 @@ void RegisterOptionsClass(HINSTANCE hInst) {
 void OpenOptionsWindow(HWND parent) {
   hMainParent = parent; if (hOptionsWnd && IsWindow(hOptionsWnd)) { SetForegroundWindow(hOptionsWnd); return; }
   RegisterOptionsClass(GetModuleHandleW(NULL));
-  hOptionsWnd = CreateWindowExW(WS_EX_DLGMODALFRAME, L"OptionsClockClass", L"Opciones del Reloj", WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, 510, 505, parent, NULL, GetModuleHandleW(NULL), NULL);
+  hOptionsWnd = CreateWindowExW(WS_EX_DLGMODALFRAME, L"OptionsClockClass", L"Opciones del Reloj", WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, 510, 538, parent, NULL, GetModuleHandleW(NULL), NULL);
 }
+
 

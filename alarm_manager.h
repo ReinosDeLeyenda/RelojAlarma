@@ -33,7 +33,7 @@ void SaveLibraryGroupsToFile();
 void SaveHomeAddressToFile();
 void UpdateAlarmTravelTime(int alarmIndex, int minutes);
 void TriggerTestAlarm(int alarmIndex);
-void OpenNearbyPharmacies();
+void OpenNearbyPharmacies(bool onlyOpen = false);
 void OpenGoogleCalendarEvent(const AlarmItem& item);
 void OpenGoogleMapsTransitRoute(const std::wstring& destination, int arrivalHour = -1, int arrivalMinute = -1, int alarmIndex = -1);
 void RegisterAlarmManagerClass(HINSTANCE hInstance);

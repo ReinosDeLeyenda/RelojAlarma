@@ -10,12 +10,18 @@
 using namespace Microsoft::WRL;
 
 static HWND hMapWnd = NULL;
+static HWND hBtnPharmAll = NULL;
+static HWND hBtnPharmOpen = NULL;
 static ComPtr<ICoreWebView2Controller> webviewController;
 static ComPtr<ICoreWebView2> webviewWindow;
 static std::wstring pendingUrl;
 static int currentAlarmIdx = -1;
+static bool pharmacyMode = false;
 static std::wstring statusMessage = L"Iniciando visor de mapas...";
 static bool webviewReady = false;
+
+#define ID_MAP_PHARM_ALL  1201
+#define ID_MAP_PHARM_OPEN 1202
 
 static std::wstring GetWebViewUserDataFolder() {
     wchar_t path[MAX_PATH] = L"";
@@ -30,31 +36,48 @@ static std::wstring GetWebViewUserDataFolder() {
 }
 
 static void ResizeWebView(HWND hwnd) {
-    if (webviewController) {
-        RECT bounds;
-        GetClientRect(hwnd, &bounds);
-        if (bounds.right > 0 && bounds.bottom > 0) {
-            webviewController->put_Bounds(bounds);
-            webviewController->put_IsVisible(TRUE);
-        }
+    RECT bounds;
+    GetClientRect(hwnd, &bounds);
+    int topOffset = pharmacyMode ? 42 : 0;
+
+    if (hBtnPharmAll) ShowWindow(hBtnPharmAll, pharmacyMode ? SW_SHOW : SW_HIDE);
+    if (hBtnPharmOpen) ShowWindow(hBtnPharmOpen, pharmacyMode ? SW_SHOW : SW_HIDE);
+
+    if (webviewController && bounds.right > 0 && bounds.bottom > topOffset) {
+        RECT webRect = { 0, topOffset, bounds.right, bounds.bottom };
+        webviewController->put_Bounds(webRect);
+        webviewController->put_IsVisible(TRUE);
     }
+}
+
+static void FocusNearestPharmacyOnPage() {
+    if (!webviewWindow || !pharmacyMode) return;
+    // Selecciona automáticamente el primer resultado (farmacia más cercana) para centrar el mapa en ella
+    const wchar_t* js = LR"(
+        (function() {
+            const firstResult = document.querySelector('a.hfpxzc') || document.querySelector('div[role="article"] a');
+            if (firstResult) {
+                firstResult.click();
+            }
+        })();
+    )";
+    webviewWindow->ExecuteScript(js, nullptr);
 }
 
 static void ExtractTransitDurationFromPage(HWND hwnd) {
     if (!webviewWindow || currentAlarmIdx < 0) return;
 
-    // Script JS que busca el primer tiempo de trayecto en la lista de rutas de Google Maps (ej. "1 h 15 min" o "35 min")
     const wchar_t* js = LR"(
         (function() {
             const text = document.body.innerText || '';
             const m = text.match(/(?:(\d+)\s*h(?:\s*(\d+)\s*min)?|(\d+)\s*min)/i);
             if (!m) return -1;
-            if (m) {
-                const hrs = parseInt(m, 10) || 0;
-                const mins = parseInt(m, 10) || 0;
+            if (m[1]) {
+                const hrs = parseInt(m[1], 10) || 0;
+                const mins = parseInt(m[2], 10) || 0;
                 return hrs * 60 + mins;
             }
-            return parseInt(m, 10) || -1;
+            return parseInt(m[3], 10) || -1;
         })();
     )";
 
@@ -99,11 +122,10 @@ static void InitWebView(HWND hwnd) {
                             webviewController->get_CoreWebView2(&webviewWindow);
                             ResizeWebView(hwnd);
 
-                            // Cuando termine de cargar la página, esperar 3s a que rendericen los horarios y extraer duración
                             webviewWindow->add_NavigationCompleted(
                                 Callback<ICoreWebView2NavigationCompletedEventHandler>(
                                     [hwnd](ICoreWebView2*, ICoreWebView2NavigationCompletedEventArgs*) -> HRESULT {
-                                        SetTimer(hwnd, 100, 3000, NULL);
+                                        SetTimer(hwnd, 100, 2800, NULL);
                                         return S_OK;
                                     }).Get(), nullptr);
 
@@ -118,6 +140,31 @@ static void InitWebView(HWND hwnd) {
 
 static LRESULT CALLBACK MapWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
     switch (uMsg) {
+    case WM_CREATE: {
+        HFONT hFont = CreateFontW(17, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
+            DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+            CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
+
+        hBtnPharmAll = CreateWindowW(L"BUTTON", L"Todas las farmacias cercanas",
+            WS_CHILD, 12, 6, 235, 30, hwnd, (HMENU)ID_MAP_PHARM_ALL, NULL, NULL);
+        SendMessageW(hBtnPharmAll, WM_SETFONT, (WPARAM)hFont, TRUE);
+
+        hBtnPharmOpen = CreateWindowW(L"BUTTON", L"Solo farmacias ABIERTAS ahora",
+            WS_CHILD, 258, 6, 255, 30, hwnd, (HMENU)ID_MAP_PHARM_OPEN, NULL, NULL);
+        SendMessageW(hBtnPharmOpen, WM_SETFONT, (WPARAM)hFont, TRUE);
+        break;
+    }
+
+    case WM_COMMAND: {
+        int id = LOWORD(wParam);
+        if (id == ID_MAP_PHARM_ALL) {
+            OpenNearbyPharmacies(false);
+        } else if (id == ID_MAP_PHARM_OPEN) {
+            OpenNearbyPharmacies(true);
+        }
+        break;
+    }
+
     case WM_PAINT: {
         PAINTSTRUCT ps;
         HDC hdc = BeginPaint(hwnd, &ps);
@@ -142,7 +189,11 @@ static LRESULT CALLBACK MapWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM l
             }
         } else if (wParam == 100) {
             KillTimer(hwnd, 100);
-            ExtractTransitDurationFromPage(hwnd);
+            if (pharmacyMode) {
+                FocusNearestPharmacyOnPage();
+            } else {
+                ExtractTransitDurationFromPage(hwnd);
+            }
         }
         return 0;
 
@@ -170,19 +221,27 @@ void RegisterMapViewerClass(HINSTANCE hInstance) {
     RegisterClassW(&wc);
 }
 
-void ShowMapWebView(HWND parent, const std::wstring& url, int alarmIndex) {
+void ShowMapWebView(HWND parent, const std::wstring& url, int alarmIndex, bool isPharmacySearch) {
     (void)parent;
     pendingUrl = url;
     currentAlarmIdx = alarmIndex;
+    pharmacyMode = isPharmacySearch;
+
+    const wchar_t* wndTitle = pharmacyMode
+        ? L"Farmacias Cercanas - Google Maps"
+        : L"Ruta en Transporte P\u00FAblico - Calculando tiempo...";
+
     if (!hMapWnd) {
-        hMapWnd = CreateWindowExW(0, L"MapViewerWebViewClass", L"Ruta en Transporte P\u00FAblico - Calculando tiempo...",
+        hMapWnd = CreateWindowExW(0, L"MapViewerWebViewClass", wndTitle,
             WS_OVERLAPPEDWINDOW | WS_VISIBLE,
-            CW_USEDEFAULT, CW_USEDEFAULT, 1024, 720,
+            CW_USEDEFAULT, CW_USEDEFAULT, 1040, 740,
             NULL, NULL, GetModuleHandle(NULL), NULL);
         ShowWindow(hMapWnd, SW_SHOW);
         UpdateWindow(hMapWnd);
+        ResizeWebView(hMapWnd);
         InitWebView(hMapWnd);
     } else {
+        SetWindowTextW(hMapWnd, wndTitle);
         ShowWindow(hMapWnd, SW_RESTORE);
         SetForegroundWindow(hMapWnd);
         ResizeWebView(hMapWnd);

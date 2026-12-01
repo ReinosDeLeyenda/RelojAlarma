@@ -177,18 +177,20 @@ void OpenGoogleCalendarEvent(const AlarmItem& item) {
     ShellExecuteW(NULL, L"open", url.c_str(), NULL, NULL, SW_SHOWNORMAL);
 }
 
-void OpenNearbyPharmacies() {
+void OpenNearbyPharmacies(bool onlyOpen) {
     std::wstring homeClean = TrimWString(homeAddress);
     std::wstring url = L"https://";
     url += L"www.";
     url += L"google.";
     url += L"com/maps/search/";
+    std::wstring q = onlyOpen ? L"farmacias abiertas ahora" : L"farmacias";
     if (!homeClean.empty()) {
-        url += UrlEncodeUtf8(L"farmacias cerca de " + homeClean);
+        q += L" cerca de " + homeClean;
     } else {
-        url += UrlEncodeUtf8(L"farmacias cercanas");
+        q += L" cercanas";
     }
-    ShowMapWebView(hMainWnd, url, -1);
+    url += UrlEncodeUtf8(q);
+    ShowMapWebView(hMainWnd, url, -1, true);
 }
 void OpenGoogleMapsTransitRoute(const std::wstring& destination, int arrivalHour, int arrivalMinute, int alarmIndex) {
     std::wstring destClean = TrimWString(destination);

@@ -3,4 +3,4 @@
 #include <string>
 
 void RegisterMapViewerClass(HINSTANCE hInstance);
-void ShowMapWebView(HWND parent, const std::wstring& url, int alarmIndex = -1);
+void ShowMapWebView(HWND parent, const std::wstring& url, int alarmIndex = -1, bool isPharmacySearch = false);

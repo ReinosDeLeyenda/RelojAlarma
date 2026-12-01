@@ -373,6 +373,10 @@ void UpdateAlarmTravelTime(int alarmIndex, int minutes) {
     }
 }
 
+static int SafeStoi(const std::string& s, int defVal = 0) {
+    if (s.empty()) return defVal;
+    try { return std::stoi(s); } catch (...) { return defVal; }
+}
 void LoadConfigAndAlarms() {
 LoadDestinations();
     std::ifstream cfg(GetExeDirFile(L"config.txt"), std::ios::binary);
@@ -396,16 +400,35 @@ LoadDestinations();
         if (line.empty()) continue;
         std::vector<size_t> sep;
         for (size_t i = 0; i < line.size(); ++i) if (line.at(i) == '|') sep.push_back(i);
-        if (sep.size() >= 7) {
-            bool en = (std::stoi(line.substr(0, sep.at(0))) != 0);
-            int tp = std::stoi(line.substr(sep.at(0) + 1, sep.at(1) - sep.at(0) - 1));
-            int h = std::stoi(line.substr(sep.at(1) + 1, sep.at(2) - sep.at(1) - 1));
-            int m = std::stoi(line.substr(sep.at(2) + 1, sep.at(3) - sep.at(2) - 1));
+                if (sep.size() >= 8) {
+            bool en = (SafeStoi(line.substr(0, sep.at(0)), 1) != 0);
+            int tp = SafeStoi(line.substr(sep.at(0) + 1, sep.at(1) - sep.at(0) - 1), 0);
+            int h = SafeStoi(line.substr(sep.at(1) + 1, sep.at(2) - sep.at(1) - 1), 9);
+            int m = SafeStoi(line.substr(sep.at(2) + 1, sep.at(3) - sep.at(2) - 1), 0);
             std::wstring dest = UnescapeText(Utf8ToWide(line.substr(sep.at(3) + 1, sep.at(4) - sep.at(3) - 1)));
             std::wstring msg = UnescapeText(Utf8ToWide(line.substr(sep.at(4) + 1, sep.at(5) - sep.at(4) - 1)));
-            int trav = std::stoi(line.substr(sep.at(5) + 1, sep.at(6) - sep.at(5) - 1));
-            std::string rawPhotos = (sep.size() >= 8) ? line.substr(sep.at(6) + 1, sep.at(7) - sep.at(6) - 1) : line.substr(sep.at(6) + 1); std::vector<MedGroup> photos = SplitGroups(UnescapeText(Utf8ToWide(rawPhotos)));
-            int sMode = (sep.size() >= 8) ? std::stoi(line.substr(sep.at(6) + 1, sep.at(7) - sep.at(6) - 1)) : 0; std::wstring sPath = (sep.size() >= 8) ? UnescapeText(Utf8ToWide(line.substr(sep.at(7) + 1))) : L""; alarms.push_back({ h, m, msg, dest, en, tp, trav, photos, sMode, sPath });
+            int trav = SafeStoi(line.substr(sep.at(5) + 1, sep.at(6) - sep.at(5) - 1), 0);
+            std::wstring rawPhotos = line.substr(sep.at(6) + 1, sep.at(7) - sep.at(6) - 1);
+            std::vector<MedGroup> photos = SplitGroups(UnescapeText(Utf8ToWide(rawPhotos)));
+            int sMode = SafeStoi(line.substr(sep.at(7) + 1, sep.at(8) - sep.at(7) - 1), 0);
+            std::wstring sPath = UnescapeText(Utf8ToWide(line.substr(sep.at(8) + 1)));
+            alarms.push_back({ h, m, msg, dest, en, tp, trav, photos, sMode, sPath });
+        } else if (sep.size() >= 6) {
+            bool en = (SafeStoi(line.substr(0, sep.at(0)), 1) != 0);
+            int tp = SafeStoi(line.substr(sep.at(0) + 1, sep.at(1) - sep.at(0) - 1), 0);
+            int h = SafeStoi(line.substr(sep.at(1) + 1, sep.at(2) - sep.at(1) - 1), 9);
+            int m = SafeStoi(line.substr(sep.at(2) + 1, sep.at(3) - sep.at(2) - 1), 0);
+            std::wstring dest = UnescapeText(Utf8ToWide(line.substr(sep.at(3) + 1, sep.at(4) - sep.at(3) - 1)));
+            std::wstring msg = UnescapeText(Utf8ToWide(line.substr(sep.at(4) + 1, sep.at(5) - sep.at(4) - 1)));
+            int trav = SafeStoi(line.substr(sep.at(5) + 1), 0);
+            alarms.push_back({ h, m, msg, dest, en, tp, trav, {}, 0, L"" });
+        } else if (sep.size() >= 4) {
+            bool en = (SafeStoi(line.substr(0, sep.at(0)), 1) != 0);
+            int tp = SafeStoi(line.substr(sep.at(0) + 1, sep.at(1) - sep.at(0) - 1), 0);
+            int h = SafeStoi(line.substr(sep.at(1) + 1, sep.at(2) - sep.at(1) - 1), 9);
+            int m = SafeStoi(line.substr(sep.at(2) + 1, sep.at(3) - sep.at(2) - 1), 0);
+            std::wstring msg = UnescapeText(Utf8ToWide(line.substr(sep.at(3) + 1)));
+            alarms.push_back({ h, m, msg, L"", en, tp, 0, {}, 0, L"" });
         } else if (sep.size() >= 5) {
             bool en = (std::stoi(line.substr(0, sep.at(0))) != 0);
             int tp = std::stoi(line.substr(sep.at(0) + 1, sep.at(1) - sep.at(0) - 1));

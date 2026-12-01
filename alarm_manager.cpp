@@ -472,7 +472,7 @@ std::wstring BuildTransitUrlForAlarm(const std::wstring& destination, int arriva
     std::wstring originEnc = homeClean.empty() ? L"" : UrlEncodeUtf8(homeClean);
     std::wstring destEnc = UrlEncodeUtf8(destClean);
 
-    std::wstring url = L"https://google.com" + originEnc + L"/" + destEnc + L"/";
+    std::wstring url = L"https://google.com/maps/dir/" + originEnc + L"/" + destEnc + L"/";
     if (arrivalHour >= 0 && arrivalHour <= 23 && arrivalMinute >= 0 && arrivalMinute <= 59) {
         long long ts = GetNextAlarmUnixTimestamp(arrivalHour, arrivalMinute, year, month, day);
         wchar_t dataBuf[128] = {};

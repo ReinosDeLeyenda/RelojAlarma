@@ -1,3 +1,4 @@
+#include "pharmacy_finder.h"
 #include "options_window.h"
 #include <shellapi.h>
 #pragma comment(lib, "shell32.lib")
@@ -210,7 +211,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
         int code = HIWORD(wParam);
 
         if (id == ID_BTN_PHARM) {
-            OpenNearbyPharmacies();
+            OpenPharmacyFinder(false, false);
         }
         else if (id == ID_BTN_OPTIONS) {
             OpenOptionsWindow(hwnd);
@@ -513,6 +514,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow) {
     RegisterAlarmManagerClass(hInstance);
     RegisterGroupEditorClass(hInstance);
     RegisterOptionsClass(hInstance);
+    RegisterPharmacyConfigClass(hInstance);
     LoadOptionsFromFile();
     RegisterMapViewerClass(hInstance);
 

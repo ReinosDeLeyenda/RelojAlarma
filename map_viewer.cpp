@@ -1,3 +1,4 @@
+#include "pharmacy_finder.h"
 #include "map_viewer.h"
 #include "alarm_manager.h"
 #include "WebView2.h"
@@ -12,6 +13,9 @@ using namespace Microsoft::WRL;
 static HWND hMapWnd = NULL;
 static HWND hBtnPharmAll = NULL;
 static HWND hBtnPharmOpen = NULL;
+static HWND hBtnPharmFav = NULL;
+static HWND hBtnPharmGuard = NULL;
+static HWND hBtnPharmCfg = NULL;
 static ComPtr<ICoreWebView2Controller> webviewController;
 static ComPtr<ICoreWebView2> webviewWindow;
 static std::wstring pendingUrl;
@@ -22,6 +26,9 @@ static bool webviewReady = false;
 
 #define ID_MAP_PHARM_ALL  1201
 #define ID_MAP_PHARM_OPEN 1202
+#define ID_MAP_PHARM_FAV  1203
+#define ID_MAP_PHARM_GRD  1204
+#define ID_MAP_PHARM_CFG  1205
 
 static std::wstring GetWebViewUserDataFolder() {
     wchar_t path[MAX_PATH] = L"";
@@ -42,6 +49,9 @@ static void ResizeWebView(HWND hwnd) {
 
     if (hBtnPharmAll) ShowWindow(hBtnPharmAll, pharmacyMode ? SW_SHOW : SW_HIDE);
     if (hBtnPharmOpen) ShowWindow(hBtnPharmOpen, pharmacyMode ? SW_SHOW : SW_HIDE);
+    if (hBtnPharmFav) ShowWindow(hBtnPharmFav, pharmacyMode ? SW_SHOW : SW_HIDE);
+    if (hBtnPharmGuard) ShowWindow(hBtnPharmGuard, pharmacyMode ? SW_SHOW : SW_HIDE);
+    if (hBtnPharmCfg) ShowWindow(hBtnPharmCfg, pharmacyMode ? SW_SHOW : SW_HIDE);
 
     if (webviewController && bounds.right > 0 && bounds.bottom > topOffset) {
         RECT webRect = { 0, topOffset, bounds.right, bounds.bottom };
@@ -145,22 +155,40 @@ static LRESULT CALLBACK MapWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM l
             DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
             CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
 
-        hBtnPharmAll = CreateWindowW(L"BUTTON", L"Todas las farmacias cercanas",
-            WS_CHILD, 12, 6, 235, 30, hwnd, (HMENU)ID_MAP_PHARM_ALL, NULL, NULL);
+        hBtnPharmAll = CreateWindowW(L"BUTTON", L"Todas cercanas",
+            WS_CHILD, 10, 6, 140, 30, hwnd, (HMENU)ID_MAP_PHARM_ALL, NULL, NULL);
         SendMessageW(hBtnPharmAll, WM_SETFONT, (WPARAM)hFont, TRUE);
 
-        hBtnPharmOpen = CreateWindowW(L"BUTTON", L"Solo farmacias ABIERTAS ahora",
-            WS_CHILD, 258, 6, 255, 30, hwnd, (HMENU)ID_MAP_PHARM_OPEN, NULL, NULL);
+        hBtnPharmOpen = CreateWindowW(L"BUTTON", L"Abiertas ahora",
+            WS_CHILD, 156, 6, 140, 30, hwnd, (HMENU)ID_MAP_PHARM_OPEN, NULL, NULL);
         SendMessageW(hBtnPharmOpen, WM_SETFONT, (WPARAM)hFont, TRUE);
+
+        hBtnPharmFav = CreateWindowW(L"BUTTON", L"Mi Favorita",
+            WS_CHILD, 302, 6, 130, 30, hwnd, (HMENU)ID_MAP_PHARM_FAV, NULL, NULL);
+        SendMessageW(hBtnPharmFav, WM_SETFONT, (WPARAM)hFont, TRUE);
+
+        hBtnPharmGuard = CreateWindowW(L"BUTTON", L"Guardia Favorita",
+            WS_CHILD, 438, 6, 155, 30, hwnd, (HMENU)ID_MAP_PHARM_GRD, NULL, NULL);
+        SendMessageW(hBtnPharmGuard, WM_SETFONT, (WPARAM)hFont, TRUE);
+
+        hBtnPharmCfg = CreateWindowW(L"BUTTON", L"Configurar Favoritas...",
+            WS_CHILD, 600, 6, 185, 30, hwnd, (HMENU)ID_MAP_PHARM_CFG, NULL, NULL);
+        SendMessageW(hBtnPharmCfg, WM_SETFONT, (WPARAM)hFont, TRUE);
         break;
     }
 
     case WM_COMMAND: {
         int id = LOWORD(wParam);
         if (id == ID_MAP_PHARM_ALL) {
-            OpenNearbyPharmacies(false);
+            OpenPharmacyFinder(false, false);
         } else if (id == ID_MAP_PHARM_OPEN) {
-            OpenNearbyPharmacies(true);
+            OpenPharmacyFinder(true, false);
+        } else if (id == ID_MAP_PHARM_FAV) {
+            OpenFavoritePharmacyRoute(false, false);
+        } else if (id == ID_MAP_PHARM_GRD) {
+            OpenFavoritePharmacyRoute(true, false);
+        } else if (id == ID_MAP_PHARM_CFG) {
+            OpenPharmacyConfigWindow(hwnd);
         }
         break;
     }

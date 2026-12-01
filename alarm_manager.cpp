@@ -1,3 +1,4 @@
+#include "config_json.h"
 #include "alarm_manager.h"
 #include "map_viewer.h"
 #include "group_editor.h"
@@ -30,7 +31,7 @@ static HWND hMgrBtnCancelEdit = NULL;
 static HWND hMgrComboSnd = NULL;
 static HWND hMgrBtnSndFile = NULL;
 
-static std::vector<std::wstring> savedDestinations;
+std::vector<std::wstring> savedDestinations;
 static std::vector<MedGroup> pendingGroups;
 static std::wstring pendingSoundPath = L"";
 static int editingIndex = -1;
@@ -287,6 +288,7 @@ static std::vector<MedGroup> SplitGroups(const std::wstring& joined) {
 }
 
 void SaveHomeAddressToFile() {
+    SaveAllToJsonFile();
     std::ofstream file(GetExeDirFile(L"config.txt"), std::ios::binary);
     if (file.is_open()) file << WideToUtf8(homeAddress) << "\n";
 }
@@ -317,6 +319,7 @@ static void AddAndSaveDestination(const std::wstring& dest) {
 }
 
 void SaveLibraryGroupsToFile() {
+    SaveAllToJsonFile();
     std::ofstream file(GetExeDirFile(L"medicinas.txt"), std::ios::binary);
     if (!file.is_open()) return;
     file << WideToUtf8(EscapeText(JoinGroups(libraryGroups))) << "\n";
@@ -344,6 +347,7 @@ static void LoadLibraryGroupsFromFile() {
 }
 
 void SaveAlarmsToFile() {
+    SaveAllToJsonFile();
     std::ofstream file(GetExeDirFile(L"alarmas.txt"), std::ios::binary);
     if (!file.is_open()) return;
     for (const auto& a : alarms) {
@@ -369,6 +373,7 @@ void UpdateAlarmTravelTime(int alarmIndex, int minutes) {
 }
 
 void LoadConfigAndAlarms() {
+    if (LoadAllFromJsonFile()) return;
     LoadDestinations();
     std::ifstream cfg(GetExeDirFile(L"config.txt"), std::ios::binary);
     if (cfg.is_open()) {

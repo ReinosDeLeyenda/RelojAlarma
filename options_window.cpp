@@ -1,3 +1,4 @@
+#include "config_json.h"
 #include "options_window.h"
 #include "audio_ui.h"
 #include "alarm_manager.h"
@@ -40,6 +41,7 @@ static std::wstring GetOptionsFilePath() {
 }
 
 void LoadOptionsFromFile() {
+    if (LoadAllFromJsonFile()) return;
     std::ifstream f(GetOptionsFilePath(), std::ios::binary);
     if (!f.is_open()) return;
     std::string line;
@@ -59,6 +61,7 @@ void LoadOptionsFromFile() {
 }
 
 static void SaveOptionsToFile() {
+    SaveAllToJsonFile();
     std::ofstream f(GetOptionsFilePath(), std::ios::binary);
     if (f.is_open()) {
         f << (optStartMinimized ? "1" : "0") << (optMinimizeToTray ? "1" : "0") << "\n";
@@ -125,9 +128,17 @@ static LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPAR
             WS_VISIBLE | WS_CHILD, 285, 116, 125, 28, hwnd, (HMENU)ID_OPT_FONT, NULL, NULL);
         SendMessageW(hBtnFont, WM_SETFONT, (WPARAM)hFont, TRUE);
 
+        HWND hBtnExp = CreateWindowW(L"BUTTON", L"Exportar JSON...",
+            WS_VISIBLE | WS_CHILD, 20, 156, 185, 28, hwnd, (HMENU)806, NULL, NULL);
+        SendMessageW(hBtnExp, WM_SETFONT, (WPARAM)hFont, TRUE);
+
+        HWND hBtnImp = CreateWindowW(L"BUTTON", L"Importar JSON...",
+            WS_VISIBLE | WS_CHILD, 225, 156, 185, 28, hwnd, (HMENU)807, NULL, NULL);
+        SendMessageW(hBtnImp, WM_SETFONT, (WPARAM)hFont, TRUE);
+
         HWND hBtnSave = CreateWindowW(L"BUTTON", L"Guardar Opciones",
             WS_VISIBLE | WS_CHILD,
-            140, 162, 145, 32, hwnd, (HMENU)ID_OPT_SAVE, NULL, NULL);
+            140, 200, 145, 32, hwnd, (HMENU)ID_OPT_SAVE, NULL, NULL);
         SendMessageW(hBtnSave, WM_SETFONT, (WPARAM)hFont, TRUE);
         break;
     }
@@ -146,6 +157,34 @@ static LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPAR
                 std::wstring fontTxt = L"Fuente del reloj: " + currentFontName;
                 SetWindowTextW(hLblFontName, fontTxt.c_str());
                 if (hMainWnd) InvalidateRect(hMainWnd, NULL, FALSE);
+            }
+        } else if (id == 806) {
+            OPENFILENAMEW ofn = { sizeof(OPENFILENAMEW) };
+            wchar_t path[MAX_PATH] = L"configuracion_backup.json";
+            ofn.hwndOwner = hwnd;
+            ofn.lpstrFilter = L"JSON (*.json)\0*.json\0Todos\0*.*\0";
+            ofn.lpstrFile = path;
+            ofn.nMaxFile = MAX_PATH;
+            ofn.Flags = OFN_OVERWRITEPROMPT;
+            if (GetSaveFileNameW(&ofn)) {
+                SaveAllToJsonFile(path);
+                MessageBoxW(hwnd, L"Configuraci\u00F3n exportada a JSON correctamente.", L"Exportar", MB_OK | MB_ICONINFORMATION);
+            }
+        } else if (id == 807) {
+            OPENFILENAMEW ofn = { sizeof(OPENFILENAMEW) };
+            wchar_t path[MAX_PATH] = L"";
+            ofn.hwndOwner = hwnd;
+            ofn.lpstrFilter = L"JSON (*.json)\0*.json\0Todos\0*.*\0";
+            ofn.lpstrFile = path;
+            ofn.nMaxFile = MAX_PATH;
+            ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST;
+            if (GetOpenFileNameW(&ofn)) {
+                if (LoadAllFromJsonFile(path)) {
+                    SaveAllToJsonFile();
+                    if (hMainWnd) InvalidateRect(hMainWnd, NULL, FALSE);
+                    if (hMgrWnd) SendMessageW(hMgrWnd, WM_USER + 1, 0, 0);
+                    MessageBoxW(hwnd, L"Configuraci\u00F3n importada y aplicada.", L"Importar", MB_OK | MB_ICONINFORMATION);
+                }
             }
         } else if (id == ID_OPT_SAVE) {
             bool autoRun = (SendMessageW(hChkAutoStart, BM_GETCHECK, 0, 0) == BST_CHECKED);
@@ -187,7 +226,7 @@ void OpenOptionsWindow(HWND parent) {
     if (!hOptWnd) {
         hOptWnd = CreateWindowExW(0, L"OptionsWindowClass", L"Opciones del Reloj",
             WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU,
-            CW_USEDEFAULT, CW_USEDEFAULT, 440, 245, NULL, NULL, GetModuleHandle(NULL), NULL);
+            CW_USEDEFAULT, CW_USEDEFAULT, 440, 290, NULL, NULL, GetModuleHandle(NULL), NULL);
         ShowWindow(hOptWnd, SW_SHOW);
     } else {
         SetForegroundWindow(hOptWnd);

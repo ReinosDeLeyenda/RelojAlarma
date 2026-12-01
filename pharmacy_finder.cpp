@@ -1,3 +1,4 @@
+#include "config_json.h"
 #include "pharmacy_finder.h"
 #include "alarm_manager.h"
 #include "map_viewer.h"
@@ -185,6 +186,7 @@ void OpenAutoCofGuardPage() {
 }
 
 void LoadFavoritePharmacies() {
+    if (LoadAllFromJsonFile()) return;
     std::ifstream f(GetExeFilePharm(L"farmacias_fav.txt"), std::ios::binary);
     if (!f.is_open()) return;
     std::string line;
@@ -199,6 +201,7 @@ void LoadFavoritePharmacies() {
 }
 
 void SaveFavoritePharmacies() {
+    SaveAllToJsonFile();
     std::ofstream f(GetExeFilePharm(L"farmacias_fav.txt"), std::ios::binary);
     if (!f.is_open()) return;
     f << WideToUtf8Pharm(favPharmacy) << "\n";

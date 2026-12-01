@@ -470,12 +470,57 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             int gap = 15;
             int totalAvailW = W - 2 * margin - 2 * gap;
 
-            int weeklyW = (int)(totalAvailW * 0.24);
+            int weeklyW = (int)(totalAvailW * 0.26);
             RECT rectWeekly = { margin, margin, margin + weeklyW, margin + usableH };
             DrawBox(memDC, rectWeekly, RGB(24, 30, 42), RGB(75, 110, 165));
-            RECT innerWeekly = { rectWeekly.left + 12, rectWeekly.top + 12, rectWeekly.right - 12, rectWeekly.bottom - 12 };
-            int weeklyFontSize = (std::max)(18, (std::min)((int)(usableH / 20.0), (int)(weeklyW / 14.0)));
-            DrawCenteredText(memDC, innerWeekly, BuildWeeklySummaryText(), weeklyFontSize, RGB(220, 235, 255), true);
+
+            RECT titleWeekly = { rectWeekly.left + 10, rectWeekly.top + 10, rectWeekly.right - 10, rectWeekly.top + 42 };
+            int titleWFont = (std::max)(18, (std::min)(26, weeklyW / 12));
+            DrawCenteredText(memDC, titleWeekly, L"PR\u00D3XIMAS ALARMAS", titleWFont, RGB(120, 200, 255), false);
+
+            std::vector<int> idxList;
+            for (int i = 0; i < (int)alarms.size(); ++i) {
+                if (alarms[ i ].enabled) idxList.push_back(i);
+            }
+            std::sort(idxList.begin(), idxList.end(), [](int a, int b) {
+                return (alarms[ a ].hour * 60 + alarms[ a ].minute) < (alarms[ b ].hour * 60 + alarms[ b ].minute);
+            });
+
+            if (idxList.empty()) {
+                RECT emptyR = { rectWeekly.left + 12, rectWeekly.top + 55, rectWeekly.right - 12, rectWeekly.bottom - 12 };
+                DrawCenteredText(memDC, emptyR, L"(Ninguna alarma activa)", 20, RGB(150, 165, 185), false);
+            } else {
+                int listTop = rectWeekly.top + 48;
+                int listAvailH = rectWeekly.bottom - 10 - listTop;
+                int maxShow = (std::min)(5, (int)idxList.size());
+                int itemGap = 8;
+                int itemH = (listAvailH - itemGap * (maxShow - 1)) / maxShow;
+
+                for (int k = 0; k < maxShow; ++k) {
+                    const auto& a = alarms[ idxList[ k ] ];
+                    int y0 = listTop + k * (itemH + itemGap);
+                    RECT itemBox = { rectWeekly.left + 10, y0, rectWeekly.right - 10, y0 + itemH };
+                    DrawBox(memDC, itemBox, RGB(32, 40, 56), RGB(65, 95, 140));
+
+                    const wchar_t* tag = (a.type == 1) ? L"CITA" : ((a.type == 2) ? L"MEDICINA" : L"ALARMA");
+                    COLORREF tagColor = (a.type == 1) ? RGB(255, 215, 90) : ((a.type == 2) ? RGB(110, 235, 150) : RGB(130, 205, 255));
+
+                    wchar_t line1[64] = {};
+                    swprintf(line1, 64, L"%02d:%02d  \u2022  %s", a.hour, a.minute, tag);
+
+                    std::wstring line2 = (a.type == 1 && !a.destination.empty()) ? a.destination : a.message;
+
+                    int halfH = itemH / 2;
+                    RECT rLine1 = { itemBox.left + 8, itemBox.top + 4, itemBox.right - 8, itemBox.top + halfH };
+                    RECT rLine2 = { itemBox.left + 8, itemBox.top + halfH, itemBox.right - 8, itemBox.bottom - 4 };
+
+                    int f1 = (std::max)(18, (std::min)((int)(halfH * 0.72), weeklyW / 11));
+                    int f2 = (std::max)(20, (std::min)((int)(halfH * 0.78), weeklyW / 10));
+
+                    DrawCenteredText(memDC, rLine1, line1, f1, tagColor, false);
+                    DrawCenteredText(memDC, rLine2, line2, f2, RGB(245, 248, 255), false);
+                }
+            }
 
             int clockStartX = margin + weeklyW + gap;
             int clockAvailW = totalAvailW - weeklyW;

@@ -63,15 +63,15 @@ void RemoveTrayIcon() {
 
 void RestoreFromTray(HWND hwnd) {
     if (IsIconic(hwnd) || !IsWindowVisible(hwnd)) {
-        ShowWindow(hwnd, SW_RESTORE);
+        if (!optServerMode) ShowWindow(hwnd, SW_RESTORE);
     }
-    SetForegroundWindow(hwnd);
+    if (!optServerMode) SetForegroundWindow(hwnd);
 }
 
 void BringAlarmToFrontMaximized(HWND hwnd) {
     ShowWindow(hwnd, SW_MAXIMIZE);
     SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
-    SetForegroundWindow(hwnd);
+    if (!optServerMode) SetForegroundWindow(hwnd);
 }
 
 void ClearAlarmTopMost(HWND hwnd) {
@@ -304,7 +304,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             AppendMenuW(hMenu, MF_STRING, ID_TRAY_OPEN, L"Abrir Reloj");
             AppendMenuW(hMenu, MF_SEPARATOR, 0, NULL);
             AppendMenuW(hMenu, MF_STRING, ID_TRAY_EXIT, L"Salir del programa");
-            SetForegroundWindow(hwnd);
+            if (!optServerMode) SetForegroundWindow(hwnd);
             int cmd = TrackPopupMenu(hMenu, TPM_RETURNCMD | TPM_NONOTIFY, pt.x, pt.y, 0, hwnd, NULL);
             DestroyMenu(hMenu);
             if (cmd == ID_TRAY_OPEN) {
@@ -716,6 +716,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow) {
 
     return 0;
 }
+
 
 
 

@@ -5,6 +5,7 @@
 struct SmartTvDevice { std::wstring name, ip, mac, tvType; };
 extern bool optTvEnabled;
 extern bool optTvCastMaps;
+extern bool optServerMode;
 extern std::wstring optTvName, optTvPin;
 extern int optTvMethod;
 extern std::vector<std::wstring> optTvMacs;
@@ -15,4 +16,5 @@ void StopTvAlarmCast();
 std::vector<SmartTvDevice> DiscoverSmartTvs(int timeoutMs = 2200);
 
 void CastBitmapFileToTv(const std::wstring& bmpOrJpgPath, const std::wstring& titleText);
+
 

@@ -6,6 +6,7 @@
 #include <ole2.h>
 #include <gdiplus.h>
 #include "dlna_cast.h"
+#include "tv_cast.h"
 #include "alarm_manager.h"
 #include <vector>
 #include <string>
@@ -280,3 +281,4 @@ void StopDlnaCast() {
   RunAdb(adb, L"-s " + wIp + L":5555 shell input keyevent KEYCODE_BACK");
   RunAdb(adb, L"-s " + wIp + L":5555 shell am force-stop com.amazon.cloud9");
 }
+

@@ -14,6 +14,7 @@
 #pragma comment(lib, "iphlpapi.lib")
 bool optTvEnabled = false;
 bool optTvCastMaps = true;
+bool optServerMode = false;
 std::wstring optTvName = L"", optTvPin = L"";
 int optTvMethod = 0;
 std::vector<std::wstring> optTvMacs;
@@ -258,5 +259,6 @@ std::vector<SmartTvDevice> DiscoverSmartTvs(int timeoutMs) {
 
 
 void CastBitmapFileToTv(const std::wstring& p, const std::wstring& t) { if (!optTvEnabled || !optTvCastMaps) return; SendWakeOnLanAll(); CastCustomImageToTv(p, t, optTvName); }
+
 
 

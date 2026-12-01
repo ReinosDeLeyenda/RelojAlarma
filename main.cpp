@@ -136,7 +136,7 @@ static void DrawNextCitaWarningsTopBar(HDC memDC, int W, int margin, int topBarH
 
     for (int i = 0; i < (int)alarms.size(); ++i) {
         const auto& a = alarms[ i ];
-        if (!a.enabled || a.type != 1) continue;
+        if (!a.enabled || a.deleted || a.type != 1) continue;
         long long dateKey = (a.year > 2000)
             ? ((long long)a.year * 100000000LL + a.month * 1000000LL + a.day * 10000LL + a.hour * 100 + a.minute)
             : ((long long)st.wYear * 100000000LL + st.wMonth * 1000000LL + st.wDay * 10000LL + a.hour * 100 + a.minute);
@@ -195,7 +195,7 @@ static void DrawNextCitaWarningsTopBar(HDC memDC, int W, int margin, int topBarH
 static std::wstring BuildWeeklySummaryText() {
     std::vector<int> idxList;
     for (int i = 0; i < (int)alarms.size(); ++i) {
-        if (alarms[ i ].enabled) idxList.push_back(i);
+        if (alarms[ i ].enabled && !alarms[ i ].deleted) idxList.push_back(i);
     }
     if (idxList.empty()) {
         return L"PR\u00D3XIMAS ALARMAS (SEMANA)\n(Ninguna alarma activa)";
@@ -370,7 +370,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                 int nowMins = st.wHour * 60 + st.wMinute;
 
                 for (size_t i = 0; i < alarms.size(); ++i) {
-                    if (!alarms[ i ].enabled) continue;
+                    if (!alarms[ i ].enabled || alarms[ i ].deleted) continue;
 
                     int alarmMins = alarms[ i ].hour * 60 + alarms[ i ].minute;
                     int diff = (alarmMins - nowMins + 1440) % 1440;
@@ -581,7 +581,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
 
             std::vector<int> idxList;
             for (int i = 0; i < (int)alarms.size(); ++i) {
-                if (alarms[ i ].enabled) idxList.push_back(i);
+                if (alarms[ i ].enabled && !alarms[ i ].deleted) idxList.push_back(i);
             }
             std::sort(idxList.begin(), idxList.end(), [](int a, int b) {
                 return (alarms[ a ].hour * 60 + alarms[ a ].minute) < (alarms[ b ].hour * 60 + alarms[ b ].minute);
@@ -652,7 +652,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
 
         if (W > 680) {
             int activeCount = 0;
-            for (const auto& a : alarms) if (a.enabled) activeCount++;
+            for (const auto& a : alarms) if (a.enabled && !a.deleted) activeCount++;
             RECT rectStatus = { 410, H - 42, W - 20, H - 14 };
             wchar_t statusText[ 64 ];
             swprintf(statusText, 64, L"Alarmas activas: %d", activeCount);

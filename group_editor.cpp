@@ -20,6 +20,9 @@ static std::vector<HWND> groupRightBtns;
 static std::vector<HWND> groupAlarmCombos;
 static std::vector<HWND> groupAssignBtns;
 static std::vector<HWND> groupUnassignBtns;
+static HWND hGeBtnUndo = NULL;
+static std::vector<int> visGroupIndices;
+static std::vector<int> deletedGroupHistory;
 
 static bool isDragging = false;
 static std::wstring dragPhotoPath;
@@ -30,6 +33,7 @@ static POINT dragCursorPos = { 0, 0 };
 #define ID_GE_ADDFILES    301
 #define ID_GE_NEWGRP      302
 #define ID_GE_SAVE        303
+#define ID_GE_UNDO        304
 #define ID_GE_EDITBASE    400
 #define ID_GE_DELBASE     500
 #define ID_GE_LEFTBASE    600
@@ -43,20 +47,20 @@ static bool AreGroupsEqual(const MedGroup& a, const MedGroup& b) {
 }
 
 static void SyncNamesFromEdits() {
-    for (size_t i = 0; i < libraryGroups.size() && i < groupNameEdits.size(); ++i) {
+    for (size_t i = 0; i < visGroupIndices.size() && i < groupNameEdits.size(); ++i) { int realIdx = visGroupIndices.at(i);
         if (groupNameEdits.at(i)) {
             wchar_t buf[256] = {};
             GetWindowTextW(groupNameEdits.at(i), buf, 256);
             std::wstring newName = buf;
-            if (libraryGroups.at(i).name != newName) {
+            if (libraryGroups.at(realIdx).name != newName) {
                 for (auto& al : alarms) {
                     for (auto& ag : al.medGroups) {
-                        if (AreGroupsEqual(ag, libraryGroups.at(i))) {
+                        if (AreGroupsEqual(ag, libraryGroups.at(realIdx))) {
                             ag.name = newName;
                         }
                     }
                 }
-                libraryGroups.at(i).name = newName;
+                libraryGroups.at(realIdx).name = newName;
             }
         }
     }
@@ -79,13 +83,33 @@ static void DestroyDynamicGroupControls() {
     groupUnassignBtns.clear();
 }
 
+static void UpdateGeUndoButton() {
+    if (!hGeBtnUndo) return;
+    int delC = 0;
+    for (const auto& g : libraryGroups) if (g.deleted) delC++;
+    if (delC > 0) {
+        wchar_t b[64] = {};
+        swprintf(b, 64, L"Deshacer borrado (%d)", delC);
+        SetWindowTextW(hGeBtnUndo, b);
+        EnableWindow(hGeBtnUndo, TRUE);
+    } else {
+        SetWindowTextW(hGeBtnUndo, L"Deshacer borrado");
+        EnableWindow(hGeBtnUndo, FALSE);
+    }
+}
 static void RebuildGroupControls(HWND hwnd) {
     DestroyDynamicGroupControls();
+
+    visGroupIndices.clear();
+    for (int idx = 0; idx < (int)libraryGroups.size(); ++idx) {
+        if (!libraryGroups.at(idx).deleted) visGroupIndices.push_back(idx);
+    }
+    UpdateGeUndoButton();
 
     RECT rc;
     GetClientRect(hwnd, &rc);
     int W = rc.right, H = rc.bottom;
-    int cols = (std::max)(1, (int)libraryGroups.size());
+    int cols = (std::max)(1, (int)visGroupIndices.size());
     int margin = 15, gap = 12;
     int availW = W - 2 * margin - gap * (cols - 1);
     int colW = (std::max)(150, availW / cols);
@@ -100,7 +124,7 @@ static void RebuildGroupControls(HWND hwnd) {
 
     int bottomCtrlY = H - 64;
 
-    for (size_t i = 0; i < libraryGroups.size(); ++i) {
+    for (size_t i = 0; i < visGroupIndices.size(); ++i) { int realIdx = visGroupIndices.at(i);
         int x = margin + (int)i * (colW + gap);
         int btnW = 24;
         int editW = (std::max)(40, colW - (btnW * 3 + 6));
@@ -110,7 +134,7 @@ static void RebuildGroupControls(HWND hwnd) {
         EnableWindow(hL, i > 0);
         groupLeftBtns.push_back(hL);
 
-        HWND hEd = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", libraryGroups.at(i).name.c_str(),
+        HWND hEd = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", libraryGroups.at(realIdx).name.c_str(),
             WS_VISIBLE | WS_CHILD | ES_AUTOHSCROLL | ES_CENTER,
             x + btnW + 2, 175, editW, 28, hwnd, (HMENU)(UINT_PTR)(ID_GE_EDITBASE + i), NULL, NULL);
         SendMessageW(hEd, WM_SETFONT, (WPARAM)hFont, TRUE);
@@ -256,6 +280,10 @@ static LRESULT CALLBACK GroupEditorProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPA
         CreateWindowW(L"BUTTON", L"Guardar Todo", WS_VISIBLE | WS_CHILD,
             325, 12, 145, 30, hwnd, (HMENU)ID_GE_SAVE, NULL, NULL);
 
+        hGeBtnUndo = CreateWindowW(L"BUTTON", L"Deshacer borrado", WS_VISIBLE | WS_CHILD,
+            480, 12, 175, 30, hwnd, (HMENU)ID_GE_UNDO, NULL, NULL);
+        UpdateGeUndoButton();
+
         CreateWindowW(L"STATIC", L"Organiza tus medicinas (arrastra fotos con el rat\u00F3n) y as\u00EDgnalas a cualquier alarma (#1, #2...):",
             WS_VISIBLE | WS_CHILD, 15, 46, 860, 20, hwnd, NULL, NULL, NULL);
 
@@ -271,23 +299,23 @@ static LRESULT CALLBACK GroupEditorProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPA
 
     case WM_COMMAND: {
         int id = LOWORD(wParam);
-        int totalG = (int)libraryGroups.size();
+        int totalG = (int)visGroupIndices.size();
 
         if (id >= ID_GE_LEFTBASE && id < ID_GE_LEFTBASE + totalG) {
-            int gIdx = id - ID_GE_LEFTBASE;
+            int visIdx = id - ID_GE_LEFTBASE; int gIdx = visGroupIndices.at(visIdx); int prevReal = visGroupIndices.at(visIdx - 1);
             if (gIdx > 0) {
                 SyncNamesFromEdits();
-                std::swap(libraryGroups.at(gIdx), libraryGroups.at(gIdx - 1));
+                std::swap(libraryGroups.at(gIdx), libraryGroups.at(prevReal));
                 RebuildGroupControls(hwnd);
                 InvalidateRect(hwnd, NULL, FALSE);
             }
             break;
         }
         if (id >= ID_GE_RGHTBASE && id < ID_GE_RGHTBASE + totalG) {
-            int gIdx = id - ID_GE_RGHTBASE;
+            int visIdx = id - ID_GE_RGHTBASE; int gIdx = visGroupIndices.at(visIdx); int nextReal = visGroupIndices.at(visIdx + 1);
             if (gIdx + 1 < totalG) {
                 SyncNamesFromEdits();
-                std::swap(libraryGroups.at(gIdx), libraryGroups.at(gIdx + 1));
+                std::swap(libraryGroups.at(gIdx), libraryGroups.at(nextReal));
                 RebuildGroupControls(hwnd);
                 InvalidateRect(hwnd, NULL, FALSE);
             }
@@ -295,9 +323,10 @@ static LRESULT CALLBACK GroupEditorProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPA
         }
         if (id >= ID_GE_DELBASE && id < ID_GE_DELBASE + totalG) {
             SyncNamesFromEdits();
-            int gIdx = id - ID_GE_DELBASE;
+            int gIdx = visGroupIndices.at(id - ID_GE_DELBASE);
             MedGroup removed = libraryGroups.at(gIdx);
-            libraryGroups.erase(libraryGroups.begin() + gIdx);
+            libraryGroups.at(gIdx).deleted = true;
+            deletedGroupHistory.push_back(gIdx);
             for (auto& al : alarms) {
                 al.medGroups.erase(
                     std::remove_if(al.medGroups.begin(), al.medGroups.end(),
@@ -310,10 +339,30 @@ static LRESULT CALLBACK GroupEditorProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPA
             InvalidateRect(hwnd, NULL, FALSE);
             break;
         }
+        if (id == ID_GE_UNDO) {
+            int restIdx = -1;
+            while (!deletedGroupHistory.empty()) {
+                int c = deletedGroupHistory.back();
+                deletedGroupHistory.pop_back();
+                if (c >= 0 && c < (int)libraryGroups.size() && libraryGroups.at(c).deleted) { restIdx = c; break; }
+            }
+            if (restIdx == -1) {
+                for (int i = (int)libraryGroups.size() - 1; i >= 0; --i) {
+                    if (libraryGroups.at(i).deleted) { restIdx = i; break; }
+                }
+            }
+            if (restIdx >= 0) {
+                libraryGroups.at(restIdx).deleted = false;
+                SaveLibraryGroupsToFile();
+                RebuildGroupControls(hwnd);
+                InvalidateRect(hwnd, NULL, FALSE);
+            }
+            break;
+        }
         if (id >= ID_GE_ASSIGNBASE && id < ID_GE_ASSIGNBASE + totalG) {
             SyncNamesFromEdits();
-            int gIdx = id - ID_GE_ASSIGNBASE;
-            int aSel = (int)SendMessageW(groupAlarmCombos.at(gIdx), CB_GETCURSEL, 0, 0);
+            int visIdx = id - ID_GE_ASSIGNBASE; int gIdx = visGroupIndices.at(visIdx);
+            int aSel = (int)SendMessageW(groupAlarmCombos.at(visIdx), CB_GETCURSEL, 0, 0);
             if (aSel >= 0 && aSel < (int)alarms.size()) {
                 bool exists = false;
                 for (const auto& ag : alarms.at(aSel).medGroups) {
@@ -331,8 +380,8 @@ static LRESULT CALLBACK GroupEditorProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPA
         }
         if (id >= ID_GE_UNASSGNBASE && id < ID_GE_UNASSGNBASE + totalG) {
             SyncNamesFromEdits();
-            int gIdx = id - ID_GE_UNASSGNBASE;
-            int aSel = (int)SendMessageW(groupAlarmCombos.at(gIdx), CB_GETCURSEL, 0, 0);
+            int visIdx = id - ID_GE_UNASSGNBASE; int gIdx = visGroupIndices.at(visIdx);
+            int aSel = (int)SendMessageW(groupAlarmCombos.at(visIdx), CB_GETCURSEL, 0, 0);
             if (aSel >= 0 && aSel < (int)alarms.size()) {
                 auto& vec = alarms.at(aSel).medGroups;
                 vec.erase(
@@ -386,8 +435,8 @@ static LRESULT CALLBACK GroupEditorProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPA
 
         RECT rc;
         GetClientRect(hwnd, &rc);
-        for (int g = 0; g < (int)libraryGroups.size(); ++g) {
-            RECT card = GetGroupCardRect(g, (int)libraryGroups.size(), rc.right, rc.bottom);
+        for (int v = 0; v < (int)visGroupIndices.size(); ++v) { int g = visGroupIndices.at(v);
+            RECT card = GetGroupCardRect(v, (int)visGroupIndices.size(), rc.right, rc.bottom);
             if (PtInRect(&card, pt) && !libraryGroups.at(g).photos.empty()) {
                 int countP = (int)libraryGroups.at(g).photos.size();
                 int slotH = ((int)(card.bottom - card.top - 30)) / countP;
@@ -425,8 +474,8 @@ static LRESULT CALLBACK GroupEditorProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPA
             if (pt.y >= 65 && pt.y <= 160) {
                 targetGroup = -1;
             } else {
-                for (int g = 0; g < (int)libraryGroups.size(); ++g) {
-                    RECT card = GetGroupCardRect(g, (int)libraryGroups.size(), rc.right, rc.bottom);
+                for (int v = 0; v < (int)visGroupIndices.size(); ++v) { int g = visGroupIndices.at(v);
+                    RECT card = GetGroupCardRect(v, (int)visGroupIndices.size(), rc.right, rc.bottom);
                     if (PtInRect(&card, pt)) {
                         targetGroup = g;
                         break;
@@ -521,8 +570,8 @@ static LRESULT CALLBACK GroupEditorProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPA
         SetBkMode(memDC, TRANSPARENT);
         SetTextColor(memDC, RGB(120, 230, 140));
 
-        for (int g = 0; g < (int)libraryGroups.size(); ++g) {
-            RECT card = GetGroupCardRect(g, (int)libraryGroups.size(), W, H);
+        for (int v = 0; v < (int)visGroupIndices.size(); ++v) { int g = visGroupIndices.at(v);
+            RECT card = GetGroupCardRect(v, (int)visGroupIndices.size(), W, H);
             Rectangle(memDC, card.left, card.top, card.right, card.bottom);
 
             std::wstring badge = GetAssignedAlarmNumbersText(libraryGroups.at(g));

@@ -31,6 +31,9 @@ static HWND hMgrEditMsg = NULL;
 static HWND hMgrLblPhotos = NULL;
 static HWND hMgrBtnAdd = NULL;
 static HWND hMgrBtnCancelEdit = NULL;
+static HWND hMgrBtnUndo = NULL;
+static std::vector<int> visibleToRealIndex;
+static std::vector<int> deletedAlarmHistory;
 static HWND hMgrComboSnd = NULL;
 static HWND hMgrBtnSndFile = NULL;
 
@@ -60,6 +63,7 @@ static bool mapPaneVisible = false;
 #define ID_MGR_CANCELED 220
 #define ID_MGR_SNDMODE  221
 #define ID_MGR_SNDFILE  222
+#define ID_MGR_UNDO     226
 #define ID_MGR_DAY      223
 #define ID_MGR_MONTH    224
 #define ID_MGR_YEAR     225
@@ -512,10 +516,29 @@ static void SetManagerLayoutWidth(HWND hwnd, bool showMap, int alarmIdxForMap = 
         HideEmbeddedRouteMap();
     }
 }
+static void UpdateUndoAlarmButton() {
+    if (!hMgrBtnUndo) return;
+    int delCount = 0;
+    for (const auto& a : alarms) if (a.deleted) delCount++;
+    if (delCount > 0) {
+        wchar_t buf[64] = {};
+        swprintf(buf, 64, L"Deshacer (%d)", delCount);
+        SetWindowTextW(hMgrBtnUndo, buf);
+        EnableWindow(hMgrBtnUndo, TRUE);
+    } else {
+        SetWindowTextW(hMgrBtnUndo, L"Deshacer");
+        EnableWindow(hMgrBtnUndo, FALSE);
+    }
+}
 static void RefreshAlarmList() {
     if (!hListAlarms) return;
     SendMessageW(hListAlarms, LB_RESETCONTENT, 0, 0);
+    visibleToRealIndex.clear();
+    int displayNum = 0;
     for (size_t i = 0; i < alarms.size(); ++i) {
+        if (alarms.at(i).deleted) continue;
+        visibleToRealIndex.push_back((int)i);
+        displayNum++;
         std::wstring preview = alarms.at(i).message;
         std::replace(preview.begin(), preview.end(), L'\n', L' ');
         std::replace(preview.begin(), preview.end(), L'\r', L' ');
@@ -527,22 +550,23 @@ static void RefreshAlarmList() {
                 swprintf(dStr, 24, L"%02d/%02d/%04d ", alarms.at(i).day, alarms.at(i).month, alarms.at(i).year);
             }
             swprintf(line, 512, L"#%d [%s] %s%02d:%02d (Cita, bus ~%d min -> %s) - %s",
-                (int)(i + 1), alarms.at(i).enabled ? L"ON " : L"OFF", dStr,
+                displayNum, alarms.at(i).enabled ? L"ON " : L"OFF", dStr,
                 alarms.at(i).hour, alarms.at(i).minute,
                 alarms.at(i).travelMinutes, alarms.at(i).destination.c_str(), preview.c_str());
         } else if (alarms.at(i).type == 2) {
             swprintf(line, 512, L"#%d [%s] %02d:%02d (Medicinas, %d grupos) - %s",
-                (int)(i + 1), alarms.at(i).enabled ? L"ON " : L"OFF",
+                displayNum, alarms.at(i).enabled ? L"ON " : L"OFF",
                 alarms.at(i).hour, alarms.at(i).minute,
                 (int)alarms.at(i).medGroups.size(), preview.c_str());
         } else {
             swprintf(line, 512, L"#%d [%s] %02d:%02d (Normal) - %s",
-                (int)(i + 1), alarms.at(i).enabled ? L"ON " : L"OFF",
+                displayNum, alarms.at(i).enabled ? L"ON " : L"OFF",
                 alarms.at(i).hour, alarms.at(i).minute,
                 preview.c_str());
         }
         SendMessageW(hListAlarms, LB_ADDSTRING, 0, (LPARAM)line);
     }
+    UpdateUndoAlarmButton();
 }
 
 static void LoadAlarmIntoForm(int idx) {
@@ -705,14 +729,17 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
         CreateWindowW(L"BUTTON", L"Probar", WS_VISIBLE | WS_CHILD,
             490, 448, 140, 30, hwnd, (HMENU)ID_MGR_TESTSEL, NULL, NULL);
 
+        hMgrBtnUndo = CreateWindowW(L"BUTTON", L"Deshacer", WS_VISIBLE | WS_CHILD,
+            15, 484, 130, 30, hwnd, (HMENU)ID_MGR_UNDO, NULL, NULL);
+
         CreateWindowW(L"BUTTON", L"Grupos Medicinas...", WS_VISIBLE | WS_CHILD,
-            15, 484, 210, 30, hwnd, (HMENU)ID_MGR_PHOTOS, NULL, NULL);
+            153, 484, 175, 30, hwnd, (HMENU)ID_MGR_PHOTOS, NULL, NULL);
 
         CreateWindowW(L"BUTTON", L"Ruta Bus", WS_VISIBLE | WS_CHILD,
-            233, 484, 195, 30, hwnd, (HMENU)ID_MGR_ROUTE, NULL, NULL);
+            336, 484, 142, 30, hwnd, (HMENU)ID_MGR_ROUTE, NULL, NULL);
 
         CreateWindowW(L"BUTTON", L"G. Calendar", WS_VISIBLE | WS_CHILD,
-            436, 484, 194, 30, hwnd, (HMENU)ID_MGR_GCAL, NULL, NULL);
+            486, 484, 144, 30, hwnd, (HMENU)ID_MGR_GCAL, NULL, NULL);
 
         RefreshAlarmList();
         break;
@@ -722,12 +749,12 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
         int code = HIWORD(wParam);
 
         if (id == ID_MGR_LIST && code == LBN_DBLCLK) {
-            int sel = (int)SendMessageW(hListAlarms, LB_GETCURSEL, 0, 0);
+            int visSel = (int)SendMessageW(hListAlarms, LB_GETCURSEL, 0, 0); int sel = (visSel >= 0 && visSel < (int)visibleToRealIndex.size()) ? visibleToRealIndex.at(visSel) : -1;
             LoadAlarmIntoForm(sel);
             return 0;
         }
         if (id == ID_MGR_EDIT) {
-            int sel = (int)SendMessageW(hListAlarms, LB_GETCURSEL, 0, 0);
+            int visSel = (int)SendMessageW(hListAlarms, LB_GETCURSEL, 0, 0); int sel = (visSel >= 0 && visSel < (int)visibleToRealIndex.size()) ? visibleToRealIndex.at(visSel) : -1;
             if (sel >= 0) LoadAlarmIntoForm(sel);
             else MessageBoxW(hwnd, L"Selecciona primero una alarma de la lista para editarla.", L"Editar", MB_OK | MB_ICONINFORMATION);
             return 0;
@@ -749,7 +776,7 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
             return 0;
         }
         if (id == ID_MGR_TESTSEL) {
-            int sel = (int)SendMessageW(hListAlarms, LB_GETCURSEL, 0, 0);
+            int visSel = (int)SendMessageW(hListAlarms, LB_GETCURSEL, 0, 0); int sel = (visSel >= 0 && visSel < (int)visibleToRealIndex.size()) ? visibleToRealIndex.at(visSel) : -1;
             if (sel >= 0 && sel < (int)alarms.size()) {
                 if (alarms.at(sel).type == 1 && !alarms.at(sel).destination.empty()) {
                     SetManagerLayoutWidth(hwnd, true, sel);
@@ -771,7 +798,7 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
             return 0;
         }
         if (id == ID_MGR_PHOTOS) {
-            int sel = (int)SendMessageW(hListAlarms, LB_GETCURSEL, 0, 0);
+            int visSel = (int)SendMessageW(hListAlarms, LB_GETCURSEL, 0, 0); int sel = (visSel >= 0 && visSel < (int)visibleToRealIndex.size()) ? visibleToRealIndex.at(visSel) : -1;
             if (editingIndex == -1 && sel >= 0 && sel < (int)alarms.size() && alarms.at(sel).type == 2) {
                 LoadAlarmIntoForm(sel);
             }
@@ -864,7 +891,7 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
             }
         }
         else if (id == ID_MGR_TOGGLE) {
-            int sel = (int)SendMessageW(hListAlarms, LB_GETCURSEL, 0, 0);
+            int visSel = (int)SendMessageW(hListAlarms, LB_GETCURSEL, 0, 0); int sel = (visSel >= 0 && visSel < (int)visibleToRealIndex.size()) ? visibleToRealIndex.at(visSel) : -1;
             if (sel >= 0 && sel < (int)alarms.size()) {
                 alarms.at(sel).enabled = !alarms.at(sel).enabled;
                 SaveAlarmsToFile();
@@ -874,22 +901,45 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
             }
         }
         else if (id == ID_MGR_DEL) {
-            int sel = (int)SendMessageW(hListAlarms, LB_GETCURSEL, 0, 0);
+            int visSel = (int)SendMessageW(hListAlarms, LB_GETCURSEL, 0, 0); int sel = (visSel >= 0 && visSel < (int)visibleToRealIndex.size()) ? visibleToRealIndex.at(visSel) : -1;
             if (sel >= 0 && sel < (int)alarms.size()) {
-                alarms.erase(alarms.begin() + sel);
+                alarms.at(sel).deleted = true;
+                deletedAlarmHistory.push_back(sel);
                 if (editingIndex == sel) {
                     editingIndex = -1;
                     if (hMgrBtnAdd) SetWindowTextW(hMgrBtnAdd, L"A\u00F1adir Alarma");
                     if (hMgrBtnCancelEdit) ShowWindow(hMgrBtnCancelEdit, SW_HIDE);
-            if (hMgrWnd) SetManagerLayoutWidth(hMgrWnd, false, -1);
+                    if (hMgrWnd) SetManagerLayoutWidth(hMgrWnd, false, -1);
                 }
                 SaveAlarmsToFile();
                 RefreshAlarmList();
                 InvalidateRect(hMainWnd, NULL, FALSE);
             }
         }
+        else if (id == ID_MGR_UNDO) {
+            int restoreIdx = -1;
+            while (!deletedAlarmHistory.empty()) {
+                int cand = deletedAlarmHistory.back();
+                deletedAlarmHistory.pop_back();
+                if (cand >= 0 && cand < (int)alarms.size() && alarms.at(cand).deleted) {
+                    restoreIdx = cand;
+                    break;
+                }
+            }
+            if (restoreIdx == -1) {
+                for (int i = (int)alarms.size() - 1; i >= 0; --i) {
+                    if (alarms.at(i).deleted) { restoreIdx = i; break; }
+                }
+            }
+            if (restoreIdx >= 0) {
+                alarms.at(restoreIdx).deleted = false;
+                SaveAlarmsToFile();
+                RefreshAlarmList();
+                InvalidateRect(hMainWnd, NULL, FALSE);
+            }
+        }
         else if (id == ID_MGR_GCAL) {
-            int sel = (int)SendMessageW(hListAlarms, LB_GETCURSEL, 0, 0);
+            int visSel = (int)SendMessageW(hListAlarms, LB_GETCURSEL, 0, 0); int sel = (visSel >= 0 && visSel < (int)visibleToRealIndex.size()) ? visibleToRealIndex.at(visSel) : -1;
             if (sel >= 0 && sel < (int)alarms.size()) {
                 OpenGoogleCalendarEvent(alarms.at(sel));
             } else {
@@ -909,7 +959,7 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
             }
         }
         else if (id == ID_MGR_ROUTE) {
-            int sel = (int)SendMessageW(hListAlarms, LB_GETCURSEL, 0, 0);
+            int visSel = (int)SendMessageW(hListAlarms, LB_GETCURSEL, 0, 0); int sel = (visSel >= 0 && visSel < (int)visibleToRealIndex.size()) ? visibleToRealIndex.at(visSel) : -1;
             if (sel >= 0 && sel < (int)alarms.size() && !alarms.at(sel).destination.empty()) {
                 SetManagerLayoutWidth(hwnd, true, sel);
             } else {

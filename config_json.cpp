@@ -94,7 +94,7 @@ void SaveAllToJsonFile(const std::wstring& customPath) {
 
     f << "  \"libraryGroups\": [\n";
     for (size_t i = 0; i < libraryGroups.size(); ++i) {
-        f << "    { \"name\": " << JsonEscape(libraryGroups.at(i).name) << ", \"photos\": [";
+        f << "    { \"name\": " << JsonEscape(libraryGroups.at(i).name) << ", \"deleted\": " << (libraryGroups.at(i).deleted ? "true" : "false") << ", \"photos\": [";
         for (size_t p = 0; p < libraryGroups.at(i).photos.size(); ++p) {
             if (p > 0) f << ", ";
             f << JsonEscape(EnsureRelativePhoto(libraryGroups.at(i).photos.at(p)));
@@ -108,6 +108,7 @@ void SaveAllToJsonFile(const std::wstring& customPath) {
         const auto& a = alarms.at(i);
         f << "    {\n";
         f << "      \"enabled\": " << (a.enabled ? "true" : "false") << ",\n";
+        f << "      \"deleted\": " << (a.deleted ? "true" : "false") << ",\n";
         f << "      \"type\": " << a.type << ",\n";
         f << "      \"hour\": " << a.hour << ",\n";
         f << "      \"minute\": " << a.minute << ",\n";
@@ -204,6 +205,7 @@ static MedGroup ParseMedGroupObj(const std::string& s, size_t& i) {
         SkipWs(s, i);
         if (i < s.size() && s[ i ] == ':') i++;
         if (key == L"name") mg.name = ParseJsonString(s, i);
+        else if (key == L"deleted") mg.deleted = ParseJsonBool(s, i, false);
         else if (key == L"photos") mg.photos = ParseStringArray(s, i);
     }
     return mg;
@@ -236,6 +238,7 @@ static AlarmItem ParseAlarmObj(const std::string& s, size_t& i) {
         SkipWs(s, i);
         if (i < s.size() && s[ i ] == ':') i++;
         if (key == L"enabled") al.enabled = ParseJsonBool(s, i, true);
+        else if (key == L"deleted") al.deleted = ParseJsonBool(s, i, false);
         else if (key == L"type") al.type = ParseJsonInt(s, i, 0);
         else if (key == L"hour") al.hour = ParseJsonInt(s, i, 9);
         else if (key == L"minute") al.minute = ParseJsonInt(s, i, 0);

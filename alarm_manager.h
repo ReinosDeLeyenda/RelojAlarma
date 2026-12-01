@@ -6,6 +6,7 @@
 struct MedGroup {
     std::wstring name;
     std::vector<std::wstring> photos;
+    bool deleted = false;
 };
 
 struct AlarmItem {
@@ -22,6 +23,7 @@ struct AlarmItem {
     int year = 0;
     int month = 0;
     int day = 0;
+    bool deleted = false;
 };
 
 extern std::vector<AlarmItem> alarms;

@@ -87,6 +87,24 @@ HWND hBtnManage, hBtnPharm, hBtnOptions, hBtnStopBig, hBtnRouteBig;
 #define ID_BTN_OPTIONS  108
 #define ID_BTN_PHARM    109
 
+static void ShowEmbeddedCitaMapOnMain(HWND hwnd, int alarmIdx) {
+    if (alarmIdx < 0 || alarmIdx >= (int)alarms.size()) return;
+    const auto& a = alarms[ alarmIdx ];
+    if (a.type != 1 || a.destination.empty()) {
+        HideEmbeddedRouteMap();
+        return;
+    }
+    RECT rc;
+    GetClientRect(hwnd, &rc);
+    int W = rc.right, H = rc.bottom;
+    int margin = 20;
+    int usableH = H - margin - 55;
+    int mapW = (std::max)(340, (int)((W - 2 * margin) * 0.48));
+    RECT mapRect = { margin + 10, margin + 10, margin + mapW, usableH - 85 };
+
+    std::wstring url = BuildTransitUrlForAlarm(a.destination, a.hour, a.minute, a.year, a.month, a.day);
+    ShowEmbeddedRouteMap(hwnd, mapRect, url, alarmIdx);
+}
 void TriggerTestAlarm(int alarmIndex) {
     if (alarmIndex < 0 || alarmIndex >= (int)alarms.size()) return;
     isTestingSound = false;
@@ -108,7 +126,7 @@ void TriggerTestAlarm(int alarmIndex) {
 
     BringAlarmToFrontMaximized(hMainWnd);
     ShowWindow(hBtnStopBig, SW_SHOW);
-    if (alarms[ alarmIndex ].type == 1) ShowWindow(hBtnRouteBig, SW_SHOW);
+    if (alarms[ alarmIndex ].type == 1) { ShowWindow(hBtnRouteBig, SW_SHOW); ShowEmbeddedCitaMapOnMain(hMainWnd, alarmIndex); }
     if (alarms[ alarmIndex ].soundMode == 2 && !alarms[ alarmIndex ].soundPath.empty()) StartCustomAudioFile(alarms[ alarmIndex ].soundPath);
     InvalidateRect(hMainWnd, NULL, FALSE);
 }
@@ -262,6 +280,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             break;
         }
         RepositionMainControls(LOWORD(lParam), HIWORD(lParam));
+        if (activeRingingIndex >= 0 && activeRingingIndex < (int)alarms.size() && alarms[ activeRingingIndex ].type == 1) ShowEmbeddedCitaMapOnMain(hwnd, activeRingingIndex);
         InvalidateRect(hwnd, NULL, FALSE);
         break;
     }
@@ -319,10 +338,11 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             ShowWindow(hBtnStopBig, SW_HIDE);
             ShowWindow(hBtnRouteBig, SW_HIDE);
             ClearAlarmTopMost(hwnd);
+            HideEmbeddedRouteMap();
         }
         else if (id == ID_BTN_ROUTEBIG) {
             if (activeRingingIndex >= 0 && activeRingingIndex < (int)alarms.size()) {
-                OpenGoogleMapsTransitRoute(alarms[ activeRingingIndex ].message);
+                const auto& ca = alarms[ activeRingingIndex ]; OpenGoogleMapsTransitRoute(ca.destination, ca.hour, ca.minute, activeRingingIndex, ca.year, ca.month, ca.day);
             }
         }
         else if (id == ID_BTN_FONT) {
@@ -405,7 +425,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                         lastTriggeredMinute = st.wMinute;
                         BringAlarmToFrontMaximized(hwnd);
                         ShowWindow(hBtnStopBig, SW_SHOW);
-                        if (alarms[ i ].type == 1) ShowWindow(hBtnRouteBig, SW_SHOW);
+                        if (alarms[ i ].type == 1) { ShowWindow(hBtnRouteBig, SW_SHOW); ShowEmbeddedCitaMapOnMain(hwnd, (int)i); }
                         if (alarms[ i ].soundMode == 2 && !alarms[ i ].soundPath.empty()) StartCustomAudioFile(alarms[ i ].soundPath);
                         break;
                     }
@@ -420,6 +440,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             ShowWindow(hBtnStopBig, SW_HIDE);
             ShowWindow(hBtnRouteBig, SW_HIDE);
             ClearAlarmTopMost(hwnd);
+            HideEmbeddedRouteMap();
         }
 
         if (activeRingingIndex >= 0 && activeRingingIndex < (int)alarms.size()) {
@@ -454,7 +475,11 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
         if (usableH < 100) usableH = 100;
 
         if (isRinging) {
-            RECT alertBox = { margin, margin, W - margin, usableH - 75 };
+            bool hasCitaMap = (alarms[ activeRingingIndex ].type == 1 && !alarms[ activeRingingIndex ].destination.empty());
+            int mapW = hasCitaMap ? (std::max)(340, (int)((W - 2 * margin) * 0.48)) : 0;
+            int boxLeft = hasCitaMap ? (margin + mapW + 14) : margin;
+
+            RECT alertBox = { boxLeft, margin, W - margin, usableH - 75 };
             DrawBox(memDC, alertBox, RGB(180, 20, 20), RGB(255, 230, 80));
 
             const auto& groups = alarms[ activeRingingIndex ].medGroups;

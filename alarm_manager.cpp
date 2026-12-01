@@ -454,9 +454,17 @@ void LoadConfigAndAlarms() {
     LoadLibraryGroupsFromFile();
     SaveAllToJsonFile();
 }
-static std::wstring BuildTransitUrlForAlarm(const std::wstring& destination, int arrivalHour, int arrivalMinute, int year, int month, int day) {
+std::wstring BuildTransitUrlForAlarm(const std::wstring& destination, int arrivalHour, int arrivalMinute, int year, int month, int day) {
     std::wstring homeClean = TrimWString(homeAddress);
     std::wstring destClean = TrimWString(destination);
+    // Si el destino es solo una calle ("olagibel 20") y Casa tiene ciudad ("..., Vitoria-Gasteiz"), añadir la ciudad para evitar ambigüedades
+    if (!destClean.empty() && destClean.find(L',') == std::wstring::npos && !homeClean.empty()) {
+        size_t comma = homeClean.find_last_of(L',');
+        if (comma != std::wstring::npos) {
+            std::wstring cityPart = TrimWString(homeClean.substr(comma + 1));
+            if (!cityPart.empty()) destClean += L", " + cityPart;
+        }
+    }
     std::wstring originEnc = homeClean.empty() ? L"" : UrlEncodeUtf8(homeClean);
     std::wstring destEnc = UrlEncodeUtf8(destClean);
 

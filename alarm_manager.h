@@ -37,6 +37,7 @@ void SaveHomeAddressToFile();
 void UpdateAlarmTravelTime(int alarmIndex, int minutes);
 void TriggerTestAlarm(int alarmIndex);
 void OpenGoogleCalendarEvent(const AlarmItem& item);
+std::wstring BuildTransitUrlForAlarm(const std::wstring& destination, int arrivalHour, int arrivalMinute, int year, int month, int day);
 void OpenGoogleMapsTransitRoute(const std::wstring& destination, int arrivalHour = -1, int arrivalMinute = -1, int alarmIndex = -1, int year = 0, int month = 0, int day = 0);
 void RegisterAlarmManagerClass(HINSTANCE hInstance);
 void OpenAlarmManagerWindow(HWND parent);

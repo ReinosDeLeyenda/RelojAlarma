@@ -88,7 +88,7 @@ void LoadCofList() {
     if (!f.is_open()) {
         std::ofstream out(fPath, std::ios::binary);
         if (out.is_open()) {
-            out << "01,alava,araba,vitoria,gasteiz,llodio,amurrio|COF \xC3\x81lava|https://cofalava.org\n";
+            out << "01,alava,araba,vitoria,gasteiz,llodio,amurrio|COF Álava|https://cofalava.org\n";
             out << "48,bizkaia,vizcaya,bilbao,barakaldo,getxo|COF Bizkaia|https://cofbizkaia.eus\n";
             out << "20,gipuzkoa,guipuzcoa,donostia,san sebastian,irun|COF Gipuzkoa|https://cofgipuzkoa.com\n";
             out << "31,navarra,nafarroa,pamplona,iruna,tudela|COF Navarra|https://cofnavarra.com\n";
@@ -102,10 +102,10 @@ void LoadCofList() {
             out << "26,rioja,logrono,calahorra|COF La Rioja|https://coflarioja.org\n";
             out << "09,burgos,miranda de ebro,aranda|COF Burgos|https://cofburgos.com\n";
             out << "47,valladolid|COF Valladolid|https://cofvalladolid.com\n";
-            out << "29,malaga,marbella,fuengirola|COF M\xC3\xA1laga|https://icofma.es\n";
+            out << "29,malaga,marbella,fuengirola|COF Málaga|https://icofma.es\n";
             out << "03,alicante,elche,benidorm|COF Alicante|https://cofalicante.com\n";
             out << "30,murcia,cartagena,lorca|COF Murcia|https://cofrm.com\n";
-            out << "15,coruna,santiago,ferrol|COF A Coru\xC3\xB1a|https://cofc.es\n";
+            out << "15,coruna,santiago,ferrol|COF A Coruña|https://cofc.es\n";
             out << "36,pontevedra,vigo|COF Pontevedra|https://cofpo.org\n";
             out << "35,las palmas|COF Las Palmas|https://coflp.org\n";
             out << "38,tenerife|COF S.C. Tenerife|https://coftenerife.org\n";

@@ -66,7 +66,7 @@ void SendWakeOnLanAll() {
     }
   }).detach();
 }
-void TriggerTvAlarmCast(int idx, const std::wstring& txt) { if (!optTvEnabled) return; WolLog("Alarma disparada -> Iniciando WOL (" + std::to_string(optTvMacs.size()) + " MACs) y DLNA Cast"); SendWakeOnLanAll(); StartDlnaCast(idx, txt, optTvName); }
+void TriggerTvAlarmCast(int idx, const std::wstring& txt) { if (!optTvEnabled && !optServerMode) return; WolLog("Alarma disparada -> Iniciando WOL (" + std::to_string(optTvMacs.size()) + " MACs) y DLNA Cast"); SendWakeOnLanAll(); StartDlnaCast(idx, txt, optTvName); }
 void StopTvAlarmCast() { StopDlnaCast(); }
 
 
@@ -259,6 +259,7 @@ std::vector<SmartTvDevice> DiscoverSmartTvs(int timeoutMs) {
 
 
 void CastBitmapFileToTv(const std::wstring& p, const std::wstring& t) { if (!optTvEnabled || !optTvCastMaps) return; SendWakeOnLanAll(); CastCustomImageToTv(p, t, optTvName); }
+
 
 
 

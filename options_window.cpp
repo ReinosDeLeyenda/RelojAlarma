@@ -202,6 +202,7 @@ static LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPAR
                 RefreshTvMacList();
             }
         } else if (id == ID_OPT_TVTEST) {
+            wchar_t curMac[64] = {}; GetWindowTextW(hEditTvMac, curMac, 64); if (curMac[0] != L'\0') SendWakeOnLan(curMac);
             SendWakeOnLanAll();
             MessageBoxW(hwnd, L"Paquetes Wake-on-LAN enviados a todas las TVs configuradas.", L"TV WOL", MB_OK | MB_ICONINFORMATION);
         } else if (id == ID_OPT_EXPJSON) {

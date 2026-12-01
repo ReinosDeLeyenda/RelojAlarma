@@ -308,99 +308,17 @@ static void LoadDestinations() {
     savedDestinations.clear();
     std::ifstream file(GetExeDirFile(L"destinos.txt"), std::ios::binary);
     if (!file.is_open()) return;
-    std::string line;
-    while (std::getline(file, line)) {
-        if (!line.empty() && line.back() == '\r') line.pop_back();
-        std::wstring d = TrimWString(Utf8ToWide(line));
-        if (!d.empty()) savedDestinations.push_back(d);
-    }
-}
-
-static void AddAndSaveDestination(const std::wstring& dest) {
-    std::wstring clean = TrimWString(dest);
-    if (clean.empty()) return;
-    for (const auto& d : savedDestinations) {
-        if (_wcsicmp(d.c_str(), clean.c_str()) == 0) return;
-    }
-    savedDestinations.push_back(clean);
-    std::ofstream file(GetExeDirFile(L"destinos.txt"), std::ios::binary);
-    if (file.is_open()) {
-        for (const auto& d : savedDestinations) file << WideToUtf8(d) << "\n";
-    }
-}
-
-void SaveLibraryGroupsToFile() {
-    std::ofstream file(GetExeDirFile(L"medicinas.txt"), std::ios::binary);
-    if (!file.is_open()) return;
-    file << WideToUtf8(EscapeText(JoinGroups(libraryGroups))) << "\n";
-}
-
-static void LoadLibraryGroupsFromFile() {
-    libraryGroups.clear();
-    std::ifstream file(GetExeDirFile(L"medicinas.txt"), std::ios::binary);
-    if (file.is_open()) {
         std::string line;
-        if (std::getline(file, line)) {
-            if (!line.empty() && line.back() == '\r') line.pop_back();
-            libraryGroups = SplitGroups(UnescapeText(Utf8ToWide(line)));
-        }
-    }
-    for (const auto& al : alarms) {
-        for (const auto& ag : al.medGroups) {
-            bool found = false;
-            for (const auto& lg : libraryGroups) {
-                if (lg.name == ag.name && lg.photos == ag.photos) { found = true; break; }
-            }
-            if (!found) libraryGroups.push_back(ag);
-        }
-    }
-}
-void SaveAlarmsToFile() {
-    std::ofstream file(GetExeDirFile(L"alarmas.txt"), std::ios::binary);
-    if (!file.is_open()) return;
-    for (const auto& a : alarms) {
-        file << (a.enabled ? 1 : 0) << "|" << a.type << "|" << a.hour << "|" << a.minute << "|"
-             << WideToUtf8(EscapeText(a.destination)) << "|" << WideToUtf8(EscapeText(a.message)) << "|"
-             << a.travelMinutes << "|" << WideToUtf8(EscapeText(JoinGroups(a.medGroups))) << "|" << a.soundMode << "|" << WideToUtf8(EscapeText(a.soundPath)) << "\n";
-    }
-}
-
-void UpdateAlarmTravelTime(int alarmIndex, int minutes) {
-    if (alarmIndex >= 0 && alarmIndex < (int)alarms.size()) {
-        alarms.at(alarmIndex).travelMinutes = minutes;
-        SaveAlarmsToFile();
-        if (hMgrWnd) SendMessageW(hMgrWnd, WM_USER + 1, 0, 0);
-    }
-}
-
-static int SafeStoi(const std::string& s, int defVal = 0) {
-    if (s.empty()) return defVal;
-    try { return std::stoi(s); } catch (...) { return defVal; }
-}
-void LoadConfigAndAlarms() {
-LoadDestinations();
-    std::ifstream cfg(GetExeDirFile(L"config.txt"), std::ios::binary);
-    if (cfg.is_open()) {
-        std::string line;
-        if (std::getline(cfg, line)) {
-            if (!line.empty() && line.back() == '\r') line.pop_back();
-            homeAddress = TrimWString(Utf8ToWide(line));
-        }
-    }
-    alarms.clear();
-    std::ifstream file(GetExeDirFile(L"alarmas.txt"), std::ios::binary);
-    if (!file.is_open()) {
-        alarms.push_back({ 9, 0, L"Es hora de aspirina", L"", true, 2, 0, {}, 0, L"" });
-        SaveAlarmsToFile();
-        return;
-    }
-    std::string line;
     while (std::getline(file, line)) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
         if (line.empty()) continue;
+
         std::vector<size_t> sep;
-        for (size_t i = 0; i < line.size(); ++i) if (line.at(i) == '|') sep.push_back(i);
-                if (sep.size() >= 8) {
+        for (size_t i = 0; i < line.size(); ++i) {
+            if (line.at(i) == '|') sep.push_back(i);
+        }
+
+        if (sep.size() >= 8) {
             bool en = (SafeStoi(line.substr(0, sep.at(0)), 1) != 0);
             int tp = SafeStoi(line.substr(sep.at(0) + 1, sep.at(1) - sep.at(0) - 1), 0);
             int h = SafeStoi(line.substr(sep.at(1) + 1, sep.at(2) - sep.at(1) - 1), 9);
@@ -408,7 +326,7 @@ LoadDestinations();
             std::wstring dest = UnescapeText(Utf8ToWide(line.substr(sep.at(3) + 1, sep.at(4) - sep.at(3) - 1)));
             std::wstring msg = UnescapeText(Utf8ToWide(line.substr(sep.at(4) + 1, sep.at(5) - sep.at(4) - 1)));
             int trav = SafeStoi(line.substr(sep.at(5) + 1, sep.at(6) - sep.at(5) - 1), 0);
-            std::wstring rawPhotos = line.substr(sep.at(6) + 1, sep.at(7) - sep.at(6) - 1);
+            std::string rawPhotos = line.substr(sep.at(6) + 1, sep.at(7) - sep.at(6) - 1);
             std::vector<MedGroup> photos = SplitGroups(UnescapeText(Utf8ToWide(rawPhotos)));
             int sMode = SafeStoi(line.substr(sep.at(7) + 1, sep.at(8) - sep.at(7) - 1), 0);
             std::wstring sPath = UnescapeText(Utf8ToWide(line.substr(sep.at(8) + 1)));
@@ -429,14 +347,6 @@ LoadDestinations();
             int m = SafeStoi(line.substr(sep.at(2) + 1, sep.at(3) - sep.at(2) - 1), 0);
             std::wstring msg = UnescapeText(Utf8ToWide(line.substr(sep.at(3) + 1)));
             alarms.push_back({ h, m, msg, L"", en, tp, 0, {}, 0, L"" });
-        } else if (sep.size() >= 5) {
-            bool en = (std::stoi(line.substr(0, sep.at(0))) != 0);
-            int tp = std::stoi(line.substr(sep.at(0) + 1, sep.at(1) - sep.at(0) - 1));
-            int h = std::stoi(line.substr(sep.at(1) + 1, sep.at(2) - sep.at(1) - 1));
-            int m = std::stoi(line.substr(sep.at(2) + 1, sep.at(3) - sep.at(2) - 1));
-            std::wstring dest = UnescapeText(Utf8ToWide(line.substr(sep.at(3) + 1, sep.at(4) - sep.at(3) - 1)));
-            std::wstring msg = UnescapeText(Utf8ToWide(line.substr(sep.at(4) + 1)));
-            alarms.push_back({ h, m, msg, dest, en, tp, 30, {}, 0, L"" });
         }
     }
     LoadLibraryGroupsFromFile();

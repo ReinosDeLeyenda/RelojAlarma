@@ -42,16 +42,18 @@ static void CastLog(const std::string& msg) {
   }
 }
 static void CheckCastRequirements(const std::string& targetIp, const std::string& localIp) {
-  CastLog("=== INICIO DIAGNOSTICO CAST (Xiaomi Fire TV / AirScreen) ===");
-  CastLog("IP Destino TV: " + (targetIp.empty() ? std::string("(Auto SSDP)") : targetIp) + " | IP Local PC: " + (localIp.empty() ? std::string("NO DETECTADA") : localIp));
   std::wstring dir = ExeDir();
+  bool hasAdb = (GetFileAttributesW((dir + L"adb.exe").c_str()) != INVALID_FILE_ATTRIBUTES);
+  CastLog(hasAdb ? "=== INICIO DIAGNOSTICO CAST [MODO ADB NATIVO] ===" : "=== INICIO DIAGNOSTICO CAST [MODO DLNA / UPnP] ===");
+  CastLog("IP Destino TV: " + (targetIp.empty() ? std::string("(Auto SSDP)") : targetIp) + " | IP Local PC: " + (localIp.empty() ? std::string("NO DETECTADA") : localIp));
   bool hasLocalFf = (GetFileAttributesW((dir + L"ffmpeg.exe").c_str()) != INVALID_FILE_ATTRIBUTES);
   wchar_t pathFf[MAX_PATH] = L"";
   bool hasPathFf = (SearchPathW(NULL, L"ffmpeg.exe", NULL, MAX_PATH, pathFf, NULL) > 0);
   if (hasLocalFf || hasPathFf) CastLog("[REQ OK] ffmpeg.exe encontrado -> Generara video MP4 con audio.");
-  else CastLog("[REQ AVISO] ffmpeg.exe NO encontrado -> Sin ffmpeg se enviara solo imagen/audio suelto (instala ffmpeg.exe junto al .exe para video+sonido).");
-  CastLog("[REQ INFO] Puerto HTTP local: 18923 (debe estar abierto en Firewall de Windows para que AirScreen descargue el medio).");
-  CastLog("[REQ INFO] En Xiaomi Fire TV: la app AirScreen debe estar abierta y en la misma subred Wi-Fi/LAN que " + localIp);
+  else CastLog("[REQ AVISO] ffmpeg.exe NO encontrado -> Se enviara imagen estatica sin audio.");
+  if (hasAdb) CastLog("[REQ OK] adb.exe encontrado -> Proyeccion directa nativa en Fire OS / Android TV sin apps de terceros.");
+  else CastLog("[REQ INFO] adb.exe no presente -> Se usara descubrimiento DLNA / UPnP en red local.");
+  CastLog("[REQ INFO] Puerto HTTP local: 18923 (permitido en Firewall de Windows).");
 }
 static std::wstring ExeDir() { wchar_t b[MAX_PATH]=L""; GetModuleFileNameW(0,b,MAX_PATH); std::wstring p(b); size_t i=p.find_last_of(L"\\/"); return (i!=std::wstring::npos)?p.substr(0,i+1):L""; }
 static std::string ToU8(const std::wstring& w) { if (w.empty()) return ""; int n=WideCharToMultiByte(CP_UTF8,0,w.c_str(),-1,0,0,0,0); std::vector<char> b(n,0); WideCharToMultiByte(CP_UTF8,0,w.c_str(),-1,b.data(),n,0,0); return std::string(b.data()); }
@@ -307,28 +309,17 @@ void StartDlnaCast(int idx, const std::wstring& txt, const std::wstring& tgt) {
     std::wstring adb = dir + L"adb.exe";
     bool hasAdb = (GetFileAttributesW(adb.c_str()) != INVALID_FILE_ATTRIBUTES);
 
-    // 1. VIA DIRECTA ADB (Fire OS / Android TV): abre el video/imagen encima de TDT/HDMI al instante
+    // 1. Si hay ADB, despertar TV y poner AirScreen en primer plano encima de TDT/HDMI
     if (hasAdb && !tf.empty()) {
       std::wstring wIp = ToW(tf);
       g_lastAdbIp = tf;
-      CastLog("[ADB] Conectando a " + tf + ":5555..."); std::string cRes = RunAdbCapture(adb, L"connect " + wIp + L":5555"); if (cRes.find("connected") == std::string::npos) { RunAdbCapture(adb, L"kill-server"); cRes = RunAdbCapture(adb, L"connect " + wIp + L":5555"); }
+      std::string cRes = RunAdbCapture(adb, L"connect " + wIp + L":5555");
+      if (cRes.find("connected") == std::string::npos) { RunAdbCapture(adb, L"kill-server"); cRes = RunAdbCapture(adb, L"connect " + wIp + L":5555"); }
       CastLog("[ADB] connect -> " + cRes);
       RunAdbCapture(adb, L"-s " + wIp + L":5555 shell input keyevent KEYCODE_WAKEUP");
-      std::wstring wMime = ToW(mime);
-      std::string vRes = RunAdbCapture(adb, L"-s " + wIp + L":5555 shell am start -a android.intent.action.VIEW -d \"" + ToW(mu) + L"\" -t \"" + wMime + L"\"");
-      CastLog("[ADB] Reproduciendo en TV -> " + mu + " | " + vRes);
-
-      std::thread([adb, wIp, mu, wMime, myGen]() {
-        while (g_castActive.load() && g_castGen.load() == myGen) {
-          for (int w = 0; w < 52 && g_castActive.load() && g_castGen.load() == myGen; ++w) Sleep(1000);
-          if (!g_castActive.load() || g_castGen.load() != myGen) break;
-          CastLog("[ADB] Renovando bucle de alarma en TV");
-          RunAdbCapture(adb, L"-s " + wIp + L":5555 shell am start -a android.intent.action.VIEW -d \"" + ToW(mu) + L"\" -t \"" + wMime + L"\"");
-        }
-      }).detach();
-      return;
+      RunAdbCapture(adb, L"-s " + wIp + L":5555 shell monkey -p com.ionitech.airscreen -c android.intent.category.LAUNCHER 1");
+      Sleep(900);
     }
-
     // 2. VIA DLNA / UPnP (Smart TVs sin ADB)
     std::string uCls = (mime == "video/mp4") ? "object.item.videoItem" : "object.item.imageItem.photo";
     for (int tryN = 0; tryN < 8 && g_castGen.load() == myGen; ++tryN) {
@@ -398,9 +389,14 @@ void StopDlnaCast() {
 
 void CastCustomImageToTv(const std::wstring& imgPath, const std::wstring& titleText, const std::wstring& tgt) {
   (void)titleText;
-  g_castActive.store(true); RunHttp(); std::string tf = ToU8(tgt);
-  std::thread([imgPath, tf]() {
-    std::wstring dir = ExeDir(); std::wstring jpgPath = dir + L"alarm_frame.jpg";
+  int myGen = ++g_castGen;
+  g_castActive.store(true);
+  RunHttp();
+  std::string tf = ToU8(tgt);
+
+  std::thread([imgPath, tf, myGen]() {
+    std::wstring dir = ExeDir();
+    std::wstring jpgPath = dir + L"alarm_frame.jpg";
     Gdiplus::Bitmap bmp(1920, 1080, PixelFormat24bppRGB); Gdiplus::Graphics g(&bmp);
     g.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
     Gdiplus::SolidBrush bg(Gdiplus::Color(255, 18, 22, 30)); g.FillRectangle(&bg, 0, 0, 1920, 1080);
@@ -415,30 +411,40 @@ void CastCustomImageToTv(const std::wstring& imgPath, const std::wstring& titleT
     CLSID cl = {}; for (UINT i = 0; i < num; ++i) if (!wcscmp(inf[i].MimeType, L"image/jpeg")) cl = inf[i].Clsid;
     bmp.Save(jpgPath.c_str(), &cl, 0);
 
-    std::ifstream ifs(jpgPath, std::ios::binary);
+    std::wstring mp4Path = dir + L"alarm_cast.mp4"; DeleteFileW(mp4Path.c_str());
+    std::wstring ffExe = (GetFileAttributesW((dir + L"ffmpeg.exe").c_str()) != INVALID_FILE_ATTRIBUTES) ? (dir + L"ffmpeg.exe") : L"ffmpeg.exe";
+    std::wstring cmd = L"\"" + ffExe + L"\" -y -loop 1 -framerate 2 -i \"" + jpgPath + L"\" -f lavfi -i \"sine=frequency=880:beep_factor=4:duration=60\" -c:v libx264 -preset ultrafast -tune stillimage -pix_fmt yuv420p -c:a aac -b:a 128k -t 55 -movflags +faststart \"" + mp4Path + L"\"";
+    STARTUPINFOW si = { sizeof(si) }; si.dwFlags = STARTF_USESHOWWINDOW; si.wShowWindow = SW_HIDE;
+    PROCESS_INFORMATION pi = {}; std::vector<wchar_t> cb(cmd.begin(), cmd.end()); cb.push_back(0);
+    if (CreateProcessW(0, cb.data(), 0, 0, FALSE, CREATE_NO_WINDOW, 0, 0, &si, &pi)) {
+      WaitForSingleObject(pi.hProcess, 6000); CloseHandle(pi.hProcess); CloseHandle(pi.hThread);
+    }
+
+    std::wstring chosen = jpgPath; std::string mime = "image/jpeg"; std::string ext = "alarm.jpg";
+    if (GetFileAttributesW(mp4Path.c_str()) != INVALID_FILE_ATTRIBUTES) { chosen = mp4Path; mime = "video/mp4"; ext = "alarm.mp4"; }
+
+    std::ifstream ifs(chosen, std::ios::binary);
     if (ifs.is_open()) {
       std::vector<char> buf((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
-      std::lock_guard<std::mutex> lk(g_mtx); g_mediaBytes = std::move(buf); g_mediaMime = "image/jpeg"; g_mediaExt = "alarm.jpg";
+      std::lock_guard<std::mutex> lk(g_mtx); g_mediaBytes = std::move(buf); g_mediaMime = mime; g_mediaExt = ext;
     }
-    if (!tf.empty()) {
+
+    if (!tf.empty() && g_castGen.load() == myGen) {
       std::string my = LocalIp(tf);
       if (!my.empty()) {
-        std::string mu = "http://" + my + ":18923/alarm.jpg";
+        std::string mu = "http://" + my + ":18923/" + ext;
         std::wstring adb = dir + L"adb.exe";
         if (GetFileAttributesW(adb.c_str()) != INVALID_FILE_ATTRIBUTES) {
-          std::wstring wIp = ToW(tf);
+          std::wstring wIp = ToW(tf); std::wstring wMime = ToW(mime);
           g_lastAdbIp = tf;
           RunAdbCapture(adb, L"connect " + wIp + L":5555");
           RunAdbCapture(adb, L"-s " + wIp + L":5555 shell input keyevent KEYCODE_WAKEUP");
-          RunAdbCapture(adb, L"-s " + wIp + L":5555 shell am start -a android.intent.action.VIEW -d \"" + ToW(mu) + L"\" -t \"image/jpeg\"");
-          CastLog("[ADB MAPA] Imagen enviada a TV -> " + mu);
+          RunAdbCapture(adb, L"-s " + wIp + L":5555 shell monkey -p com.ionitech.airscreen -c android.intent.category.LAUNCHER 1"); Sleep(800);
+          CastLog("[MAPA+AUDIO] Abriendo en AirScreen via DLNA -> " + mu); StartDlnaCast(-1, L"", tgt);
         }
       }
     }
   }).detach();
 }
-
-
-
 
 

@@ -143,6 +143,7 @@ static void SoapPost(const std::string& url, const std::string& act, const std::
   } WinHttpCloseHandle(s);
 }
 static std::string g_dlnaCtrlUrl;
+static std::string g_cachedCtrl, g_cachedCtrlIp;
 static void SendToTvByMethod(const std::string& tvIp, int gen) {
   std::string my = LocalIp(tvIp); if (my.empty()) return;
   std::wstring adb = ExeDir() + L"adb.exe";
@@ -168,7 +169,7 @@ static void SendToTvByMethod(const std::string& tvIp, int gen) {
     }
     CastLog("[ADB] connect -> " + cRes);
     RunAdb(adb, L"-s " + wIp + L":5555 shell input keyevent KEYCODE_WAKEUP");
-    CastLog("[ADB] Abriendo AirScreen en primer plano..."); RunAdb(adb, L"-s " + wIp + L":5555 shell am start -n com.ionitech.airscreen/.ui.MainActivity");
+    CastLog("[ADB] Abriendo AirScreen en primer plano..."); RunAdb(adb, L"-s " + wIp + L":5555 shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p com.ionitech.airscreen");
     Sleep(900);
   }
   std::string mu = "http://" + my + ":18923/alarm.mp4";  CastLog("[DLNA] Buscando receptor AVTransport en " + tvIp + " (metodo=" + std::to_string(m) + ")");
@@ -197,13 +198,13 @@ static void SendToTvByMethod(const std::string& tvIp, int gen) {
       std::string path = xml.substr(cp, ce - cp);
       size_t p1 = loc.find("://"), p2 = loc.find("/", p1 + 3);
       std::string ctrl = (path.find("http") == 0) ? path : (loc.substr(0, p2) + (path.front() == '/' ? path : "/" + path));
-      g_dlnaCtrlUrl = ctrl;
+      g_dlnaCtrlUrl = ctrl; g_cachedCtrl = ctrl; g_cachedCtrlIp = tvIp;
       std::string didl = "&lt;DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" xmlns:dc=\"http://purl.org\" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\"&gt;&lt;item id=\"0\" parentID=\"-1\" restricted=\"1\"&gt;&lt;dc:title&gt;Alarma&lt;/dc:title&gt;&lt;upnp:class&gt;object.item.videoItem&lt;/upnp:class&gt;&lt;res protocolInfo=\"http-get:*:video/mp4:DLNA.ORG_OP=01;DLNA.ORG_FLAGS=01700000000000000000000000000000\"&gt;" + mu + "&lt;/res&gt;&lt;/item&gt;&lt;/DIDL-Lite&gt;";
       std::string body = "<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"http://xmlsoap.org\" s:encodingStyle=\"http://xmlsoap.org\"><s:Body><u:SetAVTransportURI xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><InstanceID>0</InstanceID><CurrentURI>" + mu + "</CurrentURI><CurrentURIMetaData>" + didl + "</CurrentURIMetaData></u:SetAVTransportURI></s:Body></s:Envelope>";
       std::string play = "<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"http://xmlsoap.org\" s:encodingStyle=\"http://xmlsoap.org\"><s:Body><u:Play xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><InstanceID>0</InstanceID><Speed>1</Speed></u:Play></s:Body></s:Envelope>";
       CastLog("[DLNA] Enviando video+audio -> " + mu);
       SoapPost(ctrl, "SetAVTransportURI", body); Sleep(150); SoapPost(ctrl, "Play", play); ok = true; break;
-    } closesocket(u); if (ok) break; CastLog("[DLNA] Intento " + std::to_string(tryN + 1) + " sin respuesta SSDP de " + tvIp); CastLog("[DLNA] Intento " + std::to_string(tryN + 1) + " sin respuesta SSDP de " + tvIp);
+    } closesocket(u); if (ok) break; CastLog("[DLNA] Intento " + std::to_string(tryN + 1) + " sin respuesta SSDP de " + tvIp);
   }
 }
 void StartDlnaCast(int idx, const std::wstring& txt, const std::wstring& tgt) {
@@ -291,6 +292,7 @@ void StopDlnaCast() {
   // Volver a la entrada de television (TDT) dejando AirScreen activo en segundo plano
   RunAdb(adb, L"-s " + wIp + L":5555 shell input keyevent 170");
 }
+
 
 
 

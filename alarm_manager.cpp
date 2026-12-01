@@ -462,8 +462,12 @@ static void RefreshAlarmList() {
 
         wchar_t line[512] = {};
         if (alarms.at(i).type == 1) {
-            wchar_t dStr[24] = L""; if (alarms.at(i).year > 2000) swprintf(dStr, 24, L"%02d/%02d/%04d ", alarms.at(i).day, alarms.at(i).month, alarms.at(i).year); swprintf(line, 512, L"#%d [%s] %s%02d:%02d (Cita, bus ~%d min -> %s) - %s", (int)(i + 1), alarms.at(i).enabled ? L"ON " : L"OFF", dStr, alarms.at(i).hour, alarms.at(i).minute, alarms.at(i).travelMinutes, alarms.at(i).destination.c_str(), preview.c_str()); //
-                (int)(i + 1), alarms.at(i).enabled ? L"ON " : L"OFF",
+            wchar_t dStr[24] = L"";
+            if (alarms.at(i).year > 2000) {
+                swprintf(dStr, 24, L"%02d/%02d/%04d ", alarms.at(i).day, alarms.at(i).month, alarms.at(i).year);
+            }
+            swprintf(line, 512, L"#%d [%s] %s%02d:%02d (Cita, bus ~%d min -> %s) - %s",
+                (int)(i + 1), alarms.at(i).enabled ? L"ON " : L"OFF", dStr,
                 alarms.at(i).hour, alarms.at(i).minute,
                 alarms.at(i).travelMinutes, alarms.at(i).destination.c_str(), preview.c_str());
         } else if (alarms.at(i).type == 2) {

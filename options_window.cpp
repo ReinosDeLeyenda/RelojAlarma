@@ -62,6 +62,7 @@ void LoadOptionsFromFile() {
 
 static void SaveOptionsToFile() {
     SaveAllToJsonFile();
+    return;
     std::ofstream f(GetOptionsFilePath(), std::ios::binary);
     if (f.is_open()) {
         f << (optStartMinimized ? "1" : "0") << (optMinimizeToTray ? "1" : "0") << "\n";

@@ -306,6 +306,7 @@ static std::vector<MedGroup> SplitGroups(const std::wstring& joined) {
 
 void SaveHomeAddressToFile() {
     SaveAllToJsonFile();
+    return;
     std::ofstream file(GetExeDirFile(L"config.txt"), std::ios::binary);
     if (file.is_open()) file << WideToUtf8(homeAddress) << "\n";
 }
@@ -329,14 +330,12 @@ static void AddAndSaveDestination(const std::wstring& dest) {
         if (_wcsicmp(d.c_str(), clean.c_str()) == 0) return;
     }
     savedDestinations.push_back(clean);
-    std::ofstream file(GetExeDirFile(L"destinos.txt"), std::ios::binary);
-    if (file.is_open()) {
-        for (const auto& d : savedDestinations) file << WideToUtf8(d) << "\n";
-    }
+    SaveAllToJsonFile();
 }
 
 void SaveLibraryGroupsToFile() {
     SaveAllToJsonFile();
+    return;
     std::ofstream file(GetExeDirFile(L"medicinas.txt"), std::ios::binary);
     if (!file.is_open()) return;
     file << WideToUtf8(EscapeText(JoinGroups(libraryGroups))) << "\n";
@@ -365,6 +364,7 @@ static void LoadLibraryGroupsFromFile() {
 
 void SaveAlarmsToFile() {
     SaveAllToJsonFile();
+    return;
     std::ofstream file(GetExeDirFile(L"alarmas.txt"), std::ios::binary);
     if (!file.is_open()) return;
     for (const auto& a : alarms) {
@@ -452,6 +452,7 @@ void LoadConfigAndAlarms() {
         }
     }
     LoadLibraryGroupsFromFile();
+    SaveAllToJsonFile();
 }
 static std::wstring BuildTransitUrlForAlarm(const std::wstring& destination, int arrivalHour, int arrivalMinute, int year, int month, int day) {
     std::wstring homeClean = TrimWString(homeAddress);

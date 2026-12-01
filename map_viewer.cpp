@@ -1,3 +1,5 @@
+﻿#include "tv_cast.h"
+#include <gdiplus.h>
 #include "pharmacy_finder.h"
 #include "map_viewer.h"
 #include "alarm_manager.h"
@@ -74,6 +76,29 @@ static void FocusNearestPharmacyOnPage() {
     webviewWindow->ExecuteScript(js, nullptr);
 }
 
+static void CastMapWindowToTv(HWND hwnd) {
+  if (!optTvEnabled || !optTvCastMaps || !IsWindow(hwnd)) return;
+  RECT rc; GetClientRect(hwnd, &rc);
+  int w = rc.right - rc.left, h = rc.bottom - rc.top;
+  if (w < 100 || h < 100) return;
+  HDC hdcScr = GetDC(hwnd);
+  HDC hdcMem = CreateCompatibleDC(hdcScr);
+  HBITMAP hBmp = CreateCompatibleBitmap(hdcScr, w, h);
+  HGDIOBJ old = SelectObject(hdcMem, hBmp);
+  PrintWindow(hwnd, hdcMem, 2); // PW_RENDERFULLCONTENT captura WebView2
+  SelectObject(hdcMem, old);
+
+  wchar_t ep[MAX_PATH] = L""; GetModuleFileNameW(0, ep, MAX_PATH);
+  std::wstring p(ep); size_t i = p.find_last_of(L"\\/");
+  std::wstring outPath = ((i != std::wstring::npos) ? p.substr(0, i + 1) : L"") + L"map_cast.bmp";
+
+  Gdiplus::Bitmap gBmp(hBmp, NULL);
+  CLSID bmpClsid = { 0x557cf400, 0x1a04, 0x11d3, { 0x9a, 0x73, 0x00, 0x00, 0xf8, 0x1e, 0xf3, 0x2e } };
+  gBmp.Save(outPath.c_str(), &bmpClsid, NULL);
+
+  DeleteObject(hBmp); DeleteDC(hdcMem); ReleaseDC(hwnd, hdcScr);
+  CastBitmapFileToTv(outPath, L"Mapa");
+}
 static void ExtractTransitDurationFromPage(HWND hwnd) {
     if (!webviewWindow || currentAlarmIdx < 0) return;
 
@@ -215,12 +240,12 @@ static LRESULT CALLBACK MapWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM l
             if (!webviewReady) {
                 ShellExecuteW(NULL, L"open", pendingUrl.c_str(), NULL, NULL, SW_SHOWNORMAL);
             }
-        } else if (wParam == 100) {
+        } else if (wParam == 101) { KillTimer(hwnd, 101); CastMapWindowToTv(hwnd); } else if (wParam == 100) {
             KillTimer(hwnd, 100);
             if (pharmacyMode) {
-                FocusNearestPharmacyOnPage();
+                FocusNearestPharmacyOnPage(); SetTimer(hwnd, 101, 1500, NULL);
             } else {
-                ExtractTransitDurationFromPage(hwnd);
+                ExtractTransitDurationFromPage(hwnd); SetTimer(hwnd, 101, 1200, NULL);
             }
         }
         return 0;

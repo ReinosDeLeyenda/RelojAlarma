@@ -21,6 +21,7 @@ static HWND hChkStartMin = NULL;
 static HWND hChkMinTray = NULL;
 static HWND hLblFontName = NULL;
 static HWND hChkTvEn = NULL;
+static HWND hChkTvMaps = NULL;
 static HWND hEditTvName = NULL;
 static HWND hEditTvPin = NULL;
 static HWND hEditTvMac = NULL;
@@ -42,6 +43,7 @@ static std::vector<SmartTvDevice> lastScannedTvs;
 #define ID_OPT_TVNAME    814
 #define ID_OPT_TVPIN     815
 #define ID_OPT_TVSCAN    816
+#define ID_OPT_TVMAPS    817
 #define WM_TV_SCAN_DONE  (WM_USER + 77)
 static const wchar_t* REG_RUN_PATH = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 static const wchar_t* REG_APP_NAME = L"RelojAlarmaDigital";
@@ -126,15 +128,15 @@ static LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPAR
 
         hChkTvEn = CreateWindowW(L"BUTTON", L"Encender TVs (Wake-on-LAN) y enviar alarma",
             WS_VISIBLE | WS_CHILD | BS_AUTOCHECKBOX,
-            20, 156, 400, 26, hwnd, (HMENU)ID_OPT_TVEN, NULL, NULL);
+            20, 152, 400, 22, hwnd, (HMENU)ID_OPT_TVEN, NULL, NULL);
         SendMessageW(hChkTvEn, WM_SETFONT, (WPARAM)hFont, TRUE);
-        SendMessageW(hChkTvEn, BM_SETCHECK, optTvEnabled ? BST_CHECKED : BST_UNCHECKED, 0);
+        SendMessageW(hChkTvEn, BM_SETCHECK, optTvEnabled ? BST_CHECKED : BST_UNCHECKED, 0); hChkTvMaps = CreateWindowW(L"BUTTON", L"Enviar mapas (Rutas y Farmacias) a la TV", WS_VISIBLE | WS_CHILD | BS_AUTOCHECKBOX, 20, 174, 400, 20, hwnd, (HMENU)ID_OPT_TVMAPS, NULL, NULL); SendMessageW(hChkTvMaps, WM_SETFONT, (WPARAM)hFont, TRUE); SendMessageW(hChkTvMaps, BM_SETCHECK, optTvCastMaps ? BST_CHECKED : BST_UNCHECKED, 0);
 
-        HWND lTvN = CreateWindowW(L"STATIC", L"Nombre TV:", WS_VISIBLE | WS_CHILD, 20, 190, 92, 22, hwnd, NULL, NULL, NULL);
+        HWND lTvN = CreateWindowW(L"STATIC", L"Nombre TV:", WS_VISIBLE | WS_CHILD, 20, 198, 92, 22, hwnd, NULL, NULL, NULL);
         SendMessageW(lTvN, WM_SETFONT, (WPARAM)hFont, TRUE);
 
         hEditTvName = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", optTvName.c_str(),
-            WS_VISIBLE | WS_CHILD | ES_AUTOHSCROLL, 116, 187, 178, 26, hwnd, (HMENU)ID_OPT_TVNAME, NULL, NULL);
+            WS_VISIBLE | WS_CHILD | ES_AUTOHSCROLL, 116, 195, 178, 26, hwnd, (HMENU)ID_OPT_TVNAME, NULL, NULL);
         SendMessageW(hEditTvName, WM_SETFONT, (WPARAM)hFont, TRUE); HWND lP=CreateWindowW(L"STATIC",L"PIN:",WS_VISIBLE|WS_CHILD,302,190,36,22,hwnd,NULL,NULL,NULL); SendMessageW(lP,WM_SETFONT,(WPARAM)hFont,TRUE); hEditTvPin=CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",optTvPin.c_str(),WS_VISIBLE|WS_CHILD|ES_AUTOHSCROLL|ES_NUMBER,342,187,80,26,hwnd,(HMENU)ID_OPT_TVPIN,NULL,NULL); SendMessageW(hEditTvPin,WM_SETFONT,(WPARAM)hFont,TRUE);HWND lMac = CreateWindowW(L"STATIC", L"MAC TV:", WS_VISIBLE | WS_CHILD, 20, 224, 68, 22, hwnd, NULL, NULL, NULL);
         SendMessageW(lMac, WM_SETFONT, (WPARAM)hFont, TRUE);
 
@@ -241,7 +243,7 @@ static LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPAR
             bool autoRun = (SendMessageW(hChkAutoStart, BM_GETCHECK, 0, 0) == BST_CHECKED);
             optStartMinimized = (SendMessageW(hChkStartMin, BM_GETCHECK, 0, 0) == BST_CHECKED);
             optMinimizeToTray = (SendMessageW(hChkMinTray, BM_GETCHECK, 0, 0) == BST_CHECKED);
-            optTvEnabled = (SendMessageW(hChkTvEn, BM_GETCHECK, 0, 0) == BST_CHECKED);
+            optTvEnabled = (SendMessageW(hChkTvEn, BM_GETCHECK, 0, 0) == BST_CHECKED); optTvCastMaps = (SendMessageW(hChkTvMaps, BM_GETCHECK, 0, 0) == BST_CHECKED);
             wchar_t bTvN[128] = {}; GetWindowTextW(hEditTvName, bTvN, 128); optTvName = bTvN; wchar_t bTvP[32]={}; GetWindowTextW(hEditTvPin,bTvP,32); optTvPin=bTvP;SetAutoStartEnabled(autoRun);
             SaveOptionsToFile();
             if (hMainWnd) InvalidateRect(hMainWnd, NULL, FALSE);
@@ -284,6 +286,7 @@ void OpenOptionsWindow(HWND parent) {
         SetForegroundWindow(hOptWnd);
     }
 }
+
 
 
 

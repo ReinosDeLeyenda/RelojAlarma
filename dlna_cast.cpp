@@ -349,3 +349,44 @@ void StopDlnaCast() {
 
 
 
+
+void CastCustomImageToTv(const std::wstring& imgPath, const std::wstring& titleText, const std::wstring& tgt) {
+  (void)titleText;
+  g_castActive.store(true); RunHttp(); std::string tf = ToU8(tgt);
+  std::thread([imgPath, tf]() {
+    std::wstring dir = ExeDir(); std::wstring jpgPath = dir + L"alarm_frame.jpg";
+    Gdiplus::Bitmap bmp(1920, 1080, PixelFormat24bppRGB); Gdiplus::Graphics g(&bmp);
+    g.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
+    Gdiplus::SolidBrush bg(Gdiplus::Color(255, 18, 22, 30)); g.FillRectangle(&bg, 0, 0, 1920, 1080);
+    Gdiplus::Image src(imgPath.c_str());
+    if (src.GetLastStatus() == Gdiplus::Ok && src.GetWidth() > 0) {
+      double sc = (std::min)(1920.0 / src.GetWidth(), 1080.0 / src.GetHeight());
+      int dw = (int)(src.GetWidth() * sc), dh = (int)(src.GetHeight() * sc);
+      g.DrawImage(&src, (1920 - dw) / 2, (1080 - dh) / 2, dw, dh);
+    }
+    UINT num = 0, sz = 0; Gdiplus::GetImageEncodersSize(&num, &sz); std::vector<BYTE> bf(sz);
+    auto* inf = (Gdiplus::ImageCodecInfo*)bf.data(); Gdiplus::GetImageEncoders(num, sz, inf);
+    CLSID cl = {}; for (UINT i = 0; i < num; ++i) if (!wcscmp(inf[i].MimeType, L"image/jpeg")) cl = inf[i].Clsid;
+    bmp.Save(jpgPath.c_str(), &cl, 0);
+
+    std::ifstream ifs(jpgPath, std::ios::binary);
+    if (ifs.is_open()) {
+      std::vector<char> buf((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
+      std::lock_guard<std::mutex> lk(g_mtx); g_mediaBytes = std::move(buf); g_mediaMime = "image/jpeg"; g_mediaExt = "alarm.jpg";
+    }
+    if (!tf.empty()) {
+      std::string my = LocalIp(tf);
+      if (!my.empty()) {
+        std::string mu = "http://" + my + ":18923/alarm.jpg";
+        std::wstring dir2 = ExeDir(); std::wstring adb = dir2 + L"adb.exe";
+        if (GetFileAttributesW(adb.c_str()) != INVALID_FILE_ATTRIBUTES) {
+          std::wstring wIp = ToW(tf);
+          RunAdbCapture(adb, L"connect " + wIp + L":5555");
+          RunAdbCapture(adb, L"-s " + wIp + L":5555 shell input keyevent KEYCODE_WAKEUP");
+          RunAdbCapture(adb, L"-s " + wIp + L":5555 shell am start -a android.intent.action.VIEW -d \"" + ToW(mu) + L"\" -t \"image/jpeg\"");
+          CastLog("[ADB MAPA] Imagen enviada a TV -> " + mu);
+        }
+      }
+    }
+  }).detach();
+}

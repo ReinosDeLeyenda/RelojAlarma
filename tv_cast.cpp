@@ -13,6 +13,7 @@
 #pragma comment(lib, "ws2_32.lib")
 #pragma comment(lib, "iphlpapi.lib")
 bool optTvEnabled = false;
+bool optTvCastMaps = true;
 std::wstring optTvName = L"", optTvPin = L"";
 std::vector<std::wstring> optTvMacs;
 static bool wsaInit = false;
@@ -246,3 +247,5 @@ std::vector<SmartTvDevice> DiscoverSmartTvs(int timeoutMs) {
   return res;
 }
 
+
+void CastBitmapFileToTv(const std::wstring& p, const std::wstring& t) { if (!optTvEnabled || !optTvCastMaps) return; SendWakeOnLanAll(); CastCustomImageToTv(p, t, optTvName); }

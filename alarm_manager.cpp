@@ -132,7 +132,7 @@ static long long GetNextAlarmUnixTimestamp(int targetHour, int targetMinute, int
     localTm.tm_sec = 0;
 
     std::time_t wallClockTs = _mkgmtime(&localTm);
-    if (item.year <= 2000 && targetMins <= nowMins) {
+    if (targetMins <= nowMins) {
         wallClockTs += 86400;
     }
     return (long long)wallClockTs;

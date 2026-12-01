@@ -872,7 +872,7 @@ void OpenAlarmManagerWindow(HWND parent) {
     if (!hMgrWnd) {
         hMgrWnd = CreateWindowExW(0, L"AlarmManagerClass", L"Administraci\u00F3n de Alarmas",
             WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU,
-            CW_USEDEFAULT, CW_USEDEFAULT, 505, 545, NULL, NULL, GetModuleHandle(NULL), NULL);
+            CW_USEDEFAULT, CW_USEDEFAULT, 560, 565, NULL, NULL, GetModuleHandle(NULL), NULL);
         ShowWindow(hMgrWnd, SW_SHOW);
     } else {
         SetForegroundWindow(hMgrWnd);

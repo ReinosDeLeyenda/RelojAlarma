@@ -278,56 +278,87 @@ static std::string GetCtrlUrl(const std::string& loc, const std::string& xml) {
   return base+path;
 }
 void StartDlnaCast(int idx, const std::wstring& txt, const std::wstring& tgt) {
-  int myGen = ++g_castGen; g_castActive.store(true); RunHttp(); std::string tf=ToU8(tgt);
-  std::thread([idx, txt, tf, myGen](){ if (g_castGen.load() != myGen) return;
+  int myGen = ++g_castGen;
+  g_castActive.store(true);
+  RunHttp();
+  std::string tf = ToU8(tgt);
+
+  std::thread([idx, txt, tf, myGen]() {
     BuildMediaPayload(idx, txt);
-    std::string mime, ext; { std::lock_guard<std::mutex> lk(g_mtx); mime=g_mediaMime; ext=g_mediaExt; }
-    std::string uCls = (mime=="video/mp4") ? "object.item.videoItem" : "object.item.imageItem.photo";
-    for(int tryN=0; tryN<10 && g_castGen.load()==myGen; ++tryN){
-      if(tryN>0) Sleep(3500);
-      SOCKET u=socket(AF_INET,SOCK_DGRAM,IPPROTO_UDP); if(u==INVALID_SOCKET) continue;
-      DWORD to=2000; setsockopt(u,SOL_SOCKET,SO_RCVTIMEO,(char*)&to,sizeof(to));
-      if(!tf.empty()){ std::string my=LocalIp(tf); if(!my.empty()){ sockaddr_in la={AF_INET}; la.sin_addr.s_addr=inet_addr(my.c_str()); bind(u,(sockaddr*)&la,sizeof(la)); } }
-      std::string q="M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\n";
-      q+="MAN: \"ssdp:discover\"\r\nMX: 2\r\nST: urn:schemas-upnp-org:service:AVTransport:1\r\n\r\n";
-      sockaddr_in d={AF_INET,htons(1900)}; d.sin_addr.s_addr=inet_addr("239.255.255.250");
-      sendto(u,q.c_str(),(int)q.size(),0,(sockaddr*)&d,sizeof(d));
-      if(!tf.empty()){ d.sin_addr.s_addr=inet_addr(tf.c_str()); sendto(u,q.c_str(),(int)q.size(),0,(sockaddr*)&d,sizeof(d)); }
-      std::set<std::string> seen; std::vector<char> b(2048,0); sockaddr_in sr={}; int sl=sizeof(sr);
-      bool ok=false; ULONGLONG t0=GetTickCount64();
-      while(GetTickCount64()-t0<2200){
-        int r=recvfrom(u,b.data(),2047,0,(sockaddr*)&sr,&sl); if(r<=0) break;
-        std::string pkt(b.data(),r), ip=inet_ntoa(sr.sin_addr); if(!tf.empty() && ip!=tf) continue;
-        size_t lp=Low(pkt).find("location:"); if(lp==std::string::npos) continue;
-        size_t eol=pkt.find("\r\n",lp); std::string loc=pkt.substr(lp+9,(eol==std::string::npos?pkt.size():eol)-(lp+9));
-        while(!loc.empty() && (loc.front()==' '||loc.front()=='\t')) loc.erase(0,1);
-        if(!seen.insert(loc).second) continue;
-        std::string xml=HttpGet(loc), ctrl=GetCtrlUrl(loc,xml); if(ctrl.empty()) continue;
-        std::string my=LocalIp(ip); CheckCastRequirements(ip, my); if(my.empty()) continue; CastLog("SSDP OK -> LOCATION: " + loc + " | controlURL: " + ctrl);
-        std::string mu="http://"+my+":18923/"+ext;
-        std::string didl="&lt;DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" ";
-        didl+="xmlns:dc=\"http://purl.org\" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\"&gt;";
-        didl+="&lt;item id=\"0\" parentID=\"-1\" restricted=\"1\"&gt;&lt;dc:title&gt;Alarma&lt;/dc:title&gt;";
-        didl+="&lt;upnp:class&gt;"+uCls+"&lt;/upnp:class&gt;&lt;res protocolInfo=\"http-get:*:"+mime+":DLNA.ORG_OP=01;DLNA.ORG_FLAGS=01700000000000000000000000000000\"&gt;"+mu+"&lt;/res&gt;&lt;/item&gt;&lt;/DIDL-Lite&gt;";
-        std::string body="<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"http://xmlsoap.org\" ";
-        body+="s:encodingStyle=\"http://xmlsoap.org\"><s:Body>";
-        body+="<u:SetAVTransportURI xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\">";
-        body+="<InstanceID>0</InstanceID><CurrentURI>"+mu+"</CurrentURI><CurrentURIMetaData>"+didl+"</CurrentURIMetaData>";
-        body+="</u:SetAVTransportURI></s:Body></s:Envelope>";
-        std::string play="<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"http://xmlsoap.org\" ";
-        play+="s:encodingStyle=\"http://xmlsoap.org\"><s:Body>";
-        play+="<u:Play xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><InstanceID>0</InstanceID><Speed>1</Speed></u:Play>";
-        play+="</s:Body></s:Envelope>";
-        FocusAirScreenOnTv(ip, mu); g_ctrl=ctrl; CastLog("Enviando SOAP SetAVTransportURI -> " + mu); Soap(ctrl,"SetAVTransportURI",body); Sleep(150); CastLog("Enviando SOAP Play"); Soap(ctrl,"Play",play); ok=true;
-        std::thread([ctrl, body, play]() {
-          while (g_castActive.load()) {
-            for (int w = 0; w < 52 && g_castActive.load(); ++w) Sleep(1000);
-            if (!g_castActive.load()) break;
-            CastLog("Renovando bucle en TV (SetAVTransportURI + Play)");
-            Soap(ctrl, "SetAVTransportURI", body); Sleep(150); Soap(ctrl, "Play", play);
-          }
-        }).detach();
-      } closesocket(u); if(ok) break;
+    if (g_castGen.load() != myGen) return;
+
+    std::string mime, ext;
+    { std::lock_guard<std::mutex> lk(g_mtx); mime = g_mediaMime; ext = g_mediaExt; }
+
+    std::string my = tf.empty() ? "" : LocalIp(tf);
+    CheckCastRequirements(tf, my);
+    if (my.empty()) {
+      CastLog("[ERROR] No se pudo obtener IP local para llegar a " + tf);
+      return;
+    }
+
+    std::string mu = "http://" + my + ":18923/" + ext;
+    std::wstring dir = ExeDir();
+    std::wstring adb = dir + L"adb.exe";
+    bool hasAdb = (GetFileAttributesW(adb.c_str()) != INVALID_FILE_ATTRIBUTES);
+
+    // 1. VIA DIRECTA ADB (Fire OS / Android TV): abre el video/imagen encima de TDT/HDMI al instante
+    if (hasAdb && !tf.empty()) {
+      std::wstring wIp = ToW(tf);
+      g_lastAdbIp = tf;
+      std::string cRes = RunAdbCapture(adb, L"connect " + wIp + L":5555");
+      CastLog("[ADB] connect -> " + cRes);
+      RunAdbCapture(adb, L"-s " + wIp + L":5555 shell input keyevent KEYCODE_WAKEUP");
+      std::wstring wMime = ToW(mime);
+      std::string vRes = RunAdbCapture(adb, L"-s " + wIp + L":5555 shell am start -a android.intent.action.VIEW -d \"" + ToW(mu) + L"\" -t \"" + wMime + L"\"");
+      CastLog("[ADB] Reproduciendo en TV -> " + mu + " | " + vRes);
+
+      std::thread([adb, wIp, mu, wMime, myGen]() {
+        while (g_castActive.load() && g_castGen.load() == myGen) {
+          for (int w = 0; w < 52 && g_castActive.load() && g_castGen.load() == myGen; ++w) Sleep(1000);
+          if (!g_castActive.load() || g_castGen.load() != myGen) break;
+          CastLog("[ADB] Renovando bucle de alarma en TV");
+          RunAdbCapture(adb, L"-s " + wIp + L":5555 shell am start -a android.intent.action.VIEW -d \"" + ToW(mu) + L"\" -t \"" + wMime + L"\"");
+        }
+      }).detach();
+      return;
+    }
+
+    // 2. VIA DLNA / UPnP (Smart TVs sin ADB)
+    std::string uCls = (mime == "video/mp4") ? "object.item.videoItem" : "object.item.imageItem.photo";
+    for (int tryN = 0; tryN < 8 && g_castGen.load() == myGen; ++tryN) {
+      if (tryN > 0) Sleep(3000);
+      SOCKET u = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+      if (u == INVALID_SOCKET) continue;
+      DWORD to = 2000; setsockopt(u, SOL_SOCKET, SO_RCVTIMEO, (char*)&to, sizeof(to));
+      sockaddr_in la = { AF_INET }; la.sin_addr.s_addr = inet_addr(my.c_str());
+      bind(u, (sockaddr*)&la, sizeof(la));
+
+      std::string q = "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\nST: urn:schemas-upnp-org:service:AVTransport:1\r\n\r\n";
+      sockaddr_in d = { AF_INET, htons(1900) }; d.sin_addr.s_addr = inet_addr("239.255.255.250");
+      sendto(u, q.c_str(), (int)q.size(), 0, (sockaddr*)&d, sizeof(d));
+      if (!tf.empty()) { d.sin_addr.s_addr = inet_addr(tf.c_str()); sendto(u, q.c_str(), (int)q.size(), 0, (sockaddr*)&d, sizeof(d)); }
+
+      std::set<std::string> seen; std::vector<char> b(2048, 0); sockaddr_in sr = {}; int sl = sizeof(sr);
+      bool ok = false; ULONGLONG t0 = GetTickCount64();
+      while (GetTickCount64() - t0 < 2200) {
+        int r = recvfrom(u, b.data(), 2047, 0, (sockaddr*)&sr, &sl); if (r <= 0) break;
+        std::string pkt(b.data(), r), ip = inet_ntoa(sr.sin_addr);
+        if (!tf.empty() && ip != tf) continue;
+        size_t lp = Low(pkt).find("location:"); if (lp == std::string::npos) continue;
+        size_t eol = pkt.find("\r\n", lp); std::string loc = pkt.substr(lp + 9, (eol == std::string::npos ? pkt.size() : eol) - (lp + 9));
+        while (!loc.empty() && (loc.front() == ' ' || loc.front() == '\t')) loc.erase(0, 1);
+        if (!seen.insert(loc).second) continue;
+        std::string xml = HttpGet(loc), ctrl = GetCtrlUrl(loc, xml); if (ctrl.empty()) continue;
+
+        CastLog("SSDP OK -> controlURL: " + ctrl);
+        std::string didl = "&lt;DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" xmlns:dc=\"http://purl.org\" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\"&gt;&lt;item id=\"0\" parentID=\"-1\" restricted=\"1\"&gt;&lt;dc:title&gt;Alarma&lt;/dc:title&gt;&lt;upnp:class&gt;" + uCls + "&lt;/upnp:class&gt;&lt;res protocolInfo=\"http-get:*:" + mime + ":DLNA.ORG_OP=01;DLNA.ORG_FLAGS=01700000000000000000000000000000\"&gt;" + mu + "&lt;/res&gt;&lt;/item&gt;&lt;/DIDL-Lite&gt;";
+        std::string body = "<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"http://xmlsoap.org\" s:encodingStyle=\"http://xmlsoap.org\"><s:Body><u:SetAVTransportURI xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><InstanceID>0</InstanceID><CurrentURI>" + mu + "</CurrentURI><CurrentURIMetaData>" + didl + "</CurrentURIMetaData></u:SetAVTransportURI></s:Body></s:Envelope>";
+        std::string play = "<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"http://xmlsoap.org\" s:encodingStyle=\"http://xmlsoap.org\"><s:Body><u:Play xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><InstanceID>0</InstanceID><Speed>1</Speed></u:Play></s:Body></s:Envelope>";
+        g_ctrl = ctrl; Soap(ctrl, "SetAVTransportURI", body); Sleep(150); Soap(ctrl, "Play", play); ok = true;
+      }
+      closesocket(u);
+      if (ok) break;
     }
   }).detach();
 }
@@ -401,5 +432,6 @@ void CastCustomImageToTv(const std::wstring& imgPath, const std::wstring& titleT
     }
   }).detach();
 }
+
 
 

@@ -228,7 +228,7 @@ void StartDlnaCast(int idx, const std::wstring& txt, const std::wstring& tgt) {
     BuildMediaPayload(idx, txt);
     std::string mime, ext; { std::lock_guard<std::mutex> lk(g_mtx); mime=g_mediaMime; ext=g_mediaExt; }
     std::string uCls = (mime=="video/mp4") ? "object.item.videoItem" : "object.item.imageItem.photo";
-    for(int tryN=0; tryN<3; ++tryN){
+    for(int tryN=0; tryN<10; ++tryN){
       if(tryN>0) Sleep(3500);
       SOCKET u=socket(AF_INET,SOCK_DGRAM,IPPROTO_UDP); if(u==INVALID_SOCKET) continue;
       DWORD to=2000; setsockopt(u,SOL_SOCKET,SO_RCVTIMEO,(char*)&to,sizeof(to));
@@ -285,6 +285,7 @@ void StopDlnaCast() {
   st+="<u:Stop xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><InstanceID>0</InstanceID></u:Stop></s:Body></s:Envelope>";
   Soap(g_ctrl,"Stop",st); g_ctrl.clear();
 }
+
 
 
 

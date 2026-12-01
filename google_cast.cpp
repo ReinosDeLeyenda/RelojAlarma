@@ -152,7 +152,7 @@ struct TlsCastConn {
     sockaddr_in a = { AF_INET, htons(8009) }; a.sin_addr.s_addr = inet_addr(ip.c_str());
     if (connect(s, (sockaddr*)&a, sizeof(a)) != 0) return false;
     SCHANNEL_CRED sc = { SCHANNEL_CRED_VERSION };
-    sc.dwFlags = SCH_CRED_NO_DEFAULT_CREDS | SCH_CRED_MANUAL_CRED_VALIDATION;
+    sc.dwFlags = SCH_CRED_NO_DEFAULT_CREDS | SCH_CRED_MANUAL_CRED_VALIDATION; sc.grbitEnabledProtocols = SP_PROT_TLS1_2_CLIENT;
     if (AcquireCredentialsHandleW(0, (LPWSTR)UNISP_NAME_W, SECPKG_CRED_OUTBOUND, 0, &sc, 0, 0, &cred, 0) != SEC_E_OK) return false;
     DWORD flg = ISC_REQ_SEQUENCE_DETECT | ISC_REQ_REPLAY_DETECT | ISC_REQ_CONFIDENTIALITY | ISC_REQ_ALLOCATE_MEMORY | ISC_REQ_STREAM | ISC_REQ_MANUAL_CRED_VALIDATION;
     SecBuffer ob = { 0, SECBUFFER_TOKEN, 0 }; SecBufferDesc obd = { SECBUFFER_VERSION, 1, &ob };
@@ -172,7 +172,7 @@ struct TlsCastConn {
       if (ib[1].BufferType == SECBUFFER_EXTRA) rx.erase(rx.begin(), rx.end() - ib[1].cbBuffer);
       else if (st != SEC_E_INCOMPLETE_MESSAGE) rx.clear();
     }
-    if (st != SEC_E_OK) return false;
+    if (st != SEC_E_OK) { char eb[64]; sprintf_s(eb,"TLS status=0x%08X",(unsigned int)st); GcLog(eb); return false; }
     QueryContextAttributesW(&ctx, SECPKG_ATTR_STREAM_SIZES, &sz); ok = true; return true;
   }
   void Send(const std::vector<uint8_t>& data) {
@@ -226,3 +226,4 @@ void StopGoogleCast() {
     Sleep(400);
   }).detach();
 }
+

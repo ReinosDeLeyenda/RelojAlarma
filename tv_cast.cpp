@@ -5,6 +5,8 @@
 #include "tv_cast.h"
 #include "alarm_manager.h"
 #include <objidl.h>
+#include <uiautomation.h>
+#pragma comment(lib, "oleaut32.lib")
 #include <ole2.h>
 #include <gdiplus.h>
 #pragma comment(lib, "ole32.lib")
@@ -16,11 +18,14 @@
 #include <sstream>
 #include <algorithm>
 #include <cstdio>
+#include <shellapi.h>
+#pragma comment(lib, "shell32.lib")
 
 #pragma comment(lib, "ws2_32.lib")
 #pragma comment(lib, "gdiplus.lib")
 
 bool optTvEnabled = false;
+std::wstring optTvName = L"";
 std::vector<std::wstring> optTvMacs;
 
 static bool serverRunning = false;
@@ -538,6 +543,89 @@ static void DiscoverAndCastImageToLanTvs(const std::string& jpgUrl) {
     WSACleanup();
 }
 
+static void AutoSelectMiracastDeviceAndPressEnter(const std::wstring& targetTvName) {
+    CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    IUIAutomation* pUia = nullptr;
+    if (SUCCEEDED(CoCreateInstance(CLSID_CUIAutomation, nullptr, CLSCTX_INPROC_SERVER, IID_IUIAutomation, (void**)&pUia)) && pUia) {
+        std::wstring needle = targetTvName;
+        for (auto& ch : needle) ch = towlower(ch);
+
+        // Reintentar durante ~10 segundos mientras Windows descubre la TV inalámbrica
+        for (int attempt = 0; attempt < 10; ++attempt) {
+            Sleep(1000);
+            IUIAutomationElement* pRoot = nullptr;
+            if (FAILED(pUia->GetRootElement(&pRoot)) || !pRoot) continue;
+
+            // Buscar elementos de tipo ListItem en la ventana activa de Conectar / Proyectar
+            VARIANT varType;
+            varType.vt = VT_I4;
+            varType.lVal = UIA_ListItemControlTypeId;
+            IUIAutomationCondition* pCond = nullptr;
+            pUia->CreatePropertyCondition(UIA_ControlTypePropertyId, varType, &pCond);
+
+            IUIAutomationElementArray* pFound = nullptr;
+            if (pCond && SUCCEEDED(pRoot->FindAll(TreeScope_Descendants, pCond, &pFound)) && pFound) {
+                int len = 0;
+                pFound->get_Length(&len);
+                bool clicked = false;
+                for (int i = 0; i < len; ++i) {
+                    IUIAutomationElement* pEl = nullptr;
+                    if (SUCCEEDED(pFound->GetElement(i, &pEl)) && pEl) {
+                        BSTR bName = nullptr;
+                        if (SUCCEEDED(pEl->get_CurrentName(&bName)) && bName) {
+                            std::wstring itemName(bName);
+                            SysFreeString(bName);
+                            std::wstring itemLower = itemName;
+                            for (auto& ch : itemLower) ch = towlower(ch);
+
+                            // Filtrar elementos del sistema y quedarse con TVs o coincidencia con optTvName
+                            bool isTvMatch = (!needle.empty() && itemLower.find(needle) != std::wstring::npos);
+                            bool isAnyWirelessDisplay = (needle.empty() &&
+                                (itemLower.find(L"tv") != std::wstring::npos ||
+                                 itemLower.find(L"xiaomi") != std::wstring::npos ||
+                                 itemLower.find(L"fire") != std::wstring::npos ||
+                                 itemLower.find(L"samsung") != std::wstring::npos ||
+                                 itemLower.find(L"lg") != std::wstring::npos ||
+                                 itemLower.find(L"bravia") != std::wstring::npos ||
+                                 itemLower.find(L"pantalla") != std::wstring::npos));
+
+                            if (isTvMatch || isAnyWirelessDisplay) {
+                                pEl->SetFocus();
+                                Sleep(150);
+                                IUIAutomationInvokePattern* pInv = nullptr;
+                                if (SUCCEEDED(pEl->GetCurrentPatternAs(UIA_InvokePatternId, IID_IUIAutomationInvokePattern, (void**)&pInv)) && pInv) {
+                                    pInv->Invoke();
+                                    pInv->Release();
+                                }
+                                // Enviar pulsación real de tecla ENTER por si el elemento requiere confirmación
+                                INPUT inputs[2] = {};
+                                inputs[0].type = INPUT_KEYBOARD;
+                                inputs[0].ki.wVk = VK_RETURN;
+                                inputs[1].type = INPUT_KEYBOARD;
+                                inputs[1].ki.wVk = VK_RETURN;
+                                inputs[1].ki.dwFlags = KEYEVENTF_KEYUP;
+                                SendInput(2, inputs, sizeof(INPUT));
+                                clicked = true;
+                            }
+                        }
+                        pEl->Release();
+                        if (clicked) break;
+                    }
+                }
+                pFound->Release();
+                if (clicked) {
+                    if (pCond) pCond->Release();
+                    pRoot->Release();
+                    break;
+                }
+            }
+            if (pCond) pCond->Release();
+            pRoot->Release();
+        }
+        pUia->Release();
+    }
+    CoUninitialize();
+}
 void TriggerTvAlarmCast(int alarmIndex, const std::wstring& alertText) {
     if (!optTvEnabled) return;
 
@@ -550,6 +638,10 @@ void TriggerTvAlarmCast(int alarmIndex, const std::wstring& alertText) {
     }
 
     SendWakeOnLanAll();
+    // Abrir proyección inalámbrica nativa de Windows (Miracast - compatible con Xiaomi Fire TV sin modo desarrollador)
+    ShellExecuteW(NULL, L"open", L"ms-settings-connectabledevices:devicediscovery", NULL, NULL, SW_SHOWNORMAL);
+    std::wstring savedName = optTvName;
+    std::thread([savedName]() { AutoSelectMiracastDeviceAndPressEnter(savedName); }).detach();
     RenderAlarmToJpegBytes(alarmIndex, alertText);
     BuildAlarmHtmlPage(alarmIndex, alertText);
     EnsureTvHttpServer();

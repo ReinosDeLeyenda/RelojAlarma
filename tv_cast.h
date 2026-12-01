@@ -4,6 +4,7 @@
 #include <vector>
 
 extern bool optTvEnabled;
+extern std::wstring optTvName;
 extern std::vector<std::wstring> optTvMacs;
 
 void SendWakeOnLan(const std::wstring& macStr);

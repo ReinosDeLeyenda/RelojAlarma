@@ -20,6 +20,7 @@ static HWND hChkStartMin = NULL;
 static HWND hChkMinTray = NULL;
 static HWND hLblFontName = NULL;
 static HWND hChkTvEn = NULL;
+static HWND hEditTvName = NULL;
 static HWND hEditTvMac = NULL;
 static HWND hListTvMacs = NULL;
 
@@ -35,6 +36,7 @@ static HWND hListTvMacs = NULL;
 #define ID_OPT_TVTEST    811
 #define ID_OPT_TVADD     812
 #define ID_OPT_TVDEL     813
+#define ID_OPT_TVNAME    814
 
 static const wchar_t* REG_RUN_PATH = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 static const wchar_t* REG_APP_NAME = L"RelojAlarmaDigital";
@@ -123,42 +125,49 @@ static LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPAR
         SendMessageW(hChkTvEn, WM_SETFONT, (WPARAM)hFont, TRUE);
         SendMessageW(hChkTvEn, BM_SETCHECK, optTvEnabled ? BST_CHECKED : BST_UNCHECKED, 0);
 
-        HWND lMac = CreateWindowW(L"STATIC", L"MAC TV:", WS_VISIBLE | WS_CHILD, 20, 190, 68, 22, hwnd, NULL, NULL, NULL);
+        HWND lTvN = CreateWindowW(L"STATIC", L"Nombre TV:", WS_VISIBLE | WS_CHILD, 20, 190, 92, 22, hwnd, NULL, NULL, NULL);
+        SendMessageW(lTvN, WM_SETFONT, (WPARAM)hFont, TRUE);
+
+        hEditTvName = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", optTvName.c_str(),
+            WS_VISIBLE | WS_CHILD | ES_AUTOHSCROLL, 116, 187, 306, 26, hwnd, (HMENU)ID_OPT_TVNAME, NULL, NULL);
+        SendMessageW(hEditTvName, WM_SETFONT, (WPARAM)hFont, TRUE);
+
+        HWND lMac = CreateWindowW(L"STATIC", L"MAC TV:", WS_VISIBLE | WS_CHILD, 20, 224, 68, 22, hwnd, NULL, NULL, NULL);
         SendMessageW(lMac, WM_SETFONT, (WPARAM)hFont, TRUE);
 
         hEditTvMac = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"",
-            WS_VISIBLE | WS_CHILD | ES_AUTOHSCROLL, 92, 187, 225, 26, hwnd, (HMENU)ID_OPT_TVMAC, NULL, NULL);
+            WS_VISIBLE | WS_CHILD | ES_AUTOHSCROLL, 92, 221, 225, 26, hwnd, (HMENU)ID_OPT_TVMAC, NULL, NULL);
         SendMessageW(hEditTvMac, WM_SETFONT, (WPARAM)hFont, TRUE);
 
         HWND hBtnTvAdd = CreateWindowW(L"BUTTON", L"+ A\u00F1adir TV",
-            WS_VISIBLE | WS_CHILD, 324, 187, 98, 26, hwnd, (HMENU)ID_OPT_TVADD, NULL, NULL);
+            WS_VISIBLE | WS_CHILD, 324, 221, 98, 26, hwnd, (HMENU)ID_OPT_TVADD, NULL, NULL);
         SendMessageW(hBtnTvAdd, WM_SETFONT, (WPARAM)hFont, TRUE);
 
         hListTvMacs = CreateWindowExW(WS_EX_CLIENTEDGE, L"LISTBOX", L"",
             WS_VISIBLE | WS_CHILD | LBS_NOTIFY | WS_VSCROLL,
-            20, 220, 402, 72, hwnd, NULL, NULL, NULL);
+            20, 254, 402, 72, hwnd, NULL, NULL, NULL);
         SendMessageW(hListTvMacs, WM_SETFONT, (WPARAM)hFont, TRUE);
         RefreshTvMacList();
 
         HWND hBtnTvDel = CreateWindowW(L"BUTTON", L"Quitar TV",
-            WS_VISIBLE | WS_CHILD, 20, 298, 130, 28, hwnd, (HMENU)ID_OPT_TVDEL, NULL, NULL);
+            WS_VISIBLE | WS_CHILD, 20, 332, 130, 28, hwnd, (HMENU)ID_OPT_TVDEL, NULL, NULL);
         SendMessageW(hBtnTvDel, WM_SETFONT, (WPARAM)hFont, TRUE);
 
         HWND hBtnTvTest = CreateWindowW(L"BUTTON", L"Probar Encender Todas (WOL)",
-            WS_VISIBLE | WS_CHILD, 158, 298, 264, 28, hwnd, (HMENU)ID_OPT_TVTEST, NULL, NULL);
+            WS_VISIBLE | WS_CHILD, 158, 332, 264, 28, hwnd, (HMENU)ID_OPT_TVTEST, NULL, NULL);
         SendMessageW(hBtnTvTest, WM_SETFONT, (WPARAM)hFont, TRUE);
 
         HWND hBtnExp = CreateWindowW(L"BUTTON", L"Exportar JSON...",
-            WS_VISIBLE | WS_CHILD, 20, 340, 194, 28, hwnd, (HMENU)ID_OPT_EXPJSON, NULL, NULL);
+            WS_VISIBLE | WS_CHILD, 20, 374, 194, 28, hwnd, (HMENU)ID_OPT_EXPJSON, NULL, NULL);
         SendMessageW(hBtnExp, WM_SETFONT, (WPARAM)hFont, TRUE);
 
         HWND hBtnImp = CreateWindowW(L"BUTTON", L"Importar JSON...",
-            WS_VISIBLE | WS_CHILD, 228, 340, 194, 28, hwnd, (HMENU)ID_OPT_IMPJSON, NULL, NULL);
+            WS_VISIBLE | WS_CHILD, 228, 374, 194, 28, hwnd, (HMENU)ID_OPT_IMPJSON, NULL, NULL);
         SendMessageW(hBtnImp, WM_SETFONT, (WPARAM)hFont, TRUE);
 
         HWND hBtnSave = CreateWindowW(L"BUTTON", L"Guardar Opciones",
             WS_VISIBLE | WS_CHILD,
-            145, 384, 160, 34, hwnd, (HMENU)ID_OPT_SAVE, NULL, NULL);
+            145, 418, 160, 34, hwnd, (HMENU)ID_OPT_SAVE, NULL, NULL);
         SendMessageW(hBtnSave, WM_SETFONT, (WPARAM)hFont, TRUE);
         break;
     }
@@ -229,6 +238,7 @@ static LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPAR
             optStartMinimized = (SendMessageW(hChkStartMin, BM_GETCHECK, 0, 0) == BST_CHECKED);
             optMinimizeToTray = (SendMessageW(hChkMinTray, BM_GETCHECK, 0, 0) == BST_CHECKED);
             optTvEnabled = (SendMessageW(hChkTvEn, BM_GETCHECK, 0, 0) == BST_CHECKED);
+            wchar_t bTvN[128] = {}; GetWindowTextW(hEditTvName, bTvN, 128); optTvName = bTvN;
 
             SetAutoStartEnabled(autoRun);
             SaveOptionsToFile();
@@ -265,7 +275,7 @@ void OpenOptionsWindow(HWND parent) {
     if (!hOptWnd) {
         hOptWnd = CreateWindowExW(0, L"OptionsWindowClass", L"Opciones del Reloj",
             WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU,
-            CW_USEDEFAULT, CW_USEDEFAULT, 460, 475, NULL, NULL, GetModuleHandle(NULL), NULL);
+            CW_USEDEFAULT, CW_USEDEFAULT, 460, 515, NULL, NULL, GetModuleHandle(NULL), NULL);
         ShowWindow(hOptWnd, SW_SHOW);
     } else {
         SetForegroundWindow(hOptWnd);

@@ -60,7 +60,7 @@ static void RunHttp() {
           else {
             CastLog("[HTTP] Sirviendo alarm.html a Amazon Silk");
             std::string mediaTag = !mp4.empty()
-              ? "<video id=\"v\" src=\"/alarm.mp4\" poster=\"/alarm.jpg\" autoplay loop playsinline style=\"width:100vw;height:100vh;object-fit:contain;background:#000\"></video><script>var v=document.getElementById(\"v\");v.play().catch(function(){});document.addEventListener(\"click\",function(){v.muted=false;v.play();});</script>"
+              ? "<video id=\"v\" src=\"/alarm.mp4\" poster=\"/alarm.jpg\" autoplay loop playsinline style=\"width:100vw;height:100vh;object-fit:contain;background:#000\"></video><script>var v=document.getElementById(\"v\");v.play().catch(function(){});document.addEventListener(\"click\",function(){v.muted=false;v.play();try{var c=new(window.AudioContext||window.webkitAudioContext)();setInterval(function(){var o=c.createOscillator(),g=c.createGain();o.frequency.value=880;o.connect(g);g.connect(c.destination);o.start();g.gain.exponentialRampToValueAtTime(0.001,c.currentTime+0.35);o.stop(c.currentTime+0.36);},700);}catch(e){}});</script>"
               : "<img src=\"/alarm.jpg\" style=\"width:100vw;height:100vh;object-fit:contain\" />";
             std::string html = "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>html,body{margin:0;padding:0;width:100%;height:100%;background:#111;overflow:hidden}</style></head><body>" + mediaTag + "</body></html>";
             std::string h = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\nContent-Length: " + std::to_string(html.size()) + "\r\nConnection: close\r\n\r\n";
@@ -171,7 +171,7 @@ static void SendToTvByMethod(const std::string& tvIp, int gen) {
     CastLog("[ADB] Abriendo AirScreen en primer plano..."); RunAdb(adb, L"-s " + wIp + L":5555 shell am start -n com.ionitech.airscreen/.ui.MainActivity");
     Sleep(900);
   }
-  std::string mu = "http://" + my + ":18923/alarm.mp4"; CastLog("[DLNA] Buscando AVTransport en " + tvIp + " (metodo=" + std::to_string(m) + ")"); CastLog("[DLNA] Buscando receptor AVTransport en " + tvIp + " (metodo=" + std::to_string(m) + ")");
+  std::string mu = "http://" + my + ":18923/alarm.mp4";  CastLog("[DLNA] Buscando receptor AVTransport en " + tvIp + " (metodo=" + std::to_string(m) + ")");
   for (int tryN = 0; tryN < 6 && g_castGen.load() == gen; ++tryN) {
     if (tryN > 0) Sleep(2500);
     SOCKET u = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP); if (u == INVALID_SOCKET) continue;
@@ -185,8 +185,8 @@ static void SendToTvByMethod(const std::string& tvIp, int gen) {
     d.sin_addr.s_addr = inet_addr(tvIp.c_str());
     sendto(u, q.c_str(), (int)q.size(), 0, (sockaddr*)&d, sizeof(d));
     std::vector<char> b(2048, 0); sockaddr_in sr = {}; int sl = sizeof(sr); bool ok = false;
-    while (recvfrom(u, b.data(), 2047, 0, (sockaddr*)&sr, &sl) > 0) {
-      std::string pkt(b.data(), sl), ip = inet_ntoa(sr.sin_addr); if (ip != tvIp) continue;
+    int r = 0; while ((r = recvfrom(u, b.data(), 2047, 0, (sockaddr*)&sr, &sl)) > 0) {
+      std::string pkt(b.data(), r), ip = inet_ntoa(sr.sin_addr); if (ip != tvIp) continue;
       size_t lp = Low(pkt).find("location:"); if (lp == std::string::npos) continue;
       size_t eol = pkt.find("\r\n", lp); std::string loc = pkt.substr(lp + 9, (eol == std::string::npos ? pkt.size() : eol) - (lp + 9));
       while (!loc.empty() && (loc.front() == ' ' || loc.front() == '\t')) loc.erase(0, 1);
@@ -288,8 +288,11 @@ void StopDlnaCast() {
   if (optTvMethod == 3) {
     RunAdb(adb, L"-s " + wIp + L":5555 shell am force-stop com.amazon.cloud9");
   }
-  RunAdb(adb, L"-s " + wIp + L":5555 shell input keyevent KEYCODE_BACK");
+  // Volver a la entrada de television (TDT) dejando AirScreen activo en segundo plano
+  RunAdb(adb, L"-s " + wIp + L":5555 shell input keyevent 170");
 }
+
+
 
 
 

@@ -158,7 +158,15 @@ std::vector<SmartTvDevice> DiscoverSmartTvs(int timeoutMs) {
     sockaddr_in d = { AF_INET, htons(1900) };
     d.sin_addr.s_addr = inet_addr("239.255.255.250");
     const char* q = "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\nST: ssdp:all\r\n\r\n";
-    sendto(ssdp, q, (int)strlen(q), 0, (sockaddr*)&d, sizeof(d));
+    ULONG bl2=15000; std::vector<BYTE> bf2(bl2); auto pA2=(PIP_ADAPTER_INFO)bf2.data();
+    if (GetAdaptersInfo(pA2,&bl2)==ERROR_BUFFER_OVERFLOW) { bf2.resize(bl2); pA2=(PIP_ADAPTER_INFO)bf2.data(); }
+    if (GetAdaptersInfo(pA2,&bl2)==NO_ERROR) for (auto p=pA2;p;p=p->Next) {
+      ULONG lip = inet_addr(p->IpAddressList.IpAddress.String);
+      if (lip != INADDR_NONE && lip != 0) {
+        setsockopt(ssdp, IPPROTO_IP, IP_MULTICAST_IF, (char*)&lip, sizeof(lip));
+        sendto(ssdp, q, (int)strlen(q), 0, (sockaddr*)&d, sizeof(d));
+      }
+    }
     std::vector<char> buf(2048, 0); sockaddr_in src = {}; int sl = sizeof(src);
     ULONGLONG t0 = GetTickCount64();
     while (GetTickCount64() - t0 < (ULONGLONG)timeoutMs) {
@@ -237,3 +245,4 @@ std::vector<SmartTvDevice> DiscoverSmartTvs(int timeoutMs) {
   }
   return res;
 }
+

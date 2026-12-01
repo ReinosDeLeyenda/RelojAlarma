@@ -211,6 +211,46 @@ static void Soap(const std::string& url, const std::string& act, const std::stri
     } WinHttpCloseHandle(c);
   } WinHttpCloseHandle(s);
 }
+static void FocusAirScreenOnTv(const std::string& ip) {
+  // 1. Intento sin ADB via puerto DIAL/Cast 8008
+  std::wstring h = ToW(ip);
+  HINTERNET s = WinHttpOpen(L"DialWake/1.0", 1, 0, 0, 0);
+  if (s) {
+    WinHttpSetTimeouts(s, 800, 800, 800, 800);
+    HINTERNET c = WinHttpConnect(s, h.c_str(), 8008, 0);
+    if (c) {
+      HINTERNET r = WinHttpOpenRequest(c, L"POST", L"/apps/ChromeCast", 0, 0, 0, 0);
+      if (r) { WinHttpSendRequest(r, 0, 0, 0, 0, 0, 0); WinHttpReceiveResponse(r, 0); WinHttpCloseHandle(r); }
+      WinHttpCloseHandle(c);
+    }
+    WinHttpCloseHandle(s);
+  }
+  // 2. Si adb.exe esta disponible, fuerza abrir AirScreen encima de la TDT/HDMI
+  std::wstring dir = ExeDir();
+  std::wstring adbExe = (GetFileAttributesW((dir + L"adb.exe").c_str()) != INVALID_FILE_ATTRIBUTES) ? (dir + L"adb.exe") : L"";
+  if (adbExe.empty()) {
+    wchar_t pBuf[MAX_PATH] = L"";
+    if (SearchPathW(NULL, L"adb.exe", NULL, MAX_PATH, pBuf, NULL) > 0) adbExe = pBuf;
+  }
+  if (!adbExe.empty()) {
+    CastLog("[ADB] Lanzando AirScreen en primer plano en " + ip);
+    auto runAdb = [&](const std::wstring& args) {
+      std::wstring cmd = L"\"" + adbExe + L"\" " + args;
+      std::vector<wchar_t> cb(cmd.begin(), cmd.end()); cb.push_back(0);
+      STARTUPINFOW si = { sizeof(si) }; si.dwFlags = STARTF_USESHOWWINDOW; si.wShowWindow = SW_HIDE;
+      PROCESS_INFORMATION pi = {};
+      if (CreateProcessW(0, cb.data(), 0, 0, FALSE, CREATE_NO_WINDOW, 0, 0, &si, &pi)) {
+        WaitForSingleObject(pi.hProcess, 2500); CloseHandle(pi.hProcess); CloseHandle(pi.hThread);
+      }
+    };
+    std::wstring wIp = ToW(ip);
+    runAdb(L"connect " + wIp + L":5555");
+    runAdb(L"-s " + wIp + L":5555 shell monkey -p com.ionitech.airscreen -c android.intent.category.LAUNCHER 1");
+    Sleep(1200);
+  } else {
+    CastLog("[REQ AVISO] adb.exe no encontrado. Si la TV esta en la TDT/HDMI, Fire OS no abrira AirScreen automaticamente sin adb.exe.");
+  }
+}
 static std::string GetCtrlUrl(const std::string& loc, const std::string& xml) {
   size_t sp=xml.find("AVTransport:1"); if(sp==std::string::npos) return "";
   size_t cp=xml.find("<controlURL>",sp); if(cp==std::string::npos) return ""; cp+=12;
@@ -263,7 +303,7 @@ void StartDlnaCast(int idx, const std::wstring& txt, const std::wstring& tgt) {
         play+="s:encodingStyle=\"http://xmlsoap.org\"><s:Body>";
         play+="<u:Play xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><InstanceID>0</InstanceID><Speed>1</Speed></u:Play>";
         play+="</s:Body></s:Envelope>";
-        g_ctrl=ctrl; CastLog("Enviando SOAP SetAVTransportURI -> " + mu); Soap(ctrl,"SetAVTransportURI",body); Sleep(150); CastLog("Enviando SOAP Play"); Soap(ctrl,"Play",play); ok=true;
+        FocusAirScreenOnTv(ip); g_ctrl=ctrl; CastLog("Enviando SOAP SetAVTransportURI -> " + mu); Soap(ctrl,"SetAVTransportURI",body); Sleep(150); CastLog("Enviando SOAP Play"); Soap(ctrl,"Play",play); ok=true;
         std::thread([ctrl, body, play]() {
           while (g_castActive.load()) {
             for (int w = 0; w < 52 && g_castActive.load(); ++w) Sleep(1000);
@@ -285,6 +325,7 @@ void StopDlnaCast() {
   st+="<u:Stop xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><InstanceID>0</InstanceID></u:Stop></s:Body></s:Envelope>";
   Soap(g_ctrl,"Stop",st); g_ctrl.clear();
 }
+
 
 
 

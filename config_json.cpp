@@ -81,8 +81,7 @@ void SaveAllToJsonFile(const std::wstring& customPath) {
     f << "    \"minimizeToTray\": " << (optMinimizeToTray ? "true" : "false") << ",\n";
     f << "    \"fontName\": " << JsonEscape(currentFontName) << ",\n";
     f << "    \"tvEnabled\": " << (optTvEnabled ? "true" : "false") << ",\n";
-    f << "    \"tvMac\": " << JsonEscape(optTvMac) << ",\n";
-    f << "    \"tvIp\": " << JsonEscape(optTvIp) << "\n";
+    f << "    \"tvMac\": " << JsonEscape(optTvMac) << "\n";
     f << "  },\n";
     f << "  \"pharmacies\": {\n";
     f << "    \"favorite\": " << JsonEscape(favPharmacy) << ",\n";
@@ -298,7 +297,6 @@ bool LoadAllFromJsonFile(const std::wstring& customPath) {
                     else if (ok == L"fontName") currentFontName = ParseJsonString(s, i);
                     else if (ok == L"tvEnabled") optTvEnabled = ParseJsonBool(s, i, false);
                     else if (ok == L"tvMac") optTvMac = ParseJsonString(s, i);
-                    else if (ok == L"tvIp") optTvIp = ParseJsonString(s, i);
                 }
             }
         } else if (key == L"pharmacies") {

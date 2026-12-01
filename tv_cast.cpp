@@ -1,11 +1,12 @@
 #define WIN32_LEAN_AND_MEAN
+#define _WINSOCK_DEPRECATED_NO_WARNINGS
 #include <winsock2.h>
 #include <ws2tcpip.h>
-#define _WINSOCK_DEPRECATED_NO_WARNINGS
 #include "tv_cast.h"
 #include "alarm_manager.h"
 #include <thread>
 #include <vector>
+#include <set>
 #include <fstream>
 #include <sstream>
 #include <cstdio>
@@ -14,7 +15,6 @@
 
 bool optTvEnabled = false;
 std::wstring optTvMac = L"";
-std::wstring optTvIp = L"";
 
 static bool serverRunning = false;
 static std::string currentAlarmHtml = "";
@@ -153,6 +153,74 @@ static void EnsureTvHttpServer() {
     }).detach();
 }
 
+static void DiscoverAndCastToLanTvs(const std::string& targetUrl) {
+    WSADATA wsa;
+    if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) return;
+
+    SOCKET udp = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    if (udp == INVALID_SOCKET) { WSACleanup(); return; }
+
+    DWORD timeout = 2500;
+    setsockopt(udp, SOL_SOCKET, SO_RCVTIMEO, (char*)&timeout, sizeof(timeout));
+
+    sockaddr_in mcast = {};
+    mcast.sin_family = AF_INET;
+    mcast.sin_port = htons(1900);
+    mcast.sin_addr.s_addr = inet_addr("239.255.255.250");
+
+    const char* msearch =
+        "M-SEARCH * HTTP/1.1\r\n"
+        "HOST: 239.255.255.250:1900\r\n"
+        "MAN: \"ssdp:discover\"\r\n"
+        "MX: 2\r\n"
+        "ST: urn:schemas-upnp-org:service:AVTransport:1\r\n\r\n";
+
+    sendto(udp, msearch, (int)strlen(msearch), 0, (sockaddr*)&mcast, sizeof(mcast));
+
+    std::set<std::string> discoveredIps;
+    char buf[2048];
+    sockaddr_in sender = {};
+    int senderLen = sizeof(sender);
+
+    while (true) {
+        int r = recvfrom(udp, buf, sizeof(buf) - 1, 0, (sockaddr*)&sender, &senderLen);
+        if (r <= 0) break;
+        std::string tvIp = inet_ntoa(sender.sin_addr);
+        if (!tvIp.empty() && tvIp != "127.0.0.1") {
+            discoveredIps.insert(tvIp);
+        }
+    }
+    closesocket(udp);
+
+    int commonPorts[4] = { 9197, 7676, 8060, 52235 };
+    for (const auto& tvIpStr : discoveredIps) {
+        for (int port : commonPorts) {
+            SOCKET s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+            sockaddr_in sa = {};
+            sa.sin_family = AF_INET;
+            sa.sin_port = htons((u_short)port);
+            sa.sin_addr.s_addr = inet_addr(tvIpStr.c_str());
+            if (connect(s, (sockaddr*)&sa, sizeof(sa)) == 0) {
+                std::string soap =
+                    "<?xml version=\"1.0\" encoding=\"utf-8\"?>"
+                    "<s:Envelope xmlns:s=\"http://xmlsoap.org\" s:encodingStyle=\"http://xmlsoap.org\">"
+                    "<s:Body><u:SetAVTransportURI xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\">"
+                    "<InstanceID>0</InstanceID><CurrentURI>" + targetUrl + "</CurrentURI><CurrentURIMetaData></CurrentURIMetaData>"
+                    "</u:SetAVTransportURI></s:Body></s:Envelope>";
+                std::string req =
+                    "POST /upnp/control/AVTransport1 HTTP/1.1\r\n"
+                    "Host: " + tvIpStr + ":" + std::to_string(port) + "\r\n"
+                    "Content-Type: text/xml; charset=\"utf-8\"\r\n"
+                    "SOAPACTION: \"urn:schemas-upnp-org:service:AVTransport:1#SetAVTransportURI\"\r\n"
+                    "Content-Length: " + std::to_string(soap.size()) + "\r\n\r\n" + soap;
+                send(s, req.c_str(), (int)req.size(), 0);
+            }
+            closesocket(s);
+        }
+    }
+    WSACleanup();
+}
+
 void TriggerTvAlarmCast(int alarmIndex, const std::wstring& alertText) {
     if (!optTvEnabled) return;
 
@@ -185,42 +253,13 @@ void TriggerTvAlarmCast(int alarmIndex, const std::wstring& alertText) {
     currentAlarmHtml = html;
 
     std::thread([]() {
-        Sleep(2500);
+        Sleep(3000);
         WSADATA wsa;
         WSAStartup(MAKEWORD(2, 2), &wsa);
         std::string lanIp = GetLocalLanIp();
         std::string targetUrl = "http://" + lanIp + ":8765/";
         WSACleanup();
 
-        if (!optTvIp.empty()) {
-            std::string tvIpStr = WideToUtf8Tv(optTvIp);
-            int ports[3] = { 9197, 7676, 8060 };
-            for (int port : ports) {
-                WSADATA w2;
-                WSAStartup(MAKEWORD(2, 2), &w2);
-                SOCKET s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-                sockaddr_in sa = {};
-                sa.sin_family = AF_INET;
-                sa.sin_port = htons((u_short)port);
-                sa.sin_addr.s_addr = inet_addr(tvIpStr.c_str());
-                if (connect(s, (sockaddr*)&sa, sizeof(sa)) == 0) {
-                    std::string soap =
-                        "<?xml version=\"1.0\" encoding=\"utf-8\"?>"
-                        "<s:Envelope xmlns:s=\"http://xmlsoap.org\" s:encodingStyle=\"http://xmlsoap.org\">"
-                        "<s:Body><u:SetAVTransportURI xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\">"
-                        "<InstanceID>0</InstanceID><CurrentURI>" + targetUrl + "</CurrentURI><CurrentURIMetaData></CurrentURIMetaData>"
-                        "</u:SetAVTransportURI></s:Body></s:Envelope>";
-                    std::string req =
-                        "POST /upnp/control/AVTransport1 HTTP/1.1\r\n"
-                        "Host: " + tvIpStr + ":" + std::to_string(port) + "\r\n"
-                        "Content-Type: text/xml; charset=\"utf-8\"\r\n"
-                        "SOAPACTION: \"urn:schemas-upnp-org:service:AVTransport:1#SetAVTransportURI\"\r\n"
-                        "Content-Length: " + std::to_string(soap.size()) + "\r\n\r\n" + soap;
-                    send(s, req.c_str(), (int)req.size(), 0);
-                }
-                closesocket(s);
-                WSACleanup();
-            }
-        }
+        DiscoverAndCastToLanTvs(targetUrl);
     }).detach();
 }

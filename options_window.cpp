@@ -21,7 +21,6 @@ static HWND hChkMinTray = NULL;
 static HWND hLblFontName = NULL;
 static HWND hChkTvEn = NULL;
 static HWND hEditTvMac = NULL;
-static HWND hEditTvIp = NULL;
 
 #define ID_OPT_AUTOSTART 801
 #define ID_OPT_STARTMIN  802
@@ -146,7 +145,7 @@ static LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPAR
         HWND lMac = CreateWindowW(L"STATIC", L"MAC TV:", WS_VISIBLE | WS_CHILD, 20, 190, 68, 22, hwnd, NULL, NULL, NULL);
         SendMessageW(lMac, WM_SETFONT, (WPARAM)hFont, TRUE);
         hEditTvMac = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", optTvMac.c_str(),
-            WS_VISIBLE | WS_CHILD | ES_AUTOHSCROLL, 90, 187, 165, 26, hwnd, (HMENU)ID_OPT_TVMAC, NULL, NULL);
+            WS_VISIBLE | WS_CHILD | ES_AUTOHSCROLL, 95, 187, 318, 26, hwnd, (HMENU)ID_OPT_TVMAC, NULL, NULL);
         SendMessageW(hEditTvMac, WM_SETFONT, (WPARAM)hFont, TRUE);
 
         HWND lIp = CreateWindowW(L"STATIC", L"IP:", WS_VISIBLE | WS_CHILD, 262, 190, 24, 22, hwnd, NULL, NULL, NULL);
@@ -223,12 +222,10 @@ static LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPAR
             SendWakeOnLan(bMac);
             MessageBoxW(hwnd, L"Paquete Wake-on-LAN enviado a la MAC indicada.", L"TV WOL", MB_OK | MB_ICONINFORMATION);
         } else if (id == ID_OPT_SAVE) {
-            wchar_t bMac[64] = {}, bIp[64] = {};
+            wchar_t bMac[64] = {};
             GetWindowTextW(hEditTvMac, bMac, 64);
-            GetWindowTextW(hEditTvIp, bIp, 64);
             optTvEnabled = (SendMessageW(hChkTvEn, BM_GETCHECK, 0, 0) == BST_CHECKED);
             optTvMac = bMac;
-            optTvIp = bIp;
             bool autoRun = (SendMessageW(hChkAutoStart, BM_GETCHECK, 0, 0) == BST_CHECKED);
             optStartMinimized = (SendMessageW(hChkStartMin, BM_GETCHECK, 0, 0) == BST_CHECKED);
             optMinimizeToTray = (SendMessageW(hChkMinTray, BM_GETCHECK, 0, 0) == BST_CHECKED);

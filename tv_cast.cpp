@@ -1,4 +1,5 @@
-﻿#include "dlna_cast.h"
+﻿#include "google_cast.h"
+#include "dlna_cast.h"
 #define WIN32_LEAN_AND_MEAN
 #define _WINSOCK_DEPRECATED_NO_WARNINGS
 #include <winsock2.h>
@@ -27,8 +28,8 @@ void SendWakeOnLan(const std::wstring& mac) { if (!wsaInit) { WSADATA w; if (WSA
 void SendWakeOnLanAll() { for (const auto& m : optTvMacs) if (!m.empty()) for (int k=0;k<3;++k) { SendWakeOnLan(m); Sleep(40); } }
 static bool StartAp() { if (hApProc) { DWORD ec=0; if (GetExitCodeProcess(hApProc,&ec)&&ec==STILL_ACTIVE) return true; CloseHandle(hApProc); hApProc=0; if (hApIn){CloseHandle(hApIn);hApIn=0;} if (hApOut){CloseHandle(hApOut);hApOut=0;} } std::wstring ep=ExeAp(); if (GetFileAttributesW(ep.c_str())==INVALID_FILE_ATTRIBUTES) return false; SECURITY_ATTRIBUTES sa={sizeof(sa),0,TRUE}; HANDLE ir=0,iw=0,or_=0,ow=0; if (!CreatePipe(&or_,&ow,&sa,0)) return false; SetHandleInformation(or_,HANDLE_FLAG_INHERIT,0); if (!CreatePipe(&ir,&iw,&sa,0)) { CloseHandle(or_); CloseHandle(ow); return false; } SetHandleInformation(iw,HANDLE_FLAG_INHERIT,0); STARTUPINFOW si={sizeof(si)}; si.dwFlags=STARTF_USESTDHANDLES|STARTF_USESHOWWINDOW; si.wShowWindow=SW_HIDE; si.hStdInput=ir; si.hStdOutput=ow; si.hStdError=ow; PROCESS_INFORMATION pi={}; std::wstring cl=L"\""+ep+L"\" -stdio"; std::vector<wchar_t> cb(cl.begin(),cl.end()); cb.push_back(0); BOOL ok=CreateProcessW(0,cb.data(),0,0,TRUE,CREATE_NO_WINDOW,0,0,&si,&pi); CloseHandle(ir); CloseHandle(ow); if (!ok) { CloseHandle(iw); CloseHandle(or_); return false; } CloseHandle(pi.hThread); hApProc=pi.hProcess; hApIn=iw; hApOut=or_; HANDLE rc=hApOut; std::thread([rc](){ char b[1024]; DWORD n=0; while (ReadFile(rc,b,1023,&n,0)&&n>0){} }).detach(); return true; }
 static void SendCmd(const std::string& j) { std::lock_guard<std::mutex> lk(apMtx); if (!StartAp()||!hApIn) return; std::string p=j+"\n"; DWORD w=0; WriteFile(hApIn,p.c_str(),(DWORD)p.size(),&w,0); }
-void TriggerTvAlarmCast(int idx, const std::wstring& txt) { if (!optTvEnabled) return; StartDlnaCast(idx, txt, optTvName); SendWakeOnLanAll(); std::wstring tw=optTvName, pw=optTvPin; std::thread([tw,pw](){ for (int a=0;a<2;++a) { Sleep(a==0?1500:5000); uint64_t id=0; { std::lock_guard<std::mutex> lk(apMtx); id=cmdId++; } std::string tu=EscJ(ToU8(tw)), pu=EscJ(ToU8(pw)); std::string c="{\"id\":"+std::to_string(id)+",\"cmd\":\"connect\""; if (!tu.empty()) c+=",\"target\":\""+tu+"\""; if (!pu.empty()) c+=",\"pin\":\""+pu+"\""; c+="}"; SendCmd(c); } }).detach(); }
-void StopTvAlarmCast() { StopDlnaCast(); uint64_t id=0; { std::lock_guard<std::mutex> lk(apMtx); if (!hApProc) return; id=cmdId++; } SendCmd("{\"id\":"+std::to_string(id)+",\"cmd\":\"disconnect\"}"); }
+void TriggerTvAlarmCast(int idx, const std::wstring& txt) { if (!optTvEnabled) return; StartDlnaCast(idx, txt, optTvName); StartGoogleCast(idx, txt, optTvName); SendWakeOnLanAll(); std::wstring tw=optTvName, pw=optTvPin; std::thread([tw,pw](){ for (int a=0;a<2;++a) { Sleep(a==0?1500:5000); uint64_t id=0; { std::lock_guard<std::mutex> lk(apMtx); id=cmdId++; } std::string tu=EscJ(ToU8(tw)), pu=EscJ(ToU8(pw)); std::string c="{\"id\":"+std::to_string(id)+",\"cmd\":\"connect\""; if (!tu.empty()) c+=",\"target\":\""+tu+"\""; if (!pu.empty()) c+=",\"pin\":\""+pu+"\""; c+="}"; SendCmd(c); } }).detach(); }
+void StopTvAlarmCast() { StopDlnaCast(); StopGoogleCast(); uint64_t id=0; { std::lock_guard<std::mutex> lk(apMtx); if (!hApProc) return; id=cmdId++; } SendCmd("{\"id\":"+std::to_string(id)+",\"cmd\":\"disconnect\"}"); }
 #include <winhttp.h>
 #include <map>
 #include <set>
@@ -214,6 +215,7 @@ std::vector<SmartTvDevice> DiscoverSmartTvs(int timeoutMs) {
     for (const auto& kv : found) res.push_back(kv.second);
     return res;
 }
+
 
 
 

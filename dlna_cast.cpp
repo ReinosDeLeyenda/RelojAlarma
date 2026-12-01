@@ -359,21 +359,7 @@ void StopDlnaCast() {
     }
     g_lastAdbIp.clear();
   }
-} } }
-  std::string st="<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"http://xmlsoap.org\" ";
-  st+="s:encodingStyle=\"http://xmlsoap.org\"><s:Body>";
-  st+="<u:Stop xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><InstanceID>0</InstanceID></u:Stop></s:Body></s:Envelope>";
-  Soap(g_ctrl,"Stop",st); g_ctrl.clear();
 }
-
-
-
-
-
-
-
-
-
 
 void CastCustomImageToTv(const std::wstring& imgPath, const std::wstring& titleText, const std::wstring& tgt) {
   (void)titleText;
@@ -403,16 +389,16 @@ void CastCustomImageToTv(const std::wstring& imgPath, const std::wstring& titleT
       std::string my = LocalIp(tf);
       if (!my.empty()) {
         std::string mu = "http://" + my + ":18923/alarm.jpg";
-        std::wstring dir2 = ExeDir(); std::wstring adb = dir2 + L"adb.exe";
+        std::wstring adb = dir + L"adb.exe";
         if (GetFileAttributesW(adb.c_str()) != INVALID_FILE_ATTRIBUTES) {
           std::wstring wIp = ToW(tf);
+          g_lastAdbIp = tf;
           RunAdbCapture(adb, L"connect " + wIp + L":5555");
           RunAdbCapture(adb, L"-s " + wIp + L":5555 shell input keyevent KEYCODE_WAKEUP");
           RunAdbCapture(adb, L"-s " + wIp + L":5555 shell am start -a android.intent.action.VIEW -d \"" + ToW(mu) + L"\" -t \"image/jpeg\"");
-          g_lastAdbIp = tf; CastLog("[ADB MAPA] Imagen enviada a TV -> " + mu);
+          CastLog("[ADB MAPA] Imagen enviada a TV -> " + mu);
         }
       }
     }
   }).detach();
 }
-

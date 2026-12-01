@@ -23,6 +23,7 @@ static std::vector<char> g_mediaBytes; static std::string g_mediaMime = "image/j
 static std::string g_mediaExt = "alarm.jpg"; static std::mutex g_mtx;
 static bool g_srv = false; static std::string g_ctrl;
 static std::string g_lastAdbIp; static std::atomic<bool> g_castActive{false};
+static std::atomic<int> g_castGen{0};
 static std::wstring ExeDir();
 static std::wstring ToW(const std::string& s);
 static std::wstring ExeDir();
@@ -228,7 +229,7 @@ static std::string RunAdbCapture(const std::wstring& adbExe, const std::wstring&
     CloseHandle(ow);
     std::vector<char> buf(512, 0); DWORD n = 0;
     while (ReadFile(or_, buf.data(), 511, &n, 0) && n > 0) out.append(buf.data(), n);
-    WaitForSingleObject(pi.hProcess, 2500);
+    if (WaitForSingleObject(pi.hProcess, 1500) == WAIT_TIMEOUT) TerminateProcess(pi.hProcess, 1);
     CloseHandle(pi.hProcess); CloseHandle(pi.hThread);
   } else {
     CloseHandle(ow);
@@ -239,6 +240,7 @@ static std::string RunAdbCapture(const std::wstring& adbExe, const std::wstring&
 }
 
 static void FocusAirScreenOnTv(const std::string& ip, const std::string& mediaUrl) {
+  (void)mediaUrl;
   std::wstring dir = ExeDir();
   std::wstring adbExe = (GetFileAttributesW((dir + L"adb.exe").c_str()) != INVALID_FILE_ATTRIBUTES) ? (dir + L"adb.exe") : L"";
   if (adbExe.empty()) {
@@ -247,13 +249,10 @@ static void FocusAirScreenOnTv(const std::string& ip, const std::string& mediaUr
   }
   if (!adbExe.empty()) {
     std::wstring wIp = ToW(ip);
+    g_lastAdbIp = ip;
     std::string cRes = RunAdbCapture(adbExe, L"connect " + wIp + L":5555");
-    g_lastAdbIp = ip; CastLog("[ADB] connect -> " + cRes);
-    // Despertar pantalla si estaba dormida y lanzar reproductor nativo con el MP4 de alarma
+    CastLog("[ADB] connect -> " + cRes);
     RunAdbCapture(adbExe, L"-s " + wIp + L":5555 shell input keyevent KEYCODE_WAKEUP");
-    std::string vRes = RunAdbCapture(adbExe, L"-s " + wIp + L":5555 shell am start -a android.intent.action.VIEW -d \"" + ToW(mediaUrl) + L"\" -t \"video/mp4\"");
-    CastLog("[ADB] play video -> " + vRes);
-    // Tambien intentar abrir AirScreen (buscando su paquete exacto)
     std::string pkgs = RunAdbCapture(adbExe, L"-s " + wIp + L":5555 shell pm list packages airscreen");
     std::string pkg = "com.ionitech.airscreen";
     size_t pp = pkgs.find("package:");
@@ -263,8 +262,8 @@ static void FocusAirScreenOnTv(const std::string& ip, const std::string& mediaUr
       pkg = pkgs.substr(pp, (pe == std::string::npos ? pkgs.size() : pe) - pp);
     }
     std::string mRes = RunAdbCapture(adbExe, L"-s " + wIp + L":5555 shell monkey -p " + ToW(pkg) + L" -c android.intent.category.LAUNCHER 1");
-    CastLog("[ADB] launch " + pkg + " -> " + mRes);
-    Sleep(800);
+    CastLog("[ADB] AirScreen al frente (" + pkg + ")");
+    Sleep(900);
   }
 }
 static std::string GetCtrlUrl(const std::string& loc, const std::string& xml) {
@@ -279,12 +278,12 @@ static std::string GetCtrlUrl(const std::string& loc, const std::string& xml) {
   return base+path;
 }
 void StartDlnaCast(int idx, const std::wstring& txt, const std::wstring& tgt) {
-  g_castActive.store(true); RunHttp(); std::string tf=ToU8(tgt);
-  std::thread([idx, txt, tf](){
+  int myGen = ++g_castGen; g_castActive.store(true); RunHttp(); std::string tf=ToU8(tgt);
+  std::thread([idx, txt, tf, myGen](){ if (g_castGen.load() != myGen) return;
     BuildMediaPayload(idx, txt);
     std::string mime, ext; { std::lock_guard<std::mutex> lk(g_mtx); mime=g_mediaMime; ext=g_mediaExt; }
     std::string uCls = (mime=="video/mp4") ? "object.item.videoItem" : "object.item.imageItem.photo";
-    for(int tryN=0; tryN<10; ++tryN){
+    for(int tryN=0; tryN<10 && g_castGen.load()==myGen; ++tryN){
       if(tryN>0) Sleep(3500);
       SOCKET u=socket(AF_INET,SOCK_DGRAM,IPPROTO_UDP); if(u==INVALID_SOCKET) continue;
       DWORD to=2000; setsockopt(u,SOL_SOCKET,SO_RCVTIMEO,(char*)&to,sizeof(to));
@@ -402,3 +401,5 @@ void CastCustomImageToTv(const std::wstring& imgPath, const std::wstring& titleT
     }
   }).detach();
 }
+
+

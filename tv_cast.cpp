@@ -203,6 +203,126 @@ void SendWakeOnLanAll() {
     }
 }
 
+static std::string currentAlarmHtmlPage = "";
+
+static void BuildAlarmHtmlPage(int alarmIndex, const std::wstring& alertText) {
+    std::string html = "<!DOCTYPE html><html><head><meta charset='utf-8'><meta http-equiv='refresh' content='5'>"
+                       "<style>body{background:#960f0f;color:#fff;font-family:Segoe UI,sans-serif;text-align:center;margin:0;padding:30px;}"
+                       "h1{font-size:68px;margin:10px 0 25px 0;text-shadow:2px 2px 8px #000;}"
+                       ".grid{display:flex;justify-content:center;gap:30px;flex-wrap:wrap;}"
+                       ".card{background:#780a0a;border:4px solid #ffd264;border-radius:16px;padding:18px;min-width:280px;}"
+                       ".card h2{color:#fff564;font-size:44px;margin:0 0 12px 0;}"
+                       ".card img{display:block;max-height:250px;max-width:350px;margin:10px auto;border-radius:8px;}</style></head><body>";
+
+    std::string utf8Alert = WideToUtf8Tv(alertText);
+    std::string escAlert;
+    for (char c : utf8Alert) {
+        if (c == '&') escAlert += "&amp;";
+        else if (c == '<') escAlert += "&lt;";
+        else if (c == '>') escAlert += "&gt;";
+        else if (c == '\n') escAlert += "<br>";
+        else escAlert += c;
+    }
+    html += "<h1>" + escAlert + "</h1><div class='grid'>";
+
+    if (alarmIndex >= 0 && alarmIndex < (int)alarms.size()) {
+        for (const auto& g : alarms.at(alarmIndex).medGroups) {
+            std::string gName = WideToUtf8Tv(g.name);
+            html += "<div class='card'><h2>" + gName + "</h2>";
+            for (const auto& ph : g.photos) {
+                std::string pUtf8 = WideToUtf8Tv(ph);
+                for (char& ch : pUtf8) if (ch == '\\') ch = '/';
+                html += "<img src='/" + pUtf8 + "'>";
+            }
+            html += "</div>";
+        }
+    }
+    html += "</div></body></html>";
+    currentAlarmHtmlPage = html;
+}
+
+static void SendWebSocketTextFrame(SOCKET s, const std::string& payload) {
+    std::vector<unsigned char> frame;
+    frame.push_back(0x81); // FIN + Text frame
+    size_t len = payload.size();
+    if (len <= 125) {
+        frame.push_back((unsigned char)(0x80 | len));
+    } else {
+        frame.push_back(0x80 | 126);
+        frame.push_back((unsigned char)((len >> 8) & 0xFF));
+        frame.push_back((unsigned char)(len & 0xFF));
+    }
+    unsigned char mask[4] = { 0x12, 0x34, 0x56, 0x78 };
+    for (int i = 0; i < 4; ++i) frame.push_back(mask[i]);
+    for (size_t i = 0; i < len; ++i) {
+        frame.push_back((unsigned char)(payload[i] ^ mask[i % 4]));
+    }
+    send(s, (const char*)frame.data(), (int)frame.size(), 0);
+}
+
+static void TrySamsungAndLgWebSocketPrompt(const std::string& tvIp, const std::string& alarmWebUrl) {
+    // 1. Samsung Tizen (puerto 8001): dispara el aviso de permiso en pantalla
+    {
+        SOCKET s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+        if (s != INVALID_SOCKET) {
+            DWORD to = 1200;
+            setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, (char*)&to, sizeof(to));
+            sockaddr_in sa = {};
+            sa.sin_family = AF_INET;
+            sa.sin_port = htons(8001);
+            sa.sin_addr.s_addr = inet_addr(tvIp.c_str());
+            if (connect(s, (sockaddr*)&sa, sizeof(sa)) == 0) {
+                std::string hs =
+                    "GET /api/v2/channels/samsung.remote.control?name=UmVsb2pBbGFybWE= HTTP/1.1\r\n"
+                    "Host: " + tvIp + ":8001\r\n"
+                    "Upgrade: websocket\r\n"
+                    "Connection: Upgrade\r\n"
+                    "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
+                    "Sec-WebSocket-Version: 13\r\n\r\n";
+                send(s, hs.c_str(), (int)hs.size(), 0);
+                char buf[1024];
+                recv(s, buf, sizeof(buf), 0);
+                // Abrir navegador en Samsung con la URL de la alarma
+                std::string openBrowser = "{\"method\":\"ms.channel.emit\",\"params\":{\"event\":\"ed.apps.launch\",\"to\":\"host\",\"data\":{\"appId\":\"org.tizen.browser\",\"action_type\":\"NATIVE_LAUNCH\",\"metaTag\":\"" + alarmWebUrl + "\"}}}";
+                SendWebSocketTextFrame(s, openBrowser);
+                Sleep(400);
+            }
+            closesocket(s);
+        }
+    }
+
+    // 2. LG webOS (puerto 3000): dispara solicitud de permiso en pantalla y abre navegador
+    {
+        SOCKET s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+        if (s != INVALID_SOCKET) {
+            DWORD to = 1200;
+            setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, (char*)&to, sizeof(to));
+            sockaddr_in sa = {};
+            sa.sin_family = AF_INET;
+            sa.sin_port = htons(3000);
+            sa.sin_addr.s_addr = inet_addr(tvIp.c_str());
+            if (connect(s, (sockaddr*)&sa, sizeof(sa)) == 0) {
+                std::string hs =
+                    "GET / HTTP/1.1\r\n"
+                    "Host: " + tvIp + ":3000\r\n"
+                    "Upgrade: websocket\r\n"
+                    "Connection: Upgrade\r\n"
+                    "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
+                    "Sec-WebSocket-Version: 13\r\n\r\n";
+                send(s, hs.c_str(), (int)hs.size(), 0);
+                char buf[1024];
+                recv(s, buf, sizeof(buf), 0);
+                std::string reg = "{\"type\":\"register\",\"id\":\"reg_1\",\"payload\":{\"forcePairing\":false,\"pairingType\":\"PROMPT\",\"manifest\":{\"manifestVersion\":1,\"permissions\":[\"LAUNCH\",\"CONTROL_DISPLAY\"]}}}";
+                SendWebSocketTextFrame(s, reg);
+                Sleep(500);
+                std::string launch = "{\"type\":\"request\",\"id\":\"open_1\",\"uri\":\"ssap://system.launcher/open\",\"payload\":{\"target\":\"" + alarmWebUrl + "\"}}";
+                SendWebSocketTextFrame(s, launch);
+                Sleep(300);
+            }
+            closesocket(s);
+        }
+    }
+}
 static void EnsureTvHttpServer() {
     if (serverRunning) return;
     serverRunning = true;
@@ -314,7 +434,7 @@ static void DiscoverAndCastImageToLanTvs(const std::string& jpgUrl) {
         "HOST: 239.255.255.250:1900\r\n"
         "MAN: \"ssdp:discover\"\r\n"
         "MX: 2\r\n"
-        "ST: urn:schemas-upnp-org:service:AVTransport:1\r\n\r\n";
+        "ST: ssdp:all\r\n\r\n";
 
     sendto(udp, msearch, (int)strlen(msearch), 0, (sockaddr*)&mcast, sizeof(mcast));
 
@@ -380,6 +500,37 @@ static void DiscoverAndCastImageToLanTvs(const std::string& jpgUrl) {
             "<u:Play xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\">"
             "<InstanceID>0</InstanceID><Speed>1</Speed></u:Play>";
 
+        // Enviar también vía DIAL (Xiaomi Fire TV / Android TV / Chromecast / Roku) y WebSockets (Samsung / LG)
+        std::string webUrl = jpgUrl;
+        size_t jpgPos = webUrl.find("/alarm.jpg");
+        if (jpgPos != std::string::npos) webUrl = webUrl.substr(0, jpgPos + 1);
+
+        // 1. DIAL (puerto 8008 / 8009 / 8060): lanzar receptor/navegador en Fire TV / Android TV / Chromecast
+        int dialPorts[3] = { 8008, 8009, 8060 };
+        for (int dp : dialPorts) {
+            SOCKET ds = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+            if (ds != INVALID_SOCKET) {
+                DWORD dto = 1000;
+                setsockopt(ds, SOL_SOCKET, SO_RCVTIMEO, (char*)&dto, sizeof(dto));
+                sockaddr_in dsa = {};
+                dsa.sin_family = AF_INET;
+                dsa.sin_port = htons((u_short)dp);
+                dsa.sin_addr.s_addr = inet_addr(tvIp.c_str());
+                if (connect(ds, (sockaddr*)&dsa, sizeof(dsa)) == 0) {
+                    // Intentar lanzar app de navegador o YouTube/ChromeCast receiver en Fire TV / Android TV
+                    const char* apps[3] = { "/apps/ChromeCast", "/apps/AmazonSilk", "/apps/Browser" };
+                    for (const char* appPath : apps) {
+                        std::string body = "url=" + webUrl;
+                        std::string post = "POST " + std::string(appPath) + " HTTP/1.1\r\nHost: " + tvIp + ":" + std::to_string(dp) + "\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: " + std::to_string(body.size()) + "\r\n\r\n" + body;
+                        send(ds, post.c_str(), (int)post.size(), 0);
+                    }
+                }
+                closesocket(ds);
+            }
+        }
+
+        // 2. Samsung Tizen y LG webOS (dispara aviso de permiso en pantalla)
+        TrySamsungAndLgWebSocketPrompt(tvIp, webUrl);
         SendSoapAction(tvIp, tvPort, ctrlUrl, "SetAVTransportURI", setUriBody);
         Sleep(350);
         SendSoapAction(tvIp, tvPort, ctrlUrl, "Play", playBody);
@@ -400,6 +551,7 @@ void TriggerTvAlarmCast(int alarmIndex, const std::wstring& alertText) {
 
     SendWakeOnLanAll();
     RenderAlarmToJpegBytes(alarmIndex, alertText);
+    BuildAlarmHtmlPage(alarmIndex, alertText);
     EnsureTvHttpServer();
 
     std::thread([]() {

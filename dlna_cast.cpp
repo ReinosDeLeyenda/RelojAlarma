@@ -165,10 +165,10 @@ static void SendToTvByMethod(const std::string& tvIp, int gen) {
     }
     CastLog("[ADB] connect -> " + cRes);
     RunAdb(adb, L"-s " + wIp + L":5555 shell input keyevent KEYCODE_WAKEUP");
-    RunAdb(adb, L"-s " + wIp + L":5555 shell monkey -p com.ionitech.airscreen -c android.intent.category.LAUNCHER 1");
+    CastLog("[ADB] Abriendo AirScreen en primer plano..."); RunAdb(adb, L"-s " + wIp + L":5555 shell am start -n com.ionitech.airscreen/.ui.MainActivity");
     Sleep(900);
   }
-  std::string mu = "http://" + my + ":18923/alarm.mp4"; CastLog("[DLNA] Buscando receptor AVTransport en " + tvIp + " (metodo=" + std::to_string(m) + ")");
+  std::string mu = "http://" + my + ":18923/alarm.mp4"; CastLog("[DLNA] Buscando AVTransport en " + tvIp + " (metodo=" + std::to_string(m) + ")"); CastLog("[DLNA] Buscando receptor AVTransport en " + tvIp + " (metodo=" + std::to_string(m) + ")");
   for (int tryN = 0; tryN < 6 && g_castGen.load() == gen; ++tryN) {
     if (tryN > 0) Sleep(2500);
     SOCKET u = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP); if (u == INVALID_SOCKET) continue;
@@ -196,7 +196,7 @@ static void SendToTvByMethod(const std::string& tvIp, int gen) {
       std::string play = "<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"http://xmlsoap.org\" s:encodingStyle=\"http://xmlsoap.org\"><s:Body><u:Play xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><InstanceID>0</InstanceID><Speed>1</Speed></u:Play></s:Body></s:Envelope>";
       CastLog("[DLNA] Enviando video+audio -> " + mu);
       SoapPost(ctrl, "SetAVTransportURI", body); Sleep(150); SoapPost(ctrl, "Play", play); ok = true; break;
-    } closesocket(u); if (ok) break; CastLog("[DLNA] Intento " + std::to_string(tryN + 1) + " sin respuesta SSDP de " + tvIp);
+    } closesocket(u); if (ok) break; CastLog("[DLNA] Intento " + std::to_string(tryN + 1) + " sin respuesta SSDP de " + tvIp); CastLog("[DLNA] Intento " + std::to_string(tryN + 1) + " sin respuesta SSDP de " + tvIp);
   }
 }
 void StartDlnaCast(int idx, const std::wstring& txt, const std::wstring& tgt) {
@@ -281,5 +281,6 @@ void StopDlnaCast() {
   RunAdb(adb, L"-s " + wIp + L":5555 shell input keyevent KEYCODE_BACK");
   RunAdb(adb, L"-s " + wIp + L":5555 shell am force-stop com.amazon.cloud9");
 }
+
 
 

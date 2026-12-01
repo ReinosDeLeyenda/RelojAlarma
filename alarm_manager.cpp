@@ -416,7 +416,7 @@ void LoadConfigAndAlarms() {
             std::wstring dest = UnescapeText(Utf8ToWide(line.substr(sep.at(3) + 1, sep.at(4) - sep.at(3) - 1)));
             std::wstring msg = UnescapeText(Utf8ToWide(line.substr(sep.at(4) + 1, sep.at(5) - sep.at(4) - 1)));
             int trav = std::stoi(line.substr(sep.at(5) + 1, sep.at(6) - sep.at(5) - 1));
-            std::wstring rawPhotos = (sep.size() >= 8) ? line.substr(sep.at(6) + 1, sep.at(7) - sep.at(6) - 1) : line.substr(sep.at(6) + 1); std::vector<MedGroup> photos = SplitGroups(UnescapeText(Utf8ToWide(rawPhotos)));
+            std::string rawPhotos = (sep.size() >= 8) ? line.substr(sep.at(6) + 1, sep.at(7) - sep.at(6) - 1) : line.substr(sep.at(6) + 1); std::vector<MedGroup> photos = SplitGroups(UnescapeText(Utf8ToWide(rawPhotos)));
             int sMode = (sep.size() >= 8) ? std::stoi(line.substr(sep.at(6) + 1, sep.at(7) - sep.at(6) - 1)) : 0; std::wstring sPath = (sep.size() >= 8) ? UnescapeText(Utf8ToWide(line.substr(sep.at(7) + 1))) : L""; alarms.push_back({ h, m, msg, dest, en, tp, trav, photos, sMode, sPath });
         } else if (sep.size() >= 5) {
             bool en = (std::stoi(line.substr(0, sep.at(0))) != 0);

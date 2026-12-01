@@ -138,8 +138,8 @@ static std::vector<uint8_t> BuildCastPkt(const std::string& src, const std::stri
   PutStrField(m, 6, json);
   uint32_t len = (uint32_t)m.size();
   std::vector<uint8_t> pkt(4 + len);
-  pkt = (uint8_t)((len >> 24) & 0xFF); pkt = (uint8_t)((len >> 16) & 0xFF);
-  pkt = (uint8_t)((len >> 8) & 0xFF); pkt = (uint8_t)(len & 0xFF);
+  pkt[0] = (uint8_t)((len >> 24) & 0xFF); pkt[1] = (uint8_t)((len >> 16) & 0xFF);
+  pkt[2] = (uint8_t)((len >> 8) & 0xFF); pkt[3] = (uint8_t)(len & 0xFF);
   memcpy(pkt.data() + 4, m.data(), len); return pkt;
 }
 struct TlsCastConn {
@@ -161,14 +161,14 @@ struct TlsCastConn {
     send(s, (char*)ob.pvBuffer, ob.cbBuffer, 0); FreeContextBuffer(ob.pvBuffer);
     std::vector<char> rx;
     while (st == SEC_I_CONTINUE_NEEDED || st == SEC_E_INCOMPLETE_MESSAGE) {
-      char tmp; int r = recv(s, tmp, sizeof(tmp), 0); if (r <= 0) return false;
+      char tmp[4096]; int r = recv(s, tmp, sizeof(tmp), 0); if (r <= 0) return false;
       rx.insert(rx.end(), tmp, tmp + r);
-      SecBuffer ib = { {(ULONG)rx.size(), SECBUFFER_TOKEN, rx.data()}, {0, SECBUFFER_EMPTY, 0} };
+      SecBuffer ib[2] = { {(ULONG)rx.size(), SECBUFFER_TOKEN, rx.data()}, {0, SECBUFFER_EMPTY, 0} };
       SecBufferDesc ibd = { SECBUFFER_VERSION, 2, ib };
       ob = { 0, SECBUFFER_TOKEN, 0 }; obd = { SECBUFFER_VERSION, 1, &ob };
       st = InitializeSecurityContextW(&cred, &ctx, 0, flg, 0, 0, &ibd, 0, &ctx, &obd, &outFlg, 0);
       if (ob.cbBuffer > 0 && ob.pvBuffer) { send(s, (char*)ob.pvBuffer, ob.cbBuffer, 0); FreeContextBuffer(ob.pvBuffer); }
-      if (ib.BufferType == SECBUFFER_EXTRA) rx.erase(rx.begin(), rx.end() - ib.cbBuffer);
+      if (ib[1].BufferType == SECBUFFER_EXTRA) rx.erase(rx.begin(), rx.end() - ib[1].cbBuffer);
       else if (st != SEC_E_INCOMPLETE_MESSAGE) rx.clear();
     }
     if (st != SEC_E_OK) return false;
@@ -178,17 +178,17 @@ struct TlsCastConn {
     if (!ok) return;
     std::vector<char> b(sz.cbHeader + data.size() + sz.cbTrailer);
     memcpy(b.data() + sz.cbHeader, data.data(), data.size());
-    SecBuffer sb = { {sz.cbHeader, SECBUFFER_STREAM_HEADER, b.data()}, {(ULONG)data.size(), SECBUFFER_DATA, b.data() + sz.cbHeader}, {sz.cbTrailer, SECBUFFER_STREAM_TRAILER, b.data() + sz.cbHeader + data.size()}, {0, SECBUFFER_EMPTY, 0} };
+    SecBuffer sb[4] = { {sz.cbHeader, SECBUFFER_STREAM_HEADER, b.data()}, {(ULONG)data.size(), SECBUFFER_DATA, b.data() + sz.cbHeader}, {sz.cbTrailer, SECBUFFER_STREAM_TRAILER, b.data() + sz.cbHeader + data.size()}, {0, SECBUFFER_EMPTY, 0} };
     SecBufferDesc sbd = { SECBUFFER_VERSION, 4, sb };
-    if (EncryptMessage(&ctx, 0, &sbd, 0) == SEC_E_OK) send(s, b.data(), sb.cbBuffer + sb.cbBuffer + sb.cbBuffer, 0);
+    if (EncryptMessage(&ctx, 0, &sbd, 0) == SEC_E_OK) send(s, b.data(), sb[0].cbBuffer + sb[1].cbBuffer + sb[2].cbBuffer, 0);
   }
   std::string RecvText() {
     if (!ok) return "";
     std::vector<char> rx; std::string out;
     for (int t = 0; t < 6; ++t) {
-      char tmp; int r = recv(s, tmp, sizeof(tmp), 0); if (r <= 0) break;
+      char tmp[4096]; int r = recv(s, tmp, sizeof(tmp), 0); if (r <= 0) break;
       rx.insert(rx.end(), tmp, tmp + r);
-      SecBuffer sb = { {(ULONG)rx.size(), SECBUFFER_DATA, rx.data()}, {0,0,0}, {0,0,0}, {0,0,0} };
+      SecBuffer sb[4] = { {(ULONG)rx.size(), SECBUFFER_DATA, rx.data()}, {0,0,0}, {0,0,0}, {0,0,0} };
       SecBufferDesc sbd = { SECBUFFER_VERSION, 4, sb };
       if (DecryptMessage(&ctx, &sbd, 0, 0) == SEC_E_OK) {
         for (int i = 0; i < 4; ++i) if (sb[i].BufferType == SECBUFFER_DATA) out.append((char*)sb[i].pvBuffer, sb[i].cbBuffer);
@@ -225,4 +225,5 @@ void StopGoogleCast() {
     Sleep(400);
   }).detach();
 }
+
 

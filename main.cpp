@@ -361,6 +361,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
     }
 
     case WM_TIMER: {
+        if (wParam == 707) { KillTimer(hwnd, 707); CaptureEmbeddedRouteToTv(); break; }
         SYSTEMTIME st;
         GetLocalTime(&st);
 
@@ -715,5 +716,6 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow) {
 
     return 0;
 }
+
 
 

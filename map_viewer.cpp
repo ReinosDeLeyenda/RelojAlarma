@@ -1,4 +1,6 @@
-﻿#include "tv_cast.h"
+﻿#include <shlwapi.h>
+#pragma comment(lib, "shlwapi.lib")
+#include "tv_cast.h"
 #include <gdiplus.h>
 #include "pharmacy_finder.h"
 #include "map_viewer.h"
@@ -76,28 +78,26 @@ static void FocusNearestPharmacyOnPage() {
     webviewWindow->ExecuteScript(js, nullptr);
 }
 
-static void CastMapWindowToTv(HWND hwnd) {
-  if (!optTvEnabled || !optTvCastMaps || !IsWindow(hwnd)) return;
-  RECT rc; GetClientRect(hwnd, &rc);
-  int w = rc.right - rc.left, h = rc.bottom - rc.top;
-  if (w < 100 || h < 100) return;
-  HDC hdcScr = GetDC(hwnd);
-  HDC hdcMem = CreateCompatibleDC(hdcScr);
-  HBITMAP hBmp = CreateCompatibleBitmap(hdcScr, w, h);
-  HGDIOBJ old = SelectObject(hdcMem, hBmp);
-  PrintWindow(hwnd, hdcMem, 2); // PW_RENDERFULLCONTENT captura WebView2
-  SelectObject(hdcMem, old);
-
+static void CaptureWebViewToTv(ICoreWebView2* wv, const wchar_t* fileName) {
+  if (!wv || !optTvEnabled || !optTvCastMaps) return;
   wchar_t ep[MAX_PATH] = L""; GetModuleFileNameW(0, ep, MAX_PATH);
   std::wstring p(ep); size_t i = p.find_last_of(L"\\/");
-  std::wstring outPath = ((i != std::wstring::npos) ? p.substr(0, i + 1) : L"") + L"map_cast.bmp";
+  std::wstring outPath = ((i != std::wstring::npos) ? p.substr(0, i + 1) : L"") + fileName;
 
-  Gdiplus::Bitmap gBmp(hBmp, NULL);
-  CLSID bmpClsid = { 0x557cf400, 0x1a04, 0x11d3, { 0x9a, 0x73, 0x00, 0x00, 0xf8, 0x1e, 0xf3, 0x2e } };
-  gBmp.Save(outPath.c_str(), &bmpClsid, NULL);
-
-  DeleteObject(hBmp); DeleteDC(hdcMem); ReleaseDC(hwnd, hdcScr);
-  CastBitmapFileToTv(outPath, L"Mapa");
+  IStream* stream = nullptr;
+  if (SUCCEEDED(SHCreateStreamOnFileEx(outPath.c_str(), STGM_CREATE | STGM_WRITE | STGM_SHARE_DENY_NONE, FILE_ATTRIBUTE_NORMAL, TRUE, nullptr, &stream))) {
+    wv->CapturePreview(COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_JPEG, stream,
+      Callback<ICoreWebView2CapturePreviewCompletedHandler>(
+        [stream, outPath](HRESULT err) -> HRESULT {
+          stream->Release();
+          if (SUCCEEDED(err)) CastBitmapFileToTv(outPath, L"Mapa");
+          return S_OK;
+        }).Get());
+  }
+}
+static void CastMapWindowToTv(HWND hwnd) {
+  (void)hwnd;
+  CaptureWebViewToTv(webviewWindow.Get(), L"map_cast.jpg");
 }
 static void ExtractTransitDurationFromPage(HWND hwnd) {
     if (!webviewWindow || currentAlarmIdx < 0) return;
@@ -243,9 +243,9 @@ static LRESULT CALLBACK MapWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM l
         } else if (wParam == 101) { KillTimer(hwnd, 101); CastMapWindowToTv(hwnd); } else if (wParam == 100) {
             KillTimer(hwnd, 100);
             if (pharmacyMode) {
-                FocusNearestPharmacyOnPage(); SetTimer(hwnd, 101, 1500, NULL);
+                FocusNearestPharmacyOnPage(); SetTimer(hwnd, 101, 2800, NULL);
             } else {
-                ExtractTransitDurationFromPage(hwnd); SetTimer(hwnd, 101, 1200, NULL);
+                ExtractTransitDurationFromPage(hwnd); SetTimer(hwnd, 101, 2800, NULL);
             }
         }
         return 0;
@@ -269,6 +269,7 @@ static ComPtr<ICoreWebView2> embWebview;
 static std::wstring embPendingUrl;
 static int embAlarmIdx = -1;
 
+void CaptureEmbeddedRouteToTv() { CaptureWebViewToTv(embWebview.Get(), L"emb_route.jpg"); }
 void HideEmbeddedRouteMap() {
     if (embController) {
         embController->put_IsVisible(FALSE);
@@ -282,7 +283,7 @@ void ShowEmbeddedRouteMap(HWND parentWnd, RECT bounds, const std::wstring& url, 
     if (embController && embWebview) {
         embController->put_Bounds(bounds);
         embController->put_IsVisible(TRUE);
-        embWebview->Navigate(embPendingUrl.c_str());
+        embWebview->Navigate(embPendingUrl.c_str()); if (IsWindow(parentWnd)) SetTimer(parentWnd, 707, 3200, NULL);
         return;
     }
 
@@ -302,9 +303,15 @@ void ShowEmbeddedRouteMap(HWND parentWnd, RECT bounds, const std::wstring& url, 
                             embController->get_CoreWebView2(&embWebview);
                             embController->put_Bounds(bounds);
                             embController->put_IsVisible(TRUE);
-                            if (embWebview && !embPendingUrl.empty()) {
-                                embWebview->Navigate(embPendingUrl.c_str());
-                            }
+                            if (embWebview) {
+  embWebview->add_NavigationCompleted(
+    Callback<ICoreWebView2NavigationCompletedEventHandler>(
+      [parentWnd](ICoreWebView2*, ICoreWebView2NavigationCompletedEventArgs*) -> HRESULT {
+        if (IsWindow(parentWnd)) SetTimer(parentWnd, 707, 3200, NULL);
+        return S_OK;
+      }).Get(), nullptr);
+  if (!embPendingUrl.empty()) embWebview->Navigate(embPendingUrl.c_str()); if (IsWindow(parentWnd)) SetTimer(parentWnd, 707, 3200, NULL);
+}
                             return S_OK;
                         }).Get());
                 return S_OK;
@@ -350,4 +357,6 @@ void ShowMapWebView(HWND parent, const std::wstring& url, int alarmIndex, bool i
         }
     }
 }
+
+
 

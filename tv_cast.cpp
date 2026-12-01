@@ -14,7 +14,7 @@
 #pragma comment(lib, "ws2_32.lib")
 
 bool optTvEnabled = false;
-std::wstring optTvMac = L"";
+std::vector<std::wstring> optTvMacs;
 
 static bool serverRunning = false;
 static std::string currentAlarmHtml = "";
@@ -96,6 +96,13 @@ void SendWakeOnLan(const std::wstring& macStr) {
         closesocket(sock);
     }
     WSACleanup();
+}
+void SendWakeOnLanAll() {
+    for (const auto& mac : optTvMacs) {
+        if (!mac.empty()) {
+            for (int k = 0; k < 3; ++k) SendWakeOnLan(mac);
+        }
+    }
 }
 static void EnsureTvHttpServer() {
     if (serverRunning) return;
@@ -224,9 +231,7 @@ static void DiscoverAndCastToLanTvs(const std::string& targetUrl) {
 void TriggerTvAlarmCast(int alarmIndex, const std::wstring& alertText) {
     if (!optTvEnabled) return;
 
-    if (!optTvMac.empty()) {
-        for (int k = 0; k < 3; ++k) SendWakeOnLan(optTvMac);
-    }
+    SendWakeOnLanAll();
 
     EnsureTvHttpServer();
     std::string html = "<!DOCTYPE html><html><head><meta charset='utf-8'><meta http-equiv='refresh' content='5'>"

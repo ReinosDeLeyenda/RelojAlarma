@@ -81,7 +81,12 @@ void SaveAllToJsonFile(const std::wstring& customPath) {
     f << "    \"minimizeToTray\": " << (optMinimizeToTray ? "true" : "false") << ",\n";
     f << "    \"fontName\": " << JsonEscape(currentFontName) << ",\n";
     f << "    \"tvEnabled\": " << (optTvEnabled ? "true" : "false") << ",\n";
-    f << "    \"tvMac\": " << JsonEscape(optTvMac) << "\n";
+    f << "    \"tvMacs\": [";
+    for (size_t m = 0; m < optTvMacs.size(); ++m) {
+        if (m > 0) f << ", ";
+        f << JsonEscape(optTvMacs.at(m));
+    }
+    f << "]\n";
     f << "  },\n";
     f << "  \"pharmacies\": {\n";
     f << "    \"favorite\": " << JsonEscape(favPharmacy) << ",\n";
@@ -296,7 +301,8 @@ bool LoadAllFromJsonFile(const std::wstring& customPath) {
                     else if (ok == L"minimizeToTray") optMinimizeToTray = ParseJsonBool(s, i, true);
                     else if (ok == L"fontName") currentFontName = ParseJsonString(s, i);
                     else if (ok == L"tvEnabled") optTvEnabled = ParseJsonBool(s, i, false);
-                    else if (ok == L"tvMac") optTvMac = ParseJsonString(s, i);
+                    else if (ok == L"tvMacs") optTvMacs = ParseStringArray(s, i);
+                    else if (ok == L"tvMac") { std::wstring single = ParseJsonString(s, i); if (!single.empty()) optTvMacs.push_back(single); }
                 }
             }
         } else if (key == L"pharmacies") {

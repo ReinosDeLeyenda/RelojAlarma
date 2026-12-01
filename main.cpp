@@ -265,9 +265,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             WS_CHILD, 40, 260, 280, 60, hwnd, (HMENU)ID_BTN_STOPBIG, NULL, NULL);
         SendMessageW(hBtnStopBig, WM_SETFONT, (WPARAM)hBtnFontBig, TRUE);
 
-        hBtnRouteBig = NULL; //L"BUTTON", L"VER RUTA BUS",
-            WS_CHILD, 340, 260, 280, 60, hwnd, (HMENU)ID_BTN_ROUTEBIG, NULL, NULL);
-        
+        hBtnRouteBig = NULL;
 
         break;
     }
@@ -298,7 +296,6 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
     case WM_TRAYICON: {
         if (lParam == WM_LBUTTONDBLCLK) {
             BringAlarmToFrontMaximized(hwnd);
-                        TriggerTvAlarmCast((int)i, activeAlertText);
         } else if (lParam == WM_RBUTTONUP) {
             POINT pt;
             GetCursorPos(&pt);
@@ -311,7 +308,6 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             DestroyMenu(hMenu);
             if (cmd == ID_TRAY_OPEN) {
                 BringAlarmToFrontMaximized(hwnd);
-                        TriggerTvAlarmCast((int)i, activeAlertText);
             } else if (cmd == ID_TRAY_EXIT) {
                 RemoveTrayIcon();
                 DestroyWindow(hwnd);

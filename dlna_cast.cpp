@@ -211,21 +211,33 @@ static void Soap(const std::string& url, const std::string& act, const std::stri
     } WinHttpCloseHandle(c);
   } WinHttpCloseHandle(s);
 }
-static void FocusAirScreenOnTv(const std::string& ip) {
-  // 1. Intento sin ADB via puerto DIAL/Cast 8008
-  std::wstring h = ToW(ip);
-  HINTERNET s = WinHttpOpen(L"DialWake/1.0", 1, 0, 0, 0);
-  if (s) {
-    WinHttpSetTimeouts(s, 800, 800, 800, 800);
-    HINTERNET c = WinHttpConnect(s, h.c_str(), 8008, 0);
-    if (c) {
-      HINTERNET r = WinHttpOpenRequest(c, L"POST", L"/apps/ChromeCast", 0, 0, 0, 0);
-      if (r) { WinHttpSendRequest(r, 0, 0, 0, 0, 0, 0); WinHttpReceiveResponse(r, 0); WinHttpCloseHandle(r); }
-      WinHttpCloseHandle(c);
-    }
-    WinHttpCloseHandle(s);
+static std::string RunAdbCapture(const std::wstring& adbExe, const std::wstring& args) {
+  std::wstring cmd = L"\"" + adbExe + L"\" " + args;
+  std::vector<wchar_t> cb(cmd.begin(), cmd.end()); cb.push_back(0);
+  SECURITY_ATTRIBUTES sa = { sizeof(sa), 0, TRUE };
+  HANDLE or_ = 0, ow = 0;
+  if (!CreatePipe(&or_, &ow, &sa, 0)) return "";
+  SetHandleInformation(or_, HANDLE_FLAG_INHERIT, 0);
+  STARTUPINFOW si = { sizeof(si) };
+  si.dwFlags = STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW;
+  si.wShowWindow = SW_HIDE; si.hStdOutput = ow; si.hStdError = ow;
+  PROCESS_INFORMATION pi = {};
+  std::string out;
+  if (CreateProcessW(0, cb.data(), 0, 0, TRUE, CREATE_NO_WINDOW, 0, 0, &si, &pi)) {
+    CloseHandle(ow);
+    std::vector<char> buf(512, 0); DWORD n = 0;
+    while (ReadFile(or_, buf.data(), 511, &n, 0) && n > 0) out.append(buf.data(), n);
+    WaitForSingleObject(pi.hProcess, 2500);
+    CloseHandle(pi.hProcess); CloseHandle(pi.hThread);
+  } else {
+    CloseHandle(ow);
   }
-  // 2. Si adb.exe esta disponible, fuerza abrir AirScreen encima de la TDT/HDMI
+  CloseHandle(or_);
+  while (!out.empty() && (out.back() == '\r' || out.back() == '\n' || out.back() == ' ')) out.pop_back();
+  return out;
+}
+
+static void FocusAirScreenOnTv(const std::string& ip, const std::string& mediaUrl) {
   std::wstring dir = ExeDir();
   std::wstring adbExe = (GetFileAttributesW((dir + L"adb.exe").c_str()) != INVALID_FILE_ATTRIBUTES) ? (dir + L"adb.exe") : L"";
   if (adbExe.empty()) {
@@ -233,22 +245,25 @@ static void FocusAirScreenOnTv(const std::string& ip) {
     if (SearchPathW(NULL, L"adb.exe", NULL, MAX_PATH, pBuf, NULL) > 0) adbExe = pBuf;
   }
   if (!adbExe.empty()) {
-    CastLog("[ADB] Lanzando AirScreen en primer plano en " + ip);
-    auto runAdb = [&](const std::wstring& args) {
-      std::wstring cmd = L"\"" + adbExe + L"\" " + args;
-      std::vector<wchar_t> cb(cmd.begin(), cmd.end()); cb.push_back(0);
-      STARTUPINFOW si = { sizeof(si) }; si.dwFlags = STARTF_USESHOWWINDOW; si.wShowWindow = SW_HIDE;
-      PROCESS_INFORMATION pi = {};
-      if (CreateProcessW(0, cb.data(), 0, 0, FALSE, CREATE_NO_WINDOW, 0, 0, &si, &pi)) {
-        WaitForSingleObject(pi.hProcess, 2500); CloseHandle(pi.hProcess); CloseHandle(pi.hThread);
-      }
-    };
     std::wstring wIp = ToW(ip);
-    runAdb(L"connect " + wIp + L":5555");
-    runAdb(L"-s " + wIp + L":5555 shell monkey -p com.ionitech.airscreen -c android.intent.category.LAUNCHER 1");
-    Sleep(1200);
-  } else {
-    CastLog("[REQ AVISO] adb.exe no encontrado. Si la TV esta en la TDT/HDMI, Fire OS no abrira AirScreen automaticamente sin adb.exe.");
+    std::string cRes = RunAdbCapture(adbExe, L"connect " + wIp + L":5555");
+    CastLog("[ADB] connect -> " + cRes);
+    // Despertar pantalla si estaba dormida y lanzar reproductor nativo con el MP4 de alarma
+    RunAdbCapture(adbExe, L"-s " + wIp + L":5555 shell input keyevent KEYCODE_WAKEUP");
+    std::string vRes = RunAdbCapture(adbExe, L"-s " + wIp + L":5555 shell am start -a android.intent.action.VIEW -d \"" + ToW(mediaUrl) + L"\" -t \"video/mp4\"");
+    CastLog("[ADB] play video -> " + vRes);
+    // Tambien intentar abrir AirScreen (buscando su paquete exacto)
+    std::string pkgs = RunAdbCapture(adbExe, L"-s " + wIp + L":5555 shell pm list packages airscreen");
+    std::string pkg = "com.ionitech.airscreen";
+    size_t pp = pkgs.find("package:");
+    if (pp != std::string::npos) {
+      pp += 8;
+      size_t pe = pkgs.find_first_of("\r\n ", pp);
+      pkg = pkgs.substr(pp, (pe == std::string::npos ? pkgs.size() : pe) - pp);
+    }
+    std::string mRes = RunAdbCapture(adbExe, L"-s " + wIp + L":5555 shell monkey -p " + ToW(pkg) + L" -c android.intent.category.LAUNCHER 1");
+    CastLog("[ADB] launch " + pkg + " -> " + mRes);
+    Sleep(800);
   }
 }
 static std::string GetCtrlUrl(const std::string& loc, const std::string& xml) {
@@ -303,7 +318,7 @@ void StartDlnaCast(int idx, const std::wstring& txt, const std::wstring& tgt) {
         play+="s:encodingStyle=\"http://xmlsoap.org\"><s:Body>";
         play+="<u:Play xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><InstanceID>0</InstanceID><Speed>1</Speed></u:Play>";
         play+="</s:Body></s:Envelope>";
-        FocusAirScreenOnTv(ip); g_ctrl=ctrl; CastLog("Enviando SOAP SetAVTransportURI -> " + mu); Soap(ctrl,"SetAVTransportURI",body); Sleep(150); CastLog("Enviando SOAP Play"); Soap(ctrl,"Play",play); ok=true;
+        FocusAirScreenOnTv(ip, mu); g_ctrl=ctrl; CastLog("Enviando SOAP SetAVTransportURI -> " + mu); Soap(ctrl,"SetAVTransportURI",body); Sleep(150); CastLog("Enviando SOAP Play"); Soap(ctrl,"Play",play); ok=true;
         std::thread([ctrl, body, play]() {
           while (g_castActive.load()) {
             for (int w = 0; w < 52 && g_castActive.load(); ++w) Sleep(1000);
@@ -319,12 +334,13 @@ void StartDlnaCast(int idx, const std::wstring& txt, const std::wstring& tgt) {
 void StopDlnaCast() {
   g_castActive.store(false);
   if(g_ctrl.empty()) return;
-  CastLog("Deteniendo reproduccion en TV (SOAP Stop)");
+  CastLog("Deteniendo reproduccion en TV (SOAP Stop)"); if (!g_ctrl.empty()) { size_t p1=g_ctrl.find("://"); if(p1!=std::string::npos){ p1+=3; size_t p2=g_ctrl.find(":",p1); if(p2!=std::string::npos){ std::string tip=g_ctrl.substr(p1,p2-p1); std::wstring ae=ExeDir()+L"adb.exe"; if(GetFileAttributesW(ae.c_str())!=INVALID_FILE_ATTRIBUTES) RunAdbCapture(ae, L"-s "+ToW(tip)+L":5555 shell input keyevent KEYCODE_HOME"); } } }
   std::string st="<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"http://xmlsoap.org\" ";
   st+="s:encodingStyle=\"http://xmlsoap.org\"><s:Body>";
   st+="<u:Stop xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><InstanceID>0</InstanceID></u:Stop></s:Body></s:Envelope>";
   Soap(g_ctrl,"Stop",st); g_ctrl.clear();
 }
+
 
 
 

@@ -399,21 +399,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                             duration = 60ULL * 1000ULL;
                         }
                     }
-                    else if (alarms[ i ].type == 2) {
-                        if (diff == 120) {
-                            trigger = true;
-                            swprintf(buf, 512, L"Cita en %s a las %02d:%02d", alarms[ i ].message.c_str(), alarms[ i ].hour, alarms[ i ].minute);
-                            duration = 60ULL * 1000ULL;
-                        } else if (diff == 105) {
-                            trigger = true;
-                            swprintf(buf, 512, L"Tendr\u00EDas que prepararte\n(Cita en %s a las %02d:%02d)", alarms[ i ].message.c_str(), alarms[ i ].hour, alarms[ i ].minute);
-                            duration = 60ULL * 1000ULL;
-                        } else if (diff == 90) {
-                            trigger = true;
-                            swprintf(buf, 512, L"Ve saliendo\n(Cita en %s a las %02d:%02d)", alarms[ i ].message.c_str(), alarms[ i ].hour, alarms[ i ].minute);
-                            duration = 60ULL * 1000ULL;
-                        }
-                    }
+
 
                     if (trigger) {
                         activeRingingIndex = (int)i;

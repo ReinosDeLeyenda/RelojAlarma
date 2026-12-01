@@ -24,6 +24,7 @@ static std::vector<char> g_gcJpg;
 static std::mutex g_gcMtx;
 static bool g_gcHttpOn = false;
 static std::string g_gcLastIp;
+static void GcLog(const std::string& m) { wchar_t ep[MAX_PATH]=L""; GetModuleFileNameW(0,ep,MAX_PATH); std::wstring p(ep); size_t i=p.find_last_of(L"\\/"); std::wstring lf=((i!=std::wstring::npos)?p.substr(0,i+1):L"")+L"cast_log.txt"; FILE* f=0; _wfopen_s(&f,lf.c_str(),L"a"); if(f){ fprintf(f,"%s\n",m.c_str()); fclose(f); } }
 static std::string U8(const std::wstring& w) {
   if (w.empty()) return "";
   int n = WideCharToMultiByte(CP_UTF8,0,w.c_str(),-1,0,0,0,0);
@@ -204,27 +205,28 @@ void StartGoogleCast(int idx, const std::wstring& txt, const std::wstring& targe
   EnsureGcHttp(); RenderGcAlarmJpeg(idx, txt); g_gcLastIp = ip;
   std::thread([ip]() { for (int tryIdx = 0; tryIdx < 3; ++tryIdx) { if (tryIdx > 0) Sleep(4500); std::string my = MyLanIp(ip); if (my.empty()) return;
     std::string url = "http://" + my + ":18923/alarm.jpg";
-    TlsCastConn c; if (!c.Connect(ip)) return;
+    GcLog("Intentando TLS 8009 a " + ip + " con URL " + url); TlsCastConn c; if (!c.Connect(ip)) { GcLog("ERROR: Fallo conexion TLS 8009"); continue; } GcLog("TLS 8009 OK, lanzando CC1AD845");
     c.Send(BuildCastPkt("sender-0", "receiver-0", "urn:x-cast:com.google.cast.tp.connection", "{\"type\":\"CONNECT\"}"));
     c.Send(BuildCastPkt("sender-0", "receiver-0", "urn:x-cast:com.google.cast.receiver", "{\"type\":\"LAUNCH\",\"appId\":\"CC1AD845\",\"requestId\":1}"));
     std::string st = c.RecvText(); std::string tid;
     size_t p = st.find("\"transportId\":\"");
     if (p != std::string::npos) { p += 15; size_t e = st.find("\"", p); if (e != std::string::npos) tid = st.substr(p, e - p); }
     if (tid.empty()) { Sleep(1200); st = c.RecvText(); p = st.find("\"transportId\":\""); if (p != std::string::npos) { p += 15; size_t e = st.find("\"", p); if (e != std::string::npos) tid = st.substr(p, e - p); } }
-    if (tid.empty()) return;
+    if (tid.empty()) { GcLog("ERROR: No se recibio transportId: " + st); continue; } GcLog("transportId=" + tid);
     c.Send(BuildCastPkt("sender-0", tid, "urn:x-cast:com.google.cast.tp.connection", "{\"type\":\"CONNECT\"}"));
     std::string ld = "{\"type\":\"LOAD\",\"requestId\":2,\"autoplay\":true,\"media\":{\"contentId\":\"" + url + "\",\"streamType\":\"BUFFERED\",\"contentType\":\"image/jpeg\"}}";
-    c.Send(BuildCastPkt("sender-0", tid, "urn:x-cast:com.google.cast.media", ld)); Sleep(2500); break; } }).detach();
+    c.Send(BuildCastPkt("sender-0", tid, "urn:x-cast:com.google.cast.media", ld)); GcLog("LOAD enviado correctamente"); Sleep(2500); break; } }).detach();
 }
 void StopGoogleCast() {
   std::string ip = g_gcLastIp; if (ip.empty()) return; g_gcLastIp.clear();
   std::thread([ip]() {
-    TlsCastConn c; if (!c.Connect(ip)) return;
+    GcLog("Intentando TLS 8009 a " + ip + " con URL " + url); TlsCastConn c; if (!c.Connect(ip)) { GcLog("ERROR: Fallo conexion TLS 8009"); continue; } GcLog("TLS 8009 OK, lanzando CC1AD845");
     c.Send(BuildCastPkt("sender-0", "receiver-0", "urn:x-cast:com.google.cast.tp.connection", "{\"type\":\"CONNECT\"}"));
     c.Send(BuildCastPkt("sender-0", "receiver-0", "urn:x-cast:com.google.cast.receiver", "{\"type\":\"STOP\",\"requestId\":9}"));
     Sleep(400);
   }).detach();
 }
+
 
 
 

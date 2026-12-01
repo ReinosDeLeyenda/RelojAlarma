@@ -372,21 +372,7 @@ void UpdateAlarmTravelTime(int alarmIndex, int minutes) {
 }
 
 void LoadConfigAndAlarms() {
-    CreateWindowW(L"STATIC", L"Sonido alarma:", WS_VISIBLE | WS_CHILD,
-            15, 226, 95, 20, hwnd, NULL, NULL, NULL);
-        hMgrComboSnd = CreateWindowW(L"COMBOBOX", L"",
-            WS_VISIBLE | WS_CHILD | CBS_DROPDOWNLIST,
-            115, 223, 210, 120, hwnd, (HMENU)ID_MGR_SNDMODE, NULL, NULL);
-        SendMessageW(hMgrComboSnd, CB_ADDSTRING, 0, (LPARAM)L"Progresivo ascendente");
-        SendMessageW(hMgrComboSnd, CB_ADDSTRING, 0, (LPARAM)L"Pitido cl\u00E1sico");
-        SendMessageW(hMgrComboSnd, CB_ADDSTRING, 0, (LPARAM)L"MP3 / WAV");
-        SendMessageW(hMgrComboSnd, CB_SETCURSEL, 0, 0);
-
-        hMgrBtnSndFile = CreateWindowW(L"BUTTON", L"Elegir Audio...", WS_VISIBLE | WS_CHILD,
-            332, 223, 140, 24, hwnd, (HMENU)ID_MGR_SNDFILE, NULL, NULL);
-        EnableWindow(hMgrBtnSndFile, FALSE);
-
-        LoadDestinations();
+LoadDestinations();
     std::ifstream cfg(GetExeDirFile(L"config.txt"), std::ios::binary);
     if (cfg.is_open()) {
         std::string line;
@@ -594,6 +580,8 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
         if (!savedDestinations.empty()) {
             SendMessageW(hMgrComboDest, CB_SETCURSEL, (WPARAM)(savedDestinations.size() - 1), 0);
         }
+CreateWindowW(L"STATIC", L"Texto del aviso / Medicamento y dosis:", WS_VISIBLE | WS_CHILD,
+            15, 254, 420, 20, hwnd, NULL, NULL, NULL);
 
                 CreateWindowW(L"STATIC", L"Sonido alarma:", WS_VISIBLE | WS_CHILD,
             15, 226, 95, 20, hwnd, NULL, NULL, NULL);
@@ -608,9 +596,6 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
         hMgrBtnSndFile = CreateWindowW(L"BUTTON", L"Elegir Audio...", WS_VISIBLE | WS_CHILD,
             332, 223, 140, 24, hwnd, (HMENU)ID_MGR_SNDFILE, NULL, NULL);
         EnableWindow(hMgrBtnSndFile, FALSE);
-        CreateWindowW(L"STATIC", L"Texto del aviso / Medicamento y dosis:", WS_VISIBLE | WS_CHILD,
-            15, 254, 420, 20, hwnd, NULL, NULL, NULL);
-
         hMgrEditMsg = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"Es hora de aspirina",
             WS_VISIBLE | WS_CHILD | ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL,
             15, 274, 457, 48, hwnd, (HMENU)ID_MGR_MSG, NULL, NULL);

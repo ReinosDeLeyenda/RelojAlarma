@@ -56,6 +56,53 @@ static void RefreshTvMacList() {
   SendMessageW(hListTvMacs, LB_RESETCONTENT, 0, 0);
   for (const auto& m : optTvMacs) SendMessageW(hListTvMacs, LB_ADDSTRING, 0, (LPARAM)m.c_str());
 }
+LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+  switch (msg) {
+  case WM_CREATE: {
+    HFONT hf = CreateFontW(16,0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
+    auto mk = [&](const wchar_t* cls, const wchar_t* txt, DWORD st, int x, int y, int w, int h, int id) {
+      HWND c = CreateWindowW(cls, txt, WS_VISIBLE|WS_CHILD|st, x, y, w, h, hwnd, (HMENU)(INT_PTR)id, 0, 0);
+      SendMessageW(c, WM_SETFONT, (WPARAM)hf, TRUE); return c;
+    };
+    hChkStartup = mk(L"BUTTON", L"Iniciar autom\u00E1ticamente con Windows", BS_AUTOCHECKBOX, 20, 14, 450, 22, ID_OPT_STARTUP);
+    hChkMin = mk(L"BUTTON", L"Iniciar minimizado en la bandeja (Tray)", BS_AUTOCHECKBOX, 20, 42, 450, 22, ID_OPT_MINIMIZED);
+    hChkTray = mk(L"BUTTON", L"Minimizar y cerrar (X) hacia la bandeja (Tray)", BS_AUTOCHECKBOX, 20, 70, 450, 22, ID_OPT_TRAY);
+    SendMessageW(hChkStartup, BM_SETCHECK, IsAutoStartEnabled() ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(hChkMin, BM_SETCHECK, optStartMinimized ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(hChkTray, BM_SETCHECK, optMinimizeToTray ? BST_CHECKED : BST_UNCHECKED, 0);
+    hLblFont = mk(L"STATIC", (L"Fuente del reloj: " + currentFontName).c_str(), 0, 20, 106, 290, 22, 0);
+    mk(L"BUTTON", L"Cambiar Fuente...", 0, 320, 102, 155, 26, ID_OPT_FONT);
+    hChkTvEn = mk(L"BUTTON", L"Encender TVs (Wake-on-LAN) y enviar alarmas", BS_AUTOCHECKBOX, 20, 140, 450, 22, ID_OPT_TVEN);
+    hChkTvMaps = mk(L"BUTTON", L"Enviar mapas (Rutas/Farmacias)", BS_AUTOCHECKBOX, 20, 168, 235, 22, ID_OPT_TVMAPS);
+    hChkSrvMode = mk(L"BUTTON", L"Modo Servidor (solo TV)", BS_AUTOCHECKBOX, 265, 168, 210, 22, ID_OPT_SRVMODE);
+    SendMessageW(hChkTvEn, BM_SETCHECK, optTvEnabled ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(hChkTvMaps, BM_SETCHECK, optTvCastMaps ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(hChkSrvMode, BM_SETCHECK, optServerMode ? BST_CHECKED : BST_UNCHECKED, 0);
+    mk(L"STATIC", L"IP / TV:", 0, 20, 202, 58, 22, 0);
+    hEditTvName = mk(L"EDIT", optTvName.c_str(), WS_BORDER|ES_AUTOHSCROLL, 80, 199, 145, 24, ID_OPT_TVNAME);
+    mk(L"STATIC", L"M\u00E9todo:", 0, 234, 202, 58, 22, 0);
+    hComboTvMethod = mk(L"COMBOBOX", L"", CBS_DROPDOWNLIST|WS_VSCROLL, 294, 199, 181, 160, ID_OPT_TVMETHOD);
+    SendMessageW(hComboTvMethod, CB_ADDSTRING, 0, (LPARAM)L"Auto (ADB + DLNA)");
+    SendMessageW(hComboTvMethod, CB_ADDSTRING, 0, (LPARAM)L"ADB + AirScreen");
+    SendMessageW(hComboTvMethod, CB_ADDSTRING, 0, (LPARAM)L"DLNA / UPnP puro");
+    SendMessageW(hComboTvMethod, CB_ADDSTRING, 0, (LPARAM)L"Navegador Silk (ADB)");
+    SendMessageW(hComboTvMethod, CB_ADDSTRING, 0, (LPARAM)L"AirPlay");
+    SendMessageW(hComboTvMethod, CB_SETCURSEL, optTvMethod, 0);
+    mk(L"STATIC", L"MAC TV:", 0, 20, 236, 58, 22, 0);
+    hEditTvMac = mk(L"EDIT", L"", WS_BORDER|ES_AUTOHSCROLL, 80, 233, 185, 24, ID_OPT_TVMAC);
+    mk(L"STATIC", L"PIN:", 0, 273, 236, 30, 22, 0);
+    hEditTvPin = mk(L"EDIT", optTvPin.c_str(), WS_BORDER|ES_AUTOHSCROLL, 305, 233, 55, 24, ID_OPT_TVPIN);
+    mk(L"BUTTON", L"+ A\u00F1adir MAC", 0, 368, 232, 107, 26, ID_OPT_TVADD);
+    hListTvMacs = mk(L"LISTBOX", L"", WS_BORDER|WS_VSCROLL|LBS_NOTIFY, 20, 266, 455, 72, ID_OPT_TVLIST);
+    RefreshTvMacList();
+    mk(L"BUTTON", L"Quitar MAC", 0, 20, 346, 130, 28, ID_OPT_TVDEL);
+    mk(L"BUTTON", L"Probar Encender (WOL)", 0, 158, 346, 165, 28, ID_OPT_TVTEST);
+    mk(L"BUTTON", L"Buscar SmartTVs", 0, 331, 346, 144, 28, ID_OPT_TVSCAN);
+    mk(L"BUTTON", L"Exportar JSON...", 0, 20, 386, 220, 28, ID_OPT_EXPORT);
+    mk(L"BUTTON", L"Importar JSON...", 0, 255, 386, 220, 28, ID_OPT_IMPORT);
+    mk(L"BUTTON", L"Guardar Opciones", BS_DEFPUSHBUTTON, 155, 424, 185, 32, ID_OPT_SAVE);
+    return 0;
+  }
   case WM_COMMAND: {
     int id = LOWORD(wParam);
     if (id == ID_OPT_FONT) {
@@ -137,3 +184,4 @@ void OpenOptionsWindow(HWND parent) {
   RegisterOptionsClass(GetModuleHandleW(NULL));
   hOptionsWnd = CreateWindowExW(WS_EX_DLGMODALFRAME, L"OptionsClockClass", L"Opciones del Reloj", WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, 510, 505, parent, NULL, GetModuleHandleW(NULL), NULL);
 }
+

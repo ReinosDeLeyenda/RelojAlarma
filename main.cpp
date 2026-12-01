@@ -112,6 +112,37 @@ void TriggerTestAlarm(int alarmIndex) {
     if (alarms[ alarmIndex ].soundMode == 2 && !alarms[ alarmIndex ].soundPath.empty()) StartCustomAudioFile(alarms[ alarmIndex ].soundPath);
     InvalidateRect(hMainWnd, NULL, FALSE);
 }
+static std::wstring BuildWeeklySummaryText() {
+    std::vector<int> idxList;
+    for (int i = 0; i < (int)alarms.size(); ++i) {
+        if (alarms[ i ].enabled) idxList.push_back(i);
+    }
+    if (idxList.empty()) {
+        return L"PR\u00D3XIMAS ALARMAS (SEMANA)\n(Ninguna alarma activa)";
+    }
+    std::sort(idxList.begin(), idxList.end(), [](int a, int b) {
+        return (alarms[ a ].hour * 60 + alarms[ a ].minute) < (alarms[ b ].hour * 60 + alarms[ b ].minute);
+    });
+
+    std::wstring out = L"PR\u00D3XIMAS ALARMAS (SEMANA)";
+    int maxShow = (std::min)(5, (int)idxList.size());
+    for (int k = 0; k < maxShow; ++k) {
+        const auto& a = alarms[ idxList[ k ] ];
+        const wchar_t* tag = (a.type == 1) ? L"Cita" : ((a.type == 2) ? L"Med." : L"Alarma");
+        std::wstring label = (a.type == 1 && !a.destination.empty()) ? a.destination : a.message;
+        if (label.size() > 26) label = label.substr(0, 24) + L"..";
+
+        wchar_t line[128] = {};
+        swprintf(line, 128, L"\n%02d:%02d [%s] %s", a.hour, a.minute, tag, label.c_str());
+        out += line;
+    }
+    if ((int)idxList.size() > maxShow) {
+        wchar_t more[64] = {};
+        swprintf(more, 64, L"\n... y %d m\u00E1s", (int)idxList.size() - maxShow);
+        out += more;
+    }
+    return out;
+}
 void RepositionMainControls(int width, int height) {
     int barY = height - 42;
     if (barY < 50) barY = 50;

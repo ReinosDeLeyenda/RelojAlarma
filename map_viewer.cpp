@@ -251,6 +251,7 @@ static LRESULT CALLBACK MapWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM l
         return 0;
 
     case WM_CLOSE:
+        StopTvAlarmCast();
         if (webviewController) {
             webviewController->Close();
             webviewController = nullptr;
@@ -349,3 +350,4 @@ void ShowMapWebView(HWND parent, const std::wstring& url, int alarmIndex, bool i
         }
     }
 }
+

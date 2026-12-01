@@ -21,7 +21,8 @@
 #pragma comment(lib, "ole32.lib")
 static std::vector<char> g_mediaBytes; static std::string g_mediaMime = "image/jpeg";
 static std::string g_mediaExt = "alarm.jpg"; static std::mutex g_mtx;
-static bool g_srv = false; static std::string g_ctrl; static std::atomic<bool> g_castActive{false};
+static bool g_srv = false; static std::string g_ctrl;
+static std::string g_lastAdbIp; static std::atomic<bool> g_castActive{false};
 static std::wstring ExeDir();
 static std::wstring ToW(const std::string& s);
 static std::wstring ExeDir();
@@ -247,7 +248,7 @@ static void FocusAirScreenOnTv(const std::string& ip, const std::string& mediaUr
   if (!adbExe.empty()) {
     std::wstring wIp = ToW(ip);
     std::string cRes = RunAdbCapture(adbExe, L"connect " + wIp + L":5555");
-    CastLog("[ADB] connect -> " + cRes);
+    g_lastAdbIp = ip; CastLog("[ADB] connect -> " + cRes);
     // Despertar pantalla si estaba dormida y lanzar reproductor nativo con el MP4 de alarma
     RunAdbCapture(adbExe, L"-s " + wIp + L":5555 shell input keyevent KEYCODE_WAKEUP");
     std::string vRes = RunAdbCapture(adbExe, L"-s " + wIp + L":5555 shell am start -a android.intent.action.VIEW -d \"" + ToW(mediaUrl) + L"\" -t \"video/mp4\"");
@@ -333,8 +334,32 @@ void StartDlnaCast(int idx, const std::wstring& txt, const std::wstring& tgt) {
 }
 void StopDlnaCast() {
   g_castActive.store(false);
-  if(g_ctrl.empty()) return;
-  CastLog("Deteniendo reproduccion en TV (SOAP Stop)"); if (!g_ctrl.empty()) { size_t p1=g_ctrl.find("://"); if(p1!=std::string::npos){ p1+=3; size_t p2=g_ctrl.find(":",p1); if(p2!=std::string::npos){ std::string tip=g_ctrl.substr(p1,p2-p1); std::wstring ae=ExeDir()+L"adb.exe"; if(GetFileAttributesW(ae.c_str())!=INVALID_FILE_ATTRIBUTES) RunAdbCapture(ae, L"-s "+ToW(tip)+L":5555 shell input keyevent KEYCODE_HOME"); } } }
+  std::string tip = g_lastAdbIp;
+  if (tip.empty() && !g_ctrl.empty()) {
+    size_t p1 = g_ctrl.find("://");
+    if (p1 != std::string::npos) { p1 += 3; size_t p2 = g_ctrl.find(":", p1); if (p2 != std::string::npos) tip = g_ctrl.substr(p1, p2 - p1); }
+  }
+  if (!g_ctrl.empty()) {
+    CastLog("Deteniendo reproduccion en TV (SOAP Stop)");
+    std::string st = "<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"http://xmlsoap.org\" ";
+    st += "s:encodingStyle=\"http://xmlsoap.org\"><s:Body>";
+    st += "<u:Stop xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><InstanceID>0</InstanceID></u:Stop></s:Body></s:Envelope>";
+    Soap(g_ctrl, "Stop", st);
+    g_ctrl.clear();
+  }
+  if (!tip.empty()) {
+    std::wstring ae = ExeDir() + L"adb.exe";
+    if (GetFileAttributesW(ae.c_str()) != INVALID_FILE_ATTRIBUTES) {
+      std::wstring wIp = ToW(tip);
+      CastLog("[ADB] Cerrando reproductor para volver a la TDT/HDMI anterior en " + tip);
+      RunAdbCapture(ae, L"-s " + wIp + L":5555 shell input keyevent KEYCODE_BACK");
+      Sleep(150);
+      RunAdbCapture(ae, L"-s " + wIp + L":5555 shell am force-stop com.android.gallery3d");
+      RunAdbCapture(ae, L"-s " + wIp + L":5555 shell am force-stop com.amazon.avod");
+    }
+    g_lastAdbIp.clear();
+  }
+} } }
   std::string st="<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"http://xmlsoap.org\" ";
   st+="s:encodingStyle=\"http://xmlsoap.org\"><s:Body>";
   st+="<u:Stop xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><InstanceID>0</InstanceID></u:Stop></s:Body></s:Envelope>";
@@ -384,9 +409,10 @@ void CastCustomImageToTv(const std::wstring& imgPath, const std::wstring& titleT
           RunAdbCapture(adb, L"connect " + wIp + L":5555");
           RunAdbCapture(adb, L"-s " + wIp + L":5555 shell input keyevent KEYCODE_WAKEUP");
           RunAdbCapture(adb, L"-s " + wIp + L":5555 shell am start -a android.intent.action.VIEW -d \"" + ToW(mu) + L"\" -t \"image/jpeg\"");
-          CastLog("[ADB MAPA] Imagen enviada a TV -> " + mu);
+          g_lastAdbIp = tf; CastLog("[ADB MAPA] Imagen enviada a TV -> " + mu);
         }
       }
     }
   }).detach();
 }
+

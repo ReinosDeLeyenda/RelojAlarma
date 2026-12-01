@@ -30,17 +30,46 @@ static void RunHttp() {
   std::thread([](){
     SOCKET s=socket(AF_INET,SOCK_STREAM,IPPROTO_TCP); int opt=1; setsockopt(s,SOL_SOCKET,SO_REUSEADDR,(char*)&opt,sizeof(opt));
     sockaddr_in a={AF_INET,htons(18923)}; a.sin_addr.s_addr=INADDR_ANY;
-    if(bind(s,(sockaddr*)&a,sizeof(a))!=0 || listen(s,8)!=0) return;
+    if(bind(s,(sockaddr*)&a,sizeof(a))!=0 || listen(s,16)!=0) return;
     while(true){
       SOCKET c=accept(s,0,0); if(c==INVALID_SOCKET) continue;
-      std::vector<char> b(1024); recv(c,b.data(),1023,0);
-      std::vector<char> dat; std::string mime;
-      { std::lock_guard<std::mutex> lk(g_mtx); dat=g_mediaBytes; mime=g_mediaMime; }
-      if(!dat.empty()){
-        std::string h="HTTP/1.1 200 OK\r\nContent-Type: "+mime+"\r\nAccept-Ranges: bytes\r\n";
-        h+="Content-Length: "+std::to_string(dat.size())+"\r\nConnection: close\r\n\r\n";
-        send(c,h.c_str(),(int)h.size(),0); send(c,dat.data(),(int)dat.size(),0);
-      } closesocket(c);
+      std::thread([c](){
+        std::vector<char> b(4096,0); int r=recv(c,b.data(),4095,0);
+        if(r>0){
+          std::string req(b.data(),r), low=Low(req);
+          bool isHead = (req.rfind("HEAD ",0)==0);
+          std::vector<char> dat; std::string mime;
+          { std::lock_guard<std::mutex> lk(g_mtx); dat=g_mediaBytes; mime=g_mediaMime; }
+          if(!dat.empty()){
+            size_t total=dat.size(), start=0, end=total-1;
+            bool hasRange=false;
+            size_t rp=low.find("range: bytes=");
+            if(rp!=std::string::npos){
+              hasRange=true; rp+=13;
+              size_t dash=low.find("-",rp);
+              if(dash!=std::string::npos){
+                start=(size_t)_atoi64(low.substr(rp,dash-rp).c_str());
+                size_t eol=low.find("\r\n",dash);
+                std::string endStr=low.substr(dash+1,(eol==std::string::npos?low.size():eol)-(dash+1));
+                if(!endStr.empty()) end=(size_t)_atoi64(endStr.c_str());
+                if(end>=total) end=total-1;
+              }
+            }
+            if(start>=total) start=0;
+            size_t len=(end>=start)?(end-start+1):0;
+            std::string h = hasRange ? "HTTP/1.1 206 Partial Content\r\n" : "HTTP/1.1 200 OK\r\n";
+            h += "Content-Type: " + mime + "\r\n";
+            h += "Accept-Ranges: bytes\r\n";
+            h += "transferMode.dlna.org: Streaming\r\n";
+            h += "contentFeatures.dlna.org: DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000\r\n";
+            if(hasRange) h += "Content-Range: bytes " + std::to_string(start) + "-" + std::to_string(end) + "/" + std::to_string(total) + "\r\n";
+            h += "Content-Length: " + std::to_string(len) + "\r\nConnection: close\r\n\r\n";
+            send(c,h.c_str(),(int)h.size(),0);
+            if(!isHead && len>0) send(c,dat.data()+start,(int)len,0);
+          }
+        }
+        closesocket(c);
+      }).detach();
     }
   }).detach();
 }
@@ -159,7 +188,7 @@ void StartDlnaCast(int idx, const std::wstring& txt, const std::wstring& tgt) {
         std::string didl="&lt;DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" ";
         didl+="xmlns:dc=\"http://purl.org\" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\"&gt;";
         didl+="&lt;item id=\"0\" parentID=\"-1\" restricted=\"1\"&gt;&lt;dc:title&gt;Alarma&lt;/dc:title&gt;";
-        didl+="&lt;upnp:class&gt;"+uCls+"&lt;/upnp:class&gt;&lt;res protocolInfo=\"http-get:*:"+mime+":*\"&gt;"+mu+"&lt;/res&gt;&lt;/item&gt;&lt;/DIDL-Lite&gt;";
+        didl+="&lt;upnp:class&gt;"+uCls+"&lt;/upnp:class&gt;&lt;res protocolInfo=\"http-get:*:"+mime+":DLNA.ORG_OP=01;DLNA.ORG_FLAGS=01700000000000000000000000000000\"&gt;"+mu+"&lt;/res&gt;&lt;/item&gt;&lt;/DIDL-Lite&gt;";
         std::string body="<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"http://xmlsoap.org\" ";
         body+="s:encodingStyle=\"http://xmlsoap.org\"><s:Body>";
         body+="<u:SetAVTransportURI xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\">";
@@ -181,3 +210,4 @@ void StopDlnaCast() {
   st+="<u:Stop xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><InstanceID>0</InstanceID></u:Stop></s:Body></s:Envelope>";
   Soap(g_ctrl,"Stop",st); g_ctrl.clear();
 }
+

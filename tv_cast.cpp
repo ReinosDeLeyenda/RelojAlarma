@@ -52,10 +52,10 @@ static std::string ToLow(std::string s) {
 static std::string GetMacForIp(const std::string& ipStr) {
     ULONG destIp = inet_addr(ipStr.c_str());
     if (destIp == INADDR_NONE || destIp == 0) return "";
-    ULONG macAddr = {0}, phyLen = 6;
+    ULONG macAddr[2] = {0}, phyLen = 6;
     if (SendARP(destIp, 0, macAddr, &phyLen) == NO_ERROR && phyLen == 6) {
         BYTE* b = (BYTE*)macAddr;
-        char buf;
+        char buf[2048];
         sprintf_s(buf, "%02X:%02X:%02X:%02X:%02X:%02X", b, b, b, b, b, b);
         return buf;
     }
@@ -135,7 +135,7 @@ std::vector<SmartTvDevice> DiscoverSmartTvs(int timeoutMs) {
         sendto(ssdp, q, (int)strlen(q), 0, (sockaddr*)&dst, sizeof(dst));
 
         std::set<std::string> visitedLocs;
-        char buf;
+        char buf[2048];
         sockaddr_in src = {}; int slen = sizeof(src);
         ULONGLONG t0 = GetTickCount64();
         while (GetTickCount64() - t0 < (ULONGLONG)timeoutMs) {
@@ -185,7 +185,7 @@ std::vector<SmartTvDevice> DiscoverSmartTvs(int timeoutMs) {
         sendto(mdns, (const char*)qAp, sizeof(qAp), 0, (sockaddr*)&mc, sizeof(mc));
         sendto(mdns, (const char*)qGc, sizeof(qGc), 0, (sockaddr*)&mc, sizeof(mc));
 
-        unsigned char mbuf;
+        unsigned char mbuf[2048];
         sockaddr_in src = {}; int slen = sizeof(src);
         ULONGLONG t0 = GetTickCount64();
         while (GetTickCount64() - t0 < 1500) {
@@ -217,5 +217,6 @@ std::vector<SmartTvDevice> DiscoverSmartTvs(int timeoutMs) {
     for (const auto& kv : found) res.push_back(kv.second);
     return res;
 }
+
 
 

@@ -1,6 +1,7 @@
 ﻿#define WIN32_LEAN_AND_MEAN
 #define _WINSOCK_DEPRECATED_NO_WARNINGS
 #include <winsock2.h>
+#include <ws2tcpip.h>
 #include <winhttp.h>
 #include <objidl.h>
 #include <ole2.h>
@@ -59,7 +60,7 @@ static void RunHttp() {
           else {
             CastLog("[HTTP] Sirviendo alarm.html a Amazon Silk");
             std::string mediaTag = !mp4.empty()
-              ? "<video id=\"v\" src=\"/alarm.mp4\" poster=\"/alarm.jpg\" autoplay loop playsinline style=\"width:100vw;height:100vh;object-fit:contain;background:#000\"></video><script>var v=document.getElementById(\"v\");v.play().catch(function(){});document.addEventListener("click",function(){v.muted=false;v.play();});</script>"
+              ? "<video id=\"v\" src=\"/alarm.mp4\" poster=\"/alarm.jpg\" autoplay loop playsinline style=\"width:100vw;height:100vh;object-fit:contain;background:#000\"></video><script>var v=document.getElementById(\"v\");v.play().catch(function(){});document.addEventListener(\"click\",function(){v.muted=false;v.play();});</script>"
               : "<img src=\"/alarm.jpg\" style=\"width:100vw;height:100vh;object-fit:contain\" />";
             std::string html = "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>html,body{margin:0;padding:0;width:100%;height:100%;background:#111;overflow:hidden}</style></head><body>" + mediaTag + "</body></html>";
             std::string h = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\nContent-Length: " + std::to_string(html.size()) + "\r\nConnection: close\r\n\r\n";
@@ -289,6 +290,7 @@ void StopDlnaCast() {
   }
   RunAdb(adb, L"-s " + wIp + L":5555 shell input keyevent KEYCODE_BACK");
 }
+
 
 
 

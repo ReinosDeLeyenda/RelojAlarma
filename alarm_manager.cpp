@@ -22,6 +22,9 @@ static HWND hListAlarms = NULL;
 static HWND hMgrEditHome = NULL;
 static HWND hMgrEditH = NULL;
 static HWND hMgrEditM = NULL;
+static HWND hMgrEditDay = NULL;
+static HWND hMgrEditMonth = NULL;
+static HWND hMgrEditYear = NULL;
 static HWND hMgrComboType = NULL;
 static HWND hMgrComboDest = NULL;
 static HWND hMgrEditMsg = NULL;
@@ -56,6 +59,9 @@ static int editingIndex = -1;
 #define ID_MGR_CANCELED 220
 #define ID_MGR_SNDMODE  221
 #define ID_MGR_SNDFILE  222
+#define ID_MGR_DAY      223
+#define ID_MGR_MONTH    224
+#define ID_MGR_YEAR     225
 
 static int SafeStoi(const std::string& s, int defVal = 0) {
     if (s.empty()) return defVal;
@@ -103,10 +109,20 @@ static std::wstring UrlEncodeUtf8(const std::wstring& wstr) {
     return encoded;
 }
 
-static long long GetNextAlarmUnixTimestamp(int targetHour, int targetMinute) {
+static long long GetNextAlarmUnixTimestamp(int targetHour, int targetMinute, int year = 0, int month = 0, int day = 0) {
     std::time_t now = std::time(nullptr);
     std::tm localTm = {};
     localtime_s(&localTm, &now);
+
+    if (year > 2000 && month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+        localTm.tm_year = year - 1900;
+        localTm.tm_mon = month - 1;
+        localTm.tm_mday = day;
+        localTm.tm_hour = targetHour;
+        localTm.tm_min = targetMinute;
+        localTm.tm_sec = 0;
+        return (long long)_mkgmtime(&localTm);
+    }
 
     int nowMins = localTm.tm_hour * 60 + localTm.tm_min;
     int targetMins = targetHour * 60 + targetMinute;
@@ -116,7 +132,7 @@ static long long GetNextAlarmUnixTimestamp(int targetHour, int targetMinute) {
     localTm.tm_sec = 0;
 
     std::time_t wallClockTs = _mkgmtime(&localTm);
-    if (targetMins <= nowMins) {
+    if (item.year <= 2000 && targetMins <= nowMins) {
         wallClockTs += 86400;
     }
     return (long long)wallClockTs;
@@ -134,8 +150,8 @@ void OpenGoogleCalendarEvent(const AlarmItem& item) {
     startTm.tm_min = item.minute;
     startTm.tm_sec = 0;
 
-    std::time_t startEpoch = std::mktime(&startTm);
-    if (targetMins <= nowMins) {
+    if (item.year > 2000 && item.month >= 1 && item.day >= 1) { startTm.tm_year = item.year - 1900; startTm.tm_mon = item.month - 1; startTm.tm_mday = item.day; } std::time_t startEpoch = std::mktime(&startTm);
+    if (item.year <= 2000 && targetMins <= nowMins) {
         startEpoch += 86400;
         localtime_s(&startTm, &startEpoch);
     }
@@ -181,7 +197,7 @@ void OpenGoogleCalendarEvent(const AlarmItem& item) {
     ShellExecuteW(NULL, L"open", url.c_str(), NULL, NULL, SW_SHOWNORMAL);
 }
 
-void OpenGoogleMapsTransitRoute(const std::wstring& destination, int arrivalHour, int arrivalMinute, int alarmIndex) {
+void OpenGoogleMapsTransitRoute(const std::wstring& destination, int arrivalHour, int arrivalMinute, int alarmIndex, int year, int month, int day) {
     std::wstring destClean = TrimWString(destination);
     if (destClean.empty()) {
         MessageBoxW(NULL, L"Escribe o elige un destino primero.", L"Falta destino", MB_OK | MB_ICONWARNING);
@@ -199,7 +215,7 @@ void OpenGoogleMapsTransitRoute(const std::wstring& destination, int arrivalHour
     url += originEnc + L"/" + destEnc + L"/";
 
     if (arrivalHour >= 0 && arrivalHour <= 23 && arrivalMinute >= 0 && arrivalMinute <= 59) {
-        long long ts = GetNextAlarmUnixTimestamp(arrivalHour, arrivalMinute);
+        long long ts = GetNextAlarmUnixTimestamp(arrivalHour, arrivalMinute, year, month, day);
         wchar_t dataBuf[128] = {};
         swprintf(dataBuf, 128, L"data=!4m6!4m5!2m3!6e1!7e2!8j%lld!3e3", ts);
         url += dataBuf;
@@ -446,7 +462,7 @@ static void RefreshAlarmList() {
 
         wchar_t line[512] = {};
         if (alarms.at(i).type == 1) {
-            swprintf(line, 512, L"#%d [%s] %02d:%02d (Cita, bus ~%d min -> %s) - %s",
+            wchar_t dStr[24] = L""; if (alarms.at(i).year > 2000) swprintf(dStr, 24, L"%02d/%02d/%04d ", alarms.at(i).day, alarms.at(i).month, alarms.at(i).year); swprintf(line, 512, L"#%d [%s] %s%02d:%02d (Cita, bus ~%d min -> %s) - %s", (int)(i + 1), alarms.at(i).enabled ? L"ON " : L"OFF", dStr, alarms.at(i).hour, alarms.at(i).minute, alarms.at(i).travelMinutes, alarms.at(i).destination.c_str(), preview.c_str()); //
                 (int)(i + 1), alarms.at(i).enabled ? L"ON " : L"OFF",
                 alarms.at(i).hour, alarms.at(i).minute,
                 alarms.at(i).travelMinutes, alarms.at(i).destination.c_str(), preview.c_str());
@@ -475,6 +491,7 @@ static void LoadAlarmIntoForm(int idx) {
     swprintf(bM, 8, L"%02d", a.minute);
     SetWindowTextW(hMgrEditH, bH);
     SetWindowTextW(hMgrEditM, bM);
+    if (a.year > 2000 && hMgrEditDay) { wchar_t bd[8], bm[8], by[8]; swprintf(bd,8,L"%02d",a.day); swprintf(bm,8,L"%02d",a.month); swprintf(by,8,L"%04d",a.year); SetWindowTextW(hMgrEditDay,bd); SetWindowTextW(hMgrEditMonth,bm); SetWindowTextW(hMgrEditYear,by); }
     SendMessageW(hMgrComboType, CB_SETCURSEL, a.type, 0);
     SetWindowTextW(hMgrComboDest, a.destination.c_str());
     SetWindowTextW(hMgrEditMsg, a.message.c_str());
@@ -525,19 +542,44 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
             71, 92, 40, 26, hwnd, (HMENU)ID_MGR_M, NULL, NULL);
         SendMessageW(hMgrEditM, EM_SETLIMITTEXT, 2, 0);
 
+        SYSTEMTIME stNow; GetLocalTime(&stNow);
+        wchar_t defD[8], defMo[8], defY[8];
+        swprintf(defD, 8, L"%02d", stNow.wDay);
+        swprintf(defMo, 8, L"%02d", stNow.wMonth);
+        swprintf(defY, 8, L"%04d", stNow.wYear);
+
+        hMgrEditDay = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", defD,
+            WS_VISIBLE | WS_CHILD | ES_NUMBER | ES_CENTER,
+            116, 92, 32, 26, hwnd, (HMENU)ID_MGR_DAY, NULL, NULL);
+        SendMessageW(hMgrEditDay, EM_SETLIMITTEXT, 2, 0);
+
+        CreateWindowW(L"STATIC", L"/", WS_VISIBLE | WS_CHILD | SS_CENTER, 149, 94, 10, 22, hwnd, NULL, NULL, NULL);
+
+        hMgrEditMonth = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", defMo,
+            WS_VISIBLE | WS_CHILD | ES_NUMBER | ES_CENTER,
+            160, 92, 32, 26, hwnd, (HMENU)ID_MGR_MONTH, NULL, NULL);
+        SendMessageW(hMgrEditMonth, EM_SETLIMITTEXT, 2, 0);
+
+        CreateWindowW(L"STATIC", L"/", WS_VISIBLE | WS_CHILD | SS_CENTER, 193, 94, 10, 22, hwnd, NULL, NULL, NULL);
+
+        hMgrEditYear = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", defY,
+            WS_VISIBLE | WS_CHILD | ES_NUMBER | ES_CENTER,
+            204, 92, 48, 26, hwnd, (HMENU)ID_MGR_YEAR, NULL, NULL);
+        SendMessageW(hMgrEditYear, EM_SETLIMITTEXT, 4, 0);
+
         hMgrComboType = CreateWindowW(L"COMBOBOX", L"",
             WS_VISIBLE | WS_CHILD | CBS_DROPDOWNLIST,
-            122, 92, 150, 120, hwnd, (HMENU)ID_MGR_TYPE, NULL, NULL);
+            258, 92, 105, 120, hwnd, (HMENU)ID_MGR_TYPE, NULL, NULL);
         SendMessageW(hMgrComboType, CB_ADDSTRING, 0, (LPARAM)L"Normal");
         SendMessageW(hMgrComboType, CB_ADDSTRING, 0, (LPARAM)L"Cita");
         SendMessageW(hMgrComboType, CB_ADDSTRING, 0, (LPARAM)L"Medicinas");
         SendMessageW(hMgrComboType, CB_SETCURSEL, 0, 0);
 
         hMgrBtnAdd = CreateWindowW(L"BUTTON", L"A\u00F1adir Alarma", WS_VISIBLE | WS_CHILD,
-            282, 90, 165, 30, hwnd, (HMENU)ID_MGR_ADD, NULL, NULL);
+            368, 90, 105, 30, hwnd, (HMENU)ID_MGR_ADD, NULL, NULL);
 
         hMgrBtnCancelEdit = CreateWindowW(L"BUTTON", L"Cancelar", WS_CHILD,
-            454, 90, 76, 30, hwnd, (HMENU)ID_MGR_CANCELED, NULL, NULL);
+            476, 90, 56, 30, hwnd, (HMENU)ID_MGR_CANCELED, NULL, NULL);
 
         hMgrLblPhotos = CreateWindowW(L"STATIC", L"Grupos (Caja + Pastilla): 0", WS_VISIBLE | WS_CHILD,
             15, 125, 420, 18, hwnd, NULL, NULL, NULL);
@@ -711,16 +753,24 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
                 SetWindowTextW(hMgrComboDest, dest.c_str());
             }
 
+            wchar_t bDay[8] = {}, bMon[8] = {}, bYr[8] = {};
+            GetWindowTextW(hMgrEditDay, bDay, 8);
+            GetWindowTextW(hMgrEditMonth, bMon, 8);
+            GetWindowTextW(hMgrEditYear, bYr, 8);
+            int dVal = (tp == 1) ? _wtoi(bDay) : 0;
+            int moVal = (tp == 1) ? _wtoi(bMon) : 0;
+            int yVal = (tp == 1) ? _wtoi(bYr) : 0;
+
             int sMode = hMgrComboSnd ? (int)SendMessageW(hMgrComboSnd, CB_GETCURSEL, 0, 0) : 0;
             int targetIdx = -1;
             if (editingIndex >= 0 && editingIndex < (int)alarms.size()) {
                 int oldTravel = alarms.at(editingIndex).travelMinutes;
                 bool oldEnabled = alarms.at(editingIndex).enabled;
-                alarms.at(editingIndex) = { h, m, msg, dest, oldEnabled, tp, (tp == 1 ? (oldTravel > 0 ? oldTravel : 30) : 0), pendingGroups, sMode, pendingSoundPath };
+                alarms.at(editingIndex) = { h, m, msg, dest, oldEnabled, tp, (tp == 1 ? (oldTravel > 0 ? oldTravel : 30) : 0), pendingGroups, sMode, pendingSoundPath, yVal, moVal, dVal };
                 targetIdx = editingIndex;
                 editingIndex = -1;
             } else {
-                alarms.push_back({ h, m, msg, dest, true, tp, (tp == 1 ? 30 : 0), pendingGroups, sMode, pendingSoundPath });
+                alarms.push_back({ h, m, msg, dest, true, tp, (tp == 1 ? 30 : 0), pendingGroups, sMode, pendingSoundPath, yVal, moVal, dVal });
                 targetIdx = (int)alarms.size() - 1;
             }
 
@@ -736,7 +786,7 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
             InvalidateRect(hMainWnd, NULL, FALSE);
 
             if (tp == 1 && targetIdx >= 0) {
-                OpenGoogleMapsTransitRoute(dest, h, m, targetIdx);
+                OpenGoogleMapsTransitRoute(dest, h, m, targetIdx, yVal, moVal, dVal);
             }
         }
         else if (id == ID_MGR_TOGGLE) {

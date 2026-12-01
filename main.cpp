@@ -112,6 +112,68 @@ void TriggerTestAlarm(int alarmIndex) {
     if (alarms[ alarmIndex ].soundMode == 2 && !alarms[ alarmIndex ].soundPath.empty()) StartCustomAudioFile(alarms[ alarmIndex ].soundPath);
     InvalidateRect(hMainWnd, NULL, FALSE);
 }
+static void DrawNextCitaWarningsTopBar(HDC memDC, int W, int margin, int topBarH, const SYSTEMTIME& st) {
+    int bestIdx = -1;
+    long long bestScore = 999999999999LL;
+
+    for (int i = 0; i < (int)alarms.size(); ++i) {
+        const auto& a = alarms[ i ];
+        if (!a.enabled || a.type != 1) continue;
+        long long dateKey = (a.year > 2000)
+            ? ((long long)a.year * 100000000LL + a.month * 1000000LL + a.day * 10000LL + a.hour * 100 + a.minute)
+            : ((long long)st.wYear * 100000000LL + st.wMonth * 1000000LL + st.wDay * 10000LL + a.hour * 100 + a.minute);
+        long long todayMinKey = (long long)st.wYear * 100000000LL + st.wMonth * 1000000LL + st.wDay * 10000LL;
+        if (dateKey >= todayMinKey && dateKey < bestScore) {
+            bestScore = dateKey;
+            bestIdx = i;
+        }
+    }
+
+    RECT barR = { margin, margin, W - margin, margin + topBarH };
+    DrawBox(memDC, barR, RGB(24, 28, 38), RGB(70, 105, 155));
+
+    if (bestIdx < 0) {
+        DrawCenteredText(memDC, barR, L"Sin citas pr\u00F3ximas programadas", 15, RGB(145, 160, 185), false);
+        return;
+    }
+
+    const auto& c = alarms[ bestIdx ];
+    bool isToday = (c.year <= 2000) || (c.year == st.wYear && c.month == st.wMonth && c.day == st.wDay);
+    bool isPastDay = (c.year > 2000) && ((c.year * 10000 + c.month * 100 + c.day) < (st.wYear * 10000 + st.wMonth * 100 + st.wDay));
+    int nowMins = st.wHour * 60 + st.wMinute;
+    int citaMins = c.hour * 60 + c.minute;
+
+    int offsets[ 4 ] = { 60, 45, 30, 0 };
+    const wchar_t* labels[ 4 ] = { L"1h antes", L"Preparar", L"Salir", L"Cita" };
+
+    int cols = 5;
+    int colW = (barR.right - barR.left - 16) / cols;
+
+    // Columna 0: Fecha y destino de la cita
+    wchar_t headTxt[128] = {};
+    if (c.year > 2000) {
+        swprintf(headTxt, 128, L"Cita %02d/%02d/%04d: %s", c.day, c.month, c.year, c.destination.empty() ? c.message.c_str() : c.destination.c_str());
+    } else {
+        swprintf(headTxt, 128, L"Cita hoy: %s", c.destination.empty() ? c.message.c_str() : c.destination.c_str());
+    }
+    RECT rHead = { barR.left + 8, barR.top + 2, barR.left + 8 + colW, barR.bottom - 2 };
+    DrawCenteredText(memDC, rHead, headTxt, 14, RGB(255, 220, 100), false);
+
+    // Columnas 1..4: Cada aviso (en ROJO si ya saltó / pasó su hora)
+    for (int k = 0; k < 4; ++k) {
+        int warnMins = (citaMins - offsets[ k ] + 1440) % 1440;
+        int wh = warnMins / 60;
+        int wm = warnMins % 60;
+        bool alreadyFired = isPastDay || (isToday && (nowMins > warnMins || (nowMins == warnMins && st.wSecond > 0)));
+
+        wchar_t slotTxt[64] = {};
+        swprintf(slotTxt, 64, L"%s: %02d:%02d%s", labels[ k ], wh, wm, alreadyFired ? L" (Ya salt\u00F3)" : L"");
+
+        RECT rSlot = { barR.left + 8 + (k + 1) * colW, barR.top + 2, barR.left + 8 + (k + 2) * colW, barR.bottom - 2 };
+        COLORREF col = alreadyFired ? RGB(255, 75, 75) : RGB(120, 230, 150);
+        DrawCenteredText(memDC, rSlot, slotTxt, 14, col, false);
+    }
+}
 static std::wstring BuildWeeklySummaryText() {
     std::vector<int> idxList;
     for (int i = 0; i < (int)alarms.size(); ++i) {
@@ -302,7 +364,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                         swprintf(buf, 512, L"%02d:%02d\n%s", alarms[ i ].hour, alarms[ i ].minute, alarms[ i ].message.c_str());
                         duration = 5ULL * 60ULL * 1000ULL;
                     }
-                    else if (alarms[ i ].type == 1) {
+                    else if (alarms[ i ].type == 1 && (alarms[ i ].year <= 2000 || (alarms[ i ].year == st.wYear && alarms[ i ].month == st.wMonth && alarms[ i ].day == st.wDay))) {
                         if (diff == 60) {
                             trigger = true;
                             swprintf(buf, 512, L"Cita en %s a las %02d:%02d", alarms[ i ].message.c_str(), alarms[ i ].hour, alarms[ i ].minute);
@@ -459,6 +521,12 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             SYSTEMTIME st;
             GetLocalTime(&st);
 
+            int topStripH = 34;
+            DrawNextCitaWarningsTopBar(memDC, W, margin, topStripH, st);
+
+            int clockTopY = margin + topStripH + 10;
+            int clockUsableH = usableH - (topStripH + 10);
+
             wchar_t bufH[ 4 ], bufM[ 4 ], bufS[ 4 ];
             swprintf(bufH, 4, L"%02d", st.wHour);
             swprintf(bufM, 4, L"%02d", st.wMinute);
@@ -471,7 +539,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             int totalAvailW = W - 2 * margin - 2 * gap;
 
             int weeklyW = (int)(totalAvailW * 0.26);
-            RECT rectWeekly = { margin, margin, margin + weeklyW, margin + usableH };
+            RECT rectWeekly = { margin, clockTopY, margin + weeklyW, clockTopY + clockUsableH };
             DrawBox(memDC, rectWeekly, RGB(24, 30, 42), RGB(75, 110, 165));
 
             RECT titleWeekly = { rectWeekly.left + 10, rectWeekly.top + 10, rectWeekly.right - 10, rectWeekly.top + 42 };
@@ -506,7 +574,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                     COLORREF tagColor = (a.type == 1) ? RGB(255, 215, 90) : ((a.type == 2) ? RGB(110, 235, 150) : RGB(130, 205, 255));
 
                     wchar_t line1[64] = {};
-                    swprintf(line1, 64, L"%02d:%02d  \u2022  %s", a.hour, a.minute, tag);
+                    if (a.type == 1 && a.year > 2000) swprintf(line1, 64, L"%02d/%02d %02d:%02d \u2022 %s", a.day, a.month, a.hour, a.minute, tag); else swprintf(line1, 64, L"%02d:%02d  \u2022  %s", a.hour, a.minute, tag);
 
                     std::wstring line2 = (a.type == 1 && !a.destination.empty()) ? a.destination : a.message;
 
@@ -528,19 +596,19 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             int rightX = clockStartX + leftW + gap;
             int rightW = W - margin - rightX;
 
-            int topRightH = (int)((usableH - gap) * 0.52);
-            int bottomRightY = margin + topRightH + gap;
-            int bottomRightH = (margin + usableH) - bottomRightY;
+            int topRightH = (int)((clockUsableH - gap) * 0.52);
+            int bottomRightY = clockTopY + topRightH + gap;
+            int bottomRightH = (clockTopY + clockUsableH) - bottomRightY;
 
-            RECT rectHora = { clockStartX, margin, clockStartX + leftW, margin + usableH };
-            RECT rectMin  = { rightX, margin, rightX + rightW, margin + topRightH };
-            RECT rectSeg  = { rightX, bottomRightY, rightX + rightW, margin + usableH };
+            RECT rectHora = { clockStartX, clockTopY, clockStartX + leftW, clockTopY + clockUsableH };
+            RECT rectMin  = { rightX, clockTopY, rightX + rightW, clockTopY + topRightH };
+            RECT rectSeg  = { rightX, bottomRightY, rightX + rightW, clockTopY + clockUsableH };
 
             DrawBox(memDC, rectHora, panelColor, borderColor);
             DrawBox(memDC, rectMin, panelColor, borderColor);
             DrawBox(memDC, rectSeg, panelColor, borderColor);
 
-            int fontH = (std::min)((int)(usableH * 0.85), (int)(leftW * 0.85));
+            int fontH = (std::min)((int)(clockUsableH * 0.85), (int)(leftW * 0.85));
             int fontM = (std::min)((int)(topRightH * 0.85), (int)(rightW * 0.78));
             int fontS = (std::min)((int)(bottomRightH * 0.88), (int)(rightW * 0.78));
 

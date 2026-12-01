@@ -92,6 +92,9 @@ void SaveAllToJsonFile(const std::wstring& customPath) {
         f << "      \"type\": " << a.type << ",\n";
         f << "      \"hour\": " << a.hour << ",\n";
         f << "      \"minute\": " << a.minute << ",\n";
+        f << "      \"year\": " << a.year << ",\n";
+        f << "      \"month\": " << a.month << ",\n";
+        f << "      \"day\": " << a.day << ",\n";
         f << "      \"destination\": " << JsonEscape(a.destination) << ",\n";
         f << "      \"message\": " << JsonEscape(a.message) << ",\n";
         f << "      \"travelMinutes\": " << a.travelMinutes << ",\n";
@@ -217,6 +220,9 @@ static AlarmItem ParseAlarmObj(const std::string& s, size_t& i) {
         else if (key == L"type") al.type = ParseJsonInt(s, i, 0);
         else if (key == L"hour") al.hour = ParseJsonInt(s, i, 9);
         else if (key == L"minute") al.minute = ParseJsonInt(s, i, 0);
+        else if (key == L"year") al.year = ParseJsonInt(s, i, 0);
+        else if (key == L"month") al.month = ParseJsonInt(s, i, 0);
+        else if (key == L"day") al.day = ParseJsonInt(s, i, 0);
         else if (key == L"destination") al.destination = ParseJsonString(s, i);
         else if (key == L"message") al.message = ParseJsonString(s, i);
         else if (key == L"travelMinutes") al.travelMinutes = ParseJsonInt(s, i, 0);

@@ -242,44 +242,6 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                 currentFontName = lf.lfFaceName;
             }
         }
-        else if (id == ID_COMBO_SOUND && code == CBN_SELCHANGE) {
-            if (isTestingSound) {
-                isTestingSound = false;
-                ringTicks = 0;
-                StopCustomAudio();
-                SetWindowTextW(hBtnTest, L"Probar");
-            }
-            soundMode = (int)SendMessageW(hComboSound, CB_GETCURSEL, 0, 0);
-            EnableWindow(hBtnAudio, soundMode == 2);
-        }
-        else if (id == ID_BTN_AUDIO) {
-            OPENFILENAMEW ofn = { sizeof(OPENFILENAMEW) };
-            wchar_t fileName[ MAX_PATH ] = L"";
-            ofn.hwndOwner = hwnd;
-            ofn.lpstrFilter = L"Audio (MP3, WAV)\0*.mp3;*.wav\0Todos los archivos\0*.*\0";
-            ofn.lpstrFile = fileName;
-            ofn.nMaxFile = MAX_PATH;
-            ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST;
-            if (GetOpenFileNameW(&ofn)) {
-                customAudioPath = fileName;
-                if (isTestingSound) StartCustomAudio();
-            }
-        }
-        else if (id == ID_BTN_TEST) {
-            if (isTestingSound) {
-                isTestingSound = false;
-                ringTicks = 0;
-                StopCustomAudio();
-                SetWindowTextW(hBtnTest, L"Probar");
-            } else {
-                isTestingSound = true;
-                ringTicks = 0;
-                testStartTime = GetTickCount64();
-                SetWindowTextW(hBtnTest, L"Parar");
-                if (alarms[ alarmIndex ].soundMode == 2 && !alarms[ alarmIndex ].soundPath.empty()) StartCustomAudioFile(alarms[ alarmIndex ].soundPath);
-                else PlayAlarmStep(ringTicks++);
-            }
-        }
 
         InvalidateRect(hwnd, NULL, FALSE);
         break;
@@ -340,10 +302,6 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                     }
 
                     if (trigger) {
-                        if (isTestingSound) {
-                            isTestingSound = false;
-                            SetWindowTextW(hBtnTest, L"Probar");
-                        }
                         activeRingingIndex = (int)i;
                         activeAlertText = buf;
                         activeMaxDurationMs = duration;
@@ -354,7 +312,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                         BringAlarmToFrontMaximized(hwnd);
                         ShowWindow(hBtnStopBig, SW_SHOW);
                         if (alarms[ i ].type == 1) ShowWindow(hBtnRouteBig, SW_SHOW);
-                        if (alarms[ alarmIndex ].soundMode == 2 && !alarms[ alarmIndex ].soundPath.empty()) StartCustomAudioFile(alarms[ alarmIndex ].soundPath);
+                        if (alarms[ i ].soundMode == 2 && !alarms[ i ].soundPath.empty()) StartCustomAudioFile(alarms[ i ].soundPath);
                         break;
                     }
                 }
@@ -368,13 +326,6 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             ShowWindow(hBtnStopBig, SW_HIDE);
             ShowWindow(hBtnRouteBig, SW_HIDE);
             ClearAlarmTopMost(hwnd);
-        }
-
-        if (isTestingSound && (GetTickCount64() - testStartTime >= MAX_ALARM_DURATION_MS)) {
-            isTestingSound = false;
-            ringTicks = 0;
-            StopCustomAudio();
-            SetWindowTextW(hBtnTest, L"Probar");
         }
 
         if (activeRingingIndex >= 0 && activeRingingIndex < (int)alarms.size()) {

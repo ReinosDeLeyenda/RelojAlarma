@@ -80,7 +80,7 @@ void SaveAllToJsonFile(const std::wstring& customPath) {
     f << "    \"startMinimized\": " << (optStartMinimized ? "true" : "false") << ",\n";
     f << "    \"minimizeToTray\": " << (optMinimizeToTray ? "true" : "false") << ",\n";
     f << "    \"fontName\": " << JsonEscape(currentFontName) << ",\n";
-    f << "    \"tvEnabled\": " << (optTvEnabled ? "true" : "false") << ",\n";
+    f << "    \"tvEnabled\": " << (optTvEnabled ? "true" : "false") << ",\n"; f << "    \"tvCastMaps\": " << (optTvCastMaps ? "true" : "false") << ",\n"; f << "    \"serverMode\": " << (optServerMode ? "true" : "false") << ",\n"; f << "    \"tvMethod\": " << optTvMethod << ",\n";
     f << "    \"tvName\": " << JsonEscape(optTvName) << ",\n"; f << "    \"tvPin\": " << JsonEscape(optTvPin) << ",\n"; f << "    \"tvPin\": " << JsonEscape(optTvPin) << ",\n";
     f << "    \"tvMacs\": [";
     for (size_t m = 0; m < optTvMacs.size(); ++m) {
@@ -342,6 +342,7 @@ bool LoadAllFromJsonFile(const std::wstring& customPath) {
     }
     return true;
 }
+
 
 
 

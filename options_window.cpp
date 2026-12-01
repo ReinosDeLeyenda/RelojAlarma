@@ -2,6 +2,7 @@
 #include "options_window.h"
 #include "audio_ui.h"
 #include "config_json.h"
+#include "alarm_manager.h"
 #include "tv_cast.h"
 #include <commdlg.h>
 #include <cstdio>
@@ -145,3 +146,4 @@ void OpenOptionsWindow(HWND parent) {
   RegisterClassW(&wc);
   hOptionsWnd = CreateWindowExW(WS_EX_DLGMODALFRAME, L"OptionsClockClass", L"Opciones del Reloj", WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, 510, 505, parent, NULL, GetModuleHandleW(NULL), NULL);
 }
+

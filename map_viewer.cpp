@@ -238,6 +238,52 @@ static LRESULT CALLBACK MapWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM l
     return DefWindowProcW(hwnd, uMsg, wParam, lParam);
 }
 
+static ComPtr<ICoreWebView2Controller> embController;
+static ComPtr<ICoreWebView2> embWebview;
+static std::wstring embPendingUrl;
+static int embAlarmIdx = -1;
+
+void HideEmbeddedRouteMap() {
+    if (embController) {
+        embController->put_IsVisible(FALSE);
+    }
+}
+
+void ShowEmbeddedRouteMap(HWND parentWnd, RECT bounds, const std::wstring& url, int alarmIndex) {
+    embPendingUrl = url;
+    embAlarmIdx = alarmIndex;
+
+    if (embController && embWebview) {
+        embController->put_Bounds(bounds);
+        embController->put_IsVisible(TRUE);
+        embWebview->Navigate(embPendingUrl.c_str());
+        return;
+    }
+
+    std::wstring userData = GetWebViewUserDataFolder();
+    auto options = Microsoft::WRL::Make<CoreWebView2EnvironmentOptions>();
+    options->put_AdditionalBrowserArguments(L"--disable-gpu --disable-gpu-compositing");
+
+    CreateCoreWebView2EnvironmentWithOptions(nullptr, userData.c_str(), options.Get(),
+        Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
+            [parentWnd, bounds](HRESULT result, ICoreWebView2Environment* env) -> HRESULT {
+                if (FAILED(result) || !env || !IsWindow(parentWnd)) return result;
+                env->CreateCoreWebView2Controller(parentWnd,
+                    Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
+                        [parentWnd, bounds](HRESULT result, ICoreWebView2Controller* controller) -> HRESULT {
+                            if (FAILED(result) || !controller || !IsWindow(parentWnd)) return result;
+                            embController = controller;
+                            embController->get_CoreWebView2(&embWebview);
+                            embController->put_Bounds(bounds);
+                            embController->put_IsVisible(TRUE);
+                            if (embWebview && !embPendingUrl.empty()) {
+                                embWebview->Navigate(embPendingUrl.c_str());
+                            }
+                            return S_OK;
+                        }).Get());
+                return S_OK;
+            }).Get());
+}
 void RegisterMapViewerClass(HINSTANCE hInstance) {
     WNDCLASSW wc = {};
     wc.lpfnWndProc = MapWndProc;

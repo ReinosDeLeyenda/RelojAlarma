@@ -4,7 +4,10 @@
 #include <ws2tcpip.h>
 #include "tv_cast.h"
 #include "alarm_manager.h"
+#include <objidl.h>
+#include <ole2.h>
 #include <gdiplus.h>
+#pragma comment(lib, "ole32.lib")
 #include <thread>
 #include <vector>
 #include <set>

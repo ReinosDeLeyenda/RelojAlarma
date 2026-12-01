@@ -39,7 +39,7 @@ static std::wstring U8ToW(const std::string& s) {
     if (s.empty()) return L"";
     int n = MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, 0, 0);
     std::wstring w(n, 0);
-    MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, &w, n);
+    MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, w.data(), n);
     if (!w.empty() && w.back() == 0) w.pop_back();
     return w;
 }
@@ -56,7 +56,7 @@ static std::string GetMacForIp(const std::string& ipStr) {
     if (SendARP(destIp, 0, macAddr, &phyLen) == NO_ERROR && phyLen == 6) {
         BYTE* b = (BYTE*)macAddr;
         char buf[2048];
-        sprintf_s(buf, "%02X:%02X:%02X:%02X:%02X:%02X", b, b, b, b, b, b);
+        sprintf_s(buf, "%02X:%02X:%02X:%02X:%02X:%02X", b[0], b[1], b[2], b[3], b[4], b[5]);
         return buf;
     }
     return "";
@@ -217,6 +217,7 @@ std::vector<SmartTvDevice> DiscoverSmartTvs(int timeoutMs) {
     for (const auto& kv : found) res.push_back(kv.second);
     return res;
 }
+
 
 
 

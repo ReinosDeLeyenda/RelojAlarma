@@ -1,3 +1,4 @@
+#include "tv_cast.h"
 #include "pharmacy_finder.h"
 #include "options_window.h"
 #include <shellapi.h>
@@ -126,6 +127,7 @@ void TriggerTestAlarm(int alarmIndex) {
     alarmStartTime = GetTickCount64();
 
     BringAlarmToFrontMaximized(hMainWnd);
+    TriggerTvAlarmCast(alarmIndex, activeAlertText);
     ShowWindow(hBtnStopBig, SW_SHOW);
     if (alarms[ alarmIndex ].type == 1) ShowEmbeddedCitaMapOnMain(hMainWnd, alarmIndex);
     if (alarms[ alarmIndex ].soundMode == 2 && !alarms[ alarmIndex ].soundPath.empty()) StartCustomAudioFile(alarms[ alarmIndex ].soundPath);
@@ -296,6 +298,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
     case WM_TRAYICON: {
         if (lParam == WM_LBUTTONDBLCLK) {
             BringAlarmToFrontMaximized(hwnd);
+                        TriggerTvAlarmCast((int)i, activeAlertText);
         } else if (lParam == WM_RBUTTONUP) {
             POINT pt;
             GetCursorPos(&pt);
@@ -308,6 +311,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             DestroyMenu(hMenu);
             if (cmd == ID_TRAY_OPEN) {
                 BringAlarmToFrontMaximized(hwnd);
+                        TriggerTvAlarmCast((int)i, activeAlertText);
             } else if (cmd == ID_TRAY_EXIT) {
                 RemoveTrayIcon();
                 DestroyWindow(hwnd);
@@ -408,6 +412,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                         lastTriggeredHour = st.wHour;
                         lastTriggeredMinute = st.wMinute;
                         BringAlarmToFrontMaximized(hwnd);
+                        TriggerTvAlarmCast((int)i, activeAlertText);
                         ShowWindow(hBtnStopBig, SW_SHOW);
                         if (alarms[ i ].type == 1) {  ShowEmbeddedCitaMapOnMain(hwnd, (int)i); }
                         if (alarms[ i ].soundMode == 2 && !alarms[ i ].soundPath.empty()) StartCustomAudioFile(alarms[ i ].soundPath);

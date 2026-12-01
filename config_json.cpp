@@ -1,3 +1,4 @@
+#include "tv_cast.h"
 #include "config_json.h"
 #include "alarm_manager.h"
 #include "options_window.h"
@@ -78,7 +79,10 @@ void SaveAllToJsonFile(const std::wstring& customPath) {
     f << "  \"options\": {\n";
     f << "    \"startMinimized\": " << (optStartMinimized ? "true" : "false") << ",\n";
     f << "    \"minimizeToTray\": " << (optMinimizeToTray ? "true" : "false") << ",\n";
-    f << "    \"fontName\": " << JsonEscape(currentFontName) << "\n";
+    f << "    \"fontName\": " << JsonEscape(currentFontName) << ",\n";
+    f << "    \"tvEnabled\": " << (optTvEnabled ? "true" : "false") << ",\n";
+    f << "    \"tvMac\": " << JsonEscape(optTvMac) << ",\n";
+    f << "    \"tvIp\": " << JsonEscape(optTvIp) << "\n";
     f << "  },\n";
     f << "  \"pharmacies\": {\n";
     f << "    \"favorite\": " << JsonEscape(favPharmacy) << ",\n";
@@ -292,6 +296,9 @@ bool LoadAllFromJsonFile(const std::wstring& customPath) {
                     if (ok == L"startMinimized") optStartMinimized = ParseJsonBool(s, i, false);
                     else if (ok == L"minimizeToTray") optMinimizeToTray = ParseJsonBool(s, i, true);
                     else if (ok == L"fontName") currentFontName = ParseJsonString(s, i);
+                    else if (ok == L"tvEnabled") optTvEnabled = ParseJsonBool(s, i, false);
+                    else if (ok == L"tvMac") optTvMac = ParseJsonString(s, i);
+                    else if (ok == L"tvIp") optTvIp = ParseJsonString(s, i);
                 }
             }
         } else if (key == L"pharmacies") {

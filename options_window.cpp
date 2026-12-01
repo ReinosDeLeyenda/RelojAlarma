@@ -1,3 +1,4 @@
+#include "tv_cast.h"
 #include "config_json.h"
 #include "options_window.h"
 #include "audio_ui.h"
@@ -18,12 +19,19 @@ static HWND hChkAutoStart = NULL;
 static HWND hChkStartMin = NULL;
 static HWND hChkMinTray = NULL;
 static HWND hLblFontName = NULL;
+static HWND hChkTvEn = NULL;
+static HWND hEditTvMac = NULL;
+static HWND hEditTvIp = NULL;
 
 #define ID_OPT_AUTOSTART 801
 #define ID_OPT_STARTMIN  802
 #define ID_OPT_MINTRAY   803
 #define ID_OPT_SAVE      804
 #define ID_OPT_FONT      805
+#define ID_OPT_TVEN      808
+#define ID_OPT_TVMAC     809
+#define ID_OPT_TVIP      810
+#define ID_OPT_TVTEST    811
 
 static const wchar_t* REG_RUN_PATH = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 static const wchar_t* REG_APP_NAME = L"RelojAlarmaDigital";
@@ -129,17 +137,39 @@ static LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPAR
             WS_VISIBLE | WS_CHILD, 285, 116, 125, 28, hwnd, (HMENU)ID_OPT_FONT, NULL, NULL);
         SendMessageW(hBtnFont, WM_SETFONT, (WPARAM)hFont, TRUE);
 
+        hChkTvEn = CreateWindowW(L"BUTTON", L"Encender TV (Wake-on-LAN) y enviar alarma",
+            WS_VISIBLE | WS_CHILD | BS_AUTOCHECKBOX,
+            20, 156, 395, 26, hwnd, (HMENU)ID_OPT_TVEN, NULL, NULL);
+        SendMessageW(hChkTvEn, WM_SETFONT, (WPARAM)hFont, TRUE);
+        SendMessageW(hChkTvEn, BM_SETCHECK, optTvEnabled ? BST_CHECKED : BST_UNCHECKED, 0);
+
+        HWND lMac = CreateWindowW(L"STATIC", L"MAC TV:", WS_VISIBLE | WS_CHILD, 20, 190, 68, 22, hwnd, NULL, NULL, NULL);
+        SendMessageW(lMac, WM_SETFONT, (WPARAM)hFont, TRUE);
+        hEditTvMac = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", optTvMac.c_str(),
+            WS_VISIBLE | WS_CHILD | ES_AUTOHSCROLL, 90, 187, 165, 26, hwnd, (HMENU)ID_OPT_TVMAC, NULL, NULL);
+        SendMessageW(hEditTvMac, WM_SETFONT, (WPARAM)hFont, TRUE);
+
+        HWND lIp = CreateWindowW(L"STATIC", L"IP:", WS_VISIBLE | WS_CHILD, 262, 190, 24, 22, hwnd, NULL, NULL, NULL);
+        SendMessageW(lIp, WM_SETFONT, (WPARAM)hFont, TRUE);
+        hEditTvIp = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", optTvIp.c_str(),
+            WS_VISIBLE | WS_CHILD | ES_AUTOHSCROLL, 288, 187, 125, 26, hwnd, (HMENU)ID_OPT_TVIP, NULL, NULL);
+        SendMessageW(hEditTvIp, WM_SETFONT, (WPARAM)hFont, TRUE);
+
+        HWND hBtnTvTest = CreateWindowW(L"BUTTON", L"Probar Encender TV (WOL)",
+            WS_VISIBLE | WS_CHILD, 20, 222, 393, 28, hwnd, (HMENU)ID_OPT_TVTEST, NULL, NULL);
+        SendMessageW(hBtnTvTest, WM_SETFONT, (WPARAM)hFont, TRUE);
+
         HWND hBtnExp = CreateWindowW(L"BUTTON", L"Exportar JSON...",
-            WS_VISIBLE | WS_CHILD, 20, 156, 185, 28, hwnd, (HMENU)806, NULL, NULL);
+            WS_VISIBLE | WS_CHILD, 20, 264, 188, 28, hwnd, (HMENU)806, NULL, NULL);
         SendMessageW(hBtnExp, WM_SETFONT, (WPARAM)hFont, TRUE);
 
         HWND hBtnImp = CreateWindowW(L"BUTTON", L"Importar JSON...",
-            WS_VISIBLE | WS_CHILD, 225, 156, 185, 28, hwnd, (HMENU)807, NULL, NULL);
+            WS_VISIBLE | WS_CHILD, 225, 264, 188, 28, hwnd, (HMENU)807, NULL, NULL);
         SendMessageW(hBtnImp, WM_SETFONT, (WPARAM)hFont, TRUE);
 
         HWND hBtnSave = CreateWindowW(L"BUTTON", L"Guardar Opciones",
             WS_VISIBLE | WS_CHILD,
-            140, 200, 145, 32, hwnd, (HMENU)ID_OPT_SAVE, NULL, NULL);
+            140, 308, 155, 32, hwnd, (HMENU)ID_OPT_SAVE, NULL, NULL);
         SendMessageW(hBtnSave, WM_SETFONT, (WPARAM)hFont, TRUE);
         break;
     }
@@ -187,7 +217,18 @@ static LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPAR
                     MessageBoxW(hwnd, L"Configuraci\u00F3n importada y aplicada.", L"Importar", MB_OK | MB_ICONINFORMATION);
                 }
             }
+        } else if (id == ID_OPT_TVTEST) {
+            wchar_t bMac[64] = {};
+            GetWindowTextW(hEditTvMac, bMac, 64);
+            SendWakeOnLan(bMac);
+            MessageBoxW(hwnd, L"Paquete Wake-on-LAN enviado a la MAC indicada.", L"TV WOL", MB_OK | MB_ICONINFORMATION);
         } else if (id == ID_OPT_SAVE) {
+            wchar_t bMac[64] = {}, bIp[64] = {};
+            GetWindowTextW(hEditTvMac, bMac, 64);
+            GetWindowTextW(hEditTvIp, bIp, 64);
+            optTvEnabled = (SendMessageW(hChkTvEn, BM_GETCHECK, 0, 0) == BST_CHECKED);
+            optTvMac = bMac;
+            optTvIp = bIp;
             bool autoRun = (SendMessageW(hChkAutoStart, BM_GETCHECK, 0, 0) == BST_CHECKED);
             optStartMinimized = (SendMessageW(hChkStartMin, BM_GETCHECK, 0, 0) == BST_CHECKED);
             optMinimizeToTray = (SendMessageW(hChkMinTray, BM_GETCHECK, 0, 0) == BST_CHECKED);
@@ -227,7 +268,7 @@ void OpenOptionsWindow(HWND parent) {
     if (!hOptWnd) {
         hOptWnd = CreateWindowExW(0, L"OptionsWindowClass", L"Opciones del Reloj",
             WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU,
-            CW_USEDEFAULT, CW_USEDEFAULT, 440, 290, NULL, NULL, GetModuleHandle(NULL), NULL);
+            CW_USEDEFAULT, CW_USEDEFAULT, 450, 415, NULL, NULL, GetModuleHandle(NULL), NULL);
         ShowWindow(hOptWnd, SW_SHOW);
     } else {
         SetForegroundWindow(hOptWnd);

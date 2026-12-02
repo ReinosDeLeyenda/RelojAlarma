@@ -318,7 +318,8 @@ bool LoadAllFromJsonFile(const std::wstring& customPath) {
                     else if (ok == L"minimizeToTray") optMinimizeToTray = ParseJsonBool(s, i, true);
                     else if (ok == L"fontName") currentFontName = ParseJsonString(s, i);
                     else if (ok == L"tvEnabled") optTvEnabled = ParseJsonBool(s, i, false); else if (ok == L"tvCastMaps") optTvCastMaps = ParseJsonBool(s, i, true); else if (ok == L"serverMode") optServerMode = ParseJsonBool(s, i, false);
-                    else if (ok == L"tvName") optTvName = ParseJsonString(s, i); else if (ok == L"tvPin") optTvPin = ParseJsonString(s, i); else if (ok == L"tvMethod") optTvMethod = ParseJsonInt(s, i, 0); else if (ok == L"githubRepo") optGithubRepo = ParseJsonString(s, i); else if (ok == L"tvPin") optTvPin = ParseJsonString(s, i); else if (ok == L"tvMethod") optTvMethod = ParseJsonInt(s, i, 0); else if (ok == L"githubRepo") optGithubRepo = ParseJsonString(s, i);
+                    else if (ok == L"tvName") optTvName = ParseJsonString(s, i); else if (ok == L"tvPin") optTvPin = ParseJsonString(s, i); else if (ok == L"tvMethod") optTvMethod = ParseJsonInt(s, i, 0);
+      if (ok == L"httpPort") optHttpPort = ParseJsonInt(s, i, 18923);
                     else if (ok == L"colegiosFarmacia") {
                       cofList.clear(); SkipWs(s, i);
                       if (i < s.size() && s.at(i) == L'[') {

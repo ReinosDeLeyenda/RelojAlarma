@@ -1,4 +1,4 @@
-#include "version.h"
+﻿#include "version.h"
 #pragma comment(lib, "version.lib")
 #include "updater.h"
 #include <winhttp.h>

@@ -60,7 +60,7 @@ static void RunHttp() {
           else {
             CastLog("[HTTP] Sirviendo alarm.html a Amazon Silk");
             std::string mediaTag = !mp4.empty()
-              ? "<video id=\"v\" src=\"/alarm.mp4\" poster=\"/alarm.jpg\" autoplay loop playsinline style=\"width:100vw;height:100vh;object-fit:contain;background:#000\"></video><script>var v=document.getElementById(\"v\");v.play().catch(function(){});function unlockAudio(){v.muted=false;v.volume=1.0;v.play().catch(function(){});try{var c=new(window.AudioContext||window.webkitAudioContext)();setInterval(function(){var o=c.createOscillator(),g=c.createGain();o.frequency.value=880;o.connect(g);g.connect(c.destination);o.start();g.gain.exponentialRampToValueAtTime(0.001,c.currentTime+0.35);o.stop(c.currentTime+0.36);},700);}catch(e){}}["click","keydown","touchstart","mousedown"].forEach(function(ev){document.addEventListener(ev,unlockAudio);});</script>"
+              ? "<video id=\"v\" src=\"/alarm.mp4\" poster=\"/alarm.jpg\" autoplay loop playsinline style=\"width:100vw;height:100vh;object-fit:contain;background:#000\"></video><script>var v=document.getElementById(\"v\");v.play().catch(function(){});function unlockAudio(){v.muted=false;v.volume=1.0;v.play().catch(function(){});try{var c=new(window.AudioContext||window.webkitAudioContext)();setInterval(function(){var o=c.createOscillator(),g=c.createGain();o.frequency.value=880;o.connect(g);g.connect(c.destination);o.start();g.gain.exponentialRampToValueAtTime(0.001,c.currentTime+0.35);o.stop(c.currentTime+0.36);},700);}catch(e){}}['click','keydown','touchstart','mousedown'].forEach(function(ev){document.addEventListener(ev,unlockAudio);});</script>"
               : "<img src=\"/alarm.jpg\" style=\"width:100vw;height:100vh;object-fit:contain\" />";
             std::string html = "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>html,body{margin:0;padding:0;width:100%;height:100%;background:#111;overflow:hidden}</style></head><body>" + mediaTag + "</body></html>";
             std::string h = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\nContent-Length: " + std::to_string(html.size()) + "\r\nConnection: close\r\n\r\n";
@@ -298,6 +298,7 @@ void StopDlnaCast() {
   // Volver a la entrada de television (TDT) dejando AirScreen activo en segundo plano
   RunAdb(adb, L"-s " + wIp + L":5555 shell input keyevent 170");
 }
+
 
 
 

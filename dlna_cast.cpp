@@ -21,7 +21,7 @@
 #pragma comment(lib, "winhttp.lib")
 #pragma comment(lib, "gdiplus.lib")
 #pragma comment(lib, "ole32.lib")
-static std::vector<char> g_jpgBytes, g_mp4Bytes;
+static std::vector<char> g_jpgBytes, g_mp4Bytes, g_mp3Bytes;
 static std::mutex g_mtx, g_logMtx;
 static bool g_srv = false; static std::string g_lastIp;
 static std::atomic<int> g_castGen{0};
@@ -56,15 +56,14 @@ static void RunHttp() {
           std::string req(b.data(),r);
           std::vector<char> jpg, mp4;
           { std::lock_guard<std::mutex> lk(g_mtx); jpg=g_jpgBytes; mp4=g_mp4Bytes; }
-          if(req.find("/alarm.mp4")!=std::string::npos){ CastLog("[HTTP] Sirviendo alarm.mp4 a TV"); SendBinHttp(c,req,mp4,"video/mp4"); }
+          if(req.find("/alarm.mp3")!=std::string::npos){ CastLog("[HTTP] Sirviendo alarm.mp3 a TV"); SendBinHttp(c,req,mp3,"audio/mpeg"); } else if(req.find("/alarm.mp4")!=std::string::npos){ CastLog("[HTTP] Sirviendo alarm.mp4 a TV"); SendBinHttp(c,req,mp4,"video/mp4"); }
           else if(req.find("/alarm.jpg")!=std::string::npos){ SendBinHttp(c,req,jpg,"image/jpeg"); }
           else {
             CastLog("[HTTP] Sirviendo alarm.html a Amazon Silk");
-            std::string mediaTag = !mp4.empty()
-              ? "<button id=\"b\" autofocus onclick=\"go()\" style=\"position:fixed;inset:0;width:100vw;height:100vh;padding:0;border:0;background:#000;cursor:pointer\">"
-                "<video id=\"v\" src=\"/alarm.mp4\" poster=\"/alarm.jpg\" autoplay muted loop playsinline style=\"width:100%;height:100%;object-fit:contain\"></video></button>"
-                "<script>var started=false;function go(){var v=document.getElementById('v');v.muted=false;v.volume=1.0;v.play().catch(function(){});if(!started){started=true;try{var c=new(window.AudioContext||window.webkitAudioContext)();setInterval(function(){var o=c.createOscillator(),g=c.createGain();o.frequency.value=880;o.connect(g);g.connect(c.destination);o.start();g.gain.exponentialRampToValueAtTime(0.001,c.currentTime+0.35);o.stop(c.currentTime+0.36);},750);}catch(e){}}}window.onload=function(){var b=document.getElementById('b');if(b)b.focus();};</script>"
-              : "<img src=\"/alarm.jpg\" style=\"width:100vw;height:100vh;object-fit:contain\" />";
+            std::string mediaTag = "<div id=\"b\" tabindex=\"0\" onclick=\"go()\" style=\"position:fixed;inset:0;width:100vw;height:100vh;background:#000\">"
+              "<img src=\"/alarm.jpg\" style=\"width:100%;height:100%;object-fit:contain\" />"
+              "<audio id=\"a\" src=\"/alarm.mp3\" preload=\"auto\" loop></audio></div>"
+              "<script>function go(){var a=document.getElementById('a');if(a){a.volume=1.0;a.play().catch(function(){});}}window.onload=function(){document.getElementById('b').focus();go();};document.addEventListener('keydown',go);document.addEventListener('touchstart',go);</script>";
             std::string html = "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>html,body{margin:0;padding:0;width:100%;height:100%;background:#111;overflow:hidden}</style></head><body>" + mediaTag + "</body></html>";
             std::string h = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\nContent-Length: " + std::to_string(html.size()) + "\r\nConnection: close\r\n\r\n";
             send(c,h.c_str(),(int)h.size(),0); send(c,html.c_str(),(int)html.size(),0);
@@ -105,10 +104,15 @@ static void EncodeMp4AndLoad(const std::wstring& jpgPath, const std::wstring& sn
   STARTUPINFOW si={sizeof(si)}; si.dwFlags=STARTF_USESHOWWINDOW; si.wShowWindow=SW_HIDE;
   PROCESS_INFORMATION pi={}; std::vector<wchar_t> cb(cmd.begin(),cmd.end()); cb.push_back(0);
   if(CreateProcessW(0,cb.data(),0,0,FALSE,CREATE_NO_WINDOW,0,0,&si,&pi)){ WaitForSingleObject(pi.hProcess,6000); CloseHandle(pi.hProcess); CloseHandle(pi.hThread); }
-  std::vector<char> jb, mb;
+  std::wstring mp3Path = dir + L"alarm_cast.mp3"; DeleteFileW(mp3Path.c_str());
+  std::wstring cmd3 = L"\"" + ffExe + L"\" -y " + (!sndPath.empty() && GetFileAttributesW(sndPath.c_str())!=INVALID_FILE_ATTRIBUTES ? (L"-stream_loop -1 -i \"" + sndPath + L"\"") : L"-f lavfi -i \"sine=frequency=880:beep_factor=4:duration=60\"") + L" -c:a libmp3lame -b:a 128k -t 55 \"" + mp3Path + L"\"";
+  std::vector<wchar_t> cb3(cmd3.begin(),cmd3.end()); cb3.push_back(0);
+  if(CreateProcessW(0,cb3.data(),0,0,FALSE,CREATE_NO_WINDOW,0,0,&si,&pi)){ WaitForSingleObject(pi.hProcess,4000); CloseHandle(pi.hProcess); CloseHandle(pi.hThread); }
+  std::vector<char> jb, mb, m3b;
+  { std::ifstream f3(mp3Path, std::ios::binary); if(f3) m3b.assign((std::istreambuf_iterator<char>(f3)), std::istreambuf_iterator<char>()); }
   { std::ifstream f1(jpgPath, std::ios::binary); if(f1) jb.assign((std::istreambuf_iterator<char>(f1)), std::istreambuf_iterator<char>()); }
   { std::ifstream f2(mp4Path, std::ios::binary); if(f2) mb.assign((std::istreambuf_iterator<char>(f2)), std::istreambuf_iterator<char>()); }
-  std::lock_guard<std::mutex> lk(g_mtx); g_jpgBytes = std::move(jb); g_mp4Bytes = std::move(mb);
+  std::lock_guard<std::mutex> lk(g_mtx); g_jpgBytes = std::move(jb); g_mp4Bytes = std::move(mb); g_mp3Bytes = std::move(m3b);
 }
 
 static void HttpGetVoid(const std::string& url, std::string& out) {
@@ -162,7 +166,7 @@ static void SendToTvByMethod(const std::string& tvIp, int gen) {
     Sleep(2200);
     RunAdb(adb, L"-s " + wIp + L":5555 shell input keyevent 23");
     Sleep(200);
-    RunAdb(adb, L"-s " + wIp + L":5555 shell input tap 400 400");
+    RunAdb(adb, L"-s " + wIp + L":5555 shell input touchscreen tap 960 540");
     Sleep(200);
     RunAdb(adb, L"-s " + wIp + L":5555 shell input keyevent 126");
     return;
@@ -301,6 +305,7 @@ void StopDlnaCast() {
   // Volver a la entrada de television (TDT) dejando AirScreen activo en segundo plano
   RunAdb(adb, L"-s " + wIp + L":5555 shell input keyevent 170");
 }
+
 
 
 

@@ -73,7 +73,7 @@ static bool HttpsGetUrl(const std::wstring& fullUrl, std::string& outData, DWORD
   uc.lpszHostName = h.data(); uc.dwHostNameLength = 255; uc.lpszUrlPath = p.data(); uc.dwUrlPathLength = 2047;
   if (!WinHttpCrackUrl(fullUrl.c_str(), 0, 0, &uc)) return false;
 
-  HINTERNET s = WinHttpOpen(L"RelojAlarma-Updater/1.0", 4 /*AUTOMATIC_PROXY*/, 0, 0, 0);
+  HINTERNET s = WinHttpOpen(L"RelojAlarma-Updater/1.0", 1 /*NO_PROXY*/, 0, 0, 0);
   if (!s) s = WinHttpOpen(L"RelojAlarma-Updater/1.0", 1 /*NO_PROXY*/, 0, 0, 0);
   if (!s) return false;
 
@@ -114,6 +114,7 @@ void CheckGitHubUpdatesAsync(HWND parentWnd, bool silentIfUpToDate) {
     std::wstring cleanRepo = repo;
     size_t gp = cleanRepo.find(L"://github.com");
     if (gp != std::wstring::npos) cleanRepo = cleanRepo.substr(gp + 11);
+    size_t rp = cleanRepo.find(L"/releases"); if (rp != std::wstring::npos) cleanRepo = cleanRepo.substr(0, rp);
     while (!cleanRepo.empty() && cleanRepo.back() == L'/') cleanRepo.pop_back();
     std::wstring apiUrl = L"https://api.://github.comrepos/" + cleanRepo + L"/releases/latest";
     std::string json; DWORD code = 0;
@@ -158,6 +159,7 @@ void CheckGitHubUpdatesAsync(HWND parentWnd, bool silentIfUpToDate) {
     }
   }).detach();
 }
+
 
 
 

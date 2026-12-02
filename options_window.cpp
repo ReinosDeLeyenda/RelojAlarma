@@ -136,15 +136,15 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
 
     mk(L"STATIC", L"Estado:", 0, 480, 112, 50, 20, 0);
     hLblTvState = mk(L"STATIC", L"---", SS_LEFT|SS_NOTIFY, 480, 134, 130, 20, ID_OPT_TVSTATUS);
-    mk(L"BUTTON", L"\u21BB", 0, 614, 132, 44, 24, ID_OPT_TVSTATUS + 1000);
+    mk(L"BUTTON", L"\u21BB", 0, 616, 132, 44, 24, ID_OPT_TVSTATUS + 1000);
 
     mk(L"STATIC", L"Vol:", 0, 480, 166, 35, 20, 0);
-    hBtnVolDown = mk(L"BUTTON", L"\u2212", 0, 522, 164, 50, 26, ID_OPT_TVVOLDN);
-    hBtnVolUp   = mk(L"BUTTON", L"+",     0, 578, 164, 50, 26, ID_OPT_TVVOLUP);
+    hBtnVolDown = mk(L"BUTTON", L"\u2212", 0, 556, 164, 50, 26, ID_OPT_TVVOLDN);
+    hBtnVolUp   = mk(L"BUTTON", L"+",     0, 610, 164, 50, 26, ID_OPT_TVVOLUP);
 
     mk(L"STATIC", L"Canal:", 0, 480, 198, 45, 20, 0);
-    hBtnChDown = mk(L"BUTTON", L"\u2212", 0, 532, 196, 50, 26, ID_OPT_TVCHDN);
-    hBtnChUp   = mk(L"BUTTON", L"+",     0, 588, 196, 50, 26, ID_OPT_TVCHUP);
+    hBtnChDown = mk(L"BUTTON", L"\u2212", 0, 556, 196, 50, 26, ID_OPT_TVCHDN);
+    hBtnChUp   = mk(L"BUTTON", L"+",     0, 610, 196, 50, 26, ID_OPT_TVCHUP);
 
     // -------- Botones inferiores columna derecha --------
     mk(L"BUTTON", L"Quitar MAC", 0, 320, 250, 340, 28, ID_OPT_TVDEL);
@@ -155,7 +155,7 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     mk(L"BUTTON", L"Apagar TV (ADB)", 0, 495, 282, 165, 28, ID_OPT_TVOFF);
 
     // ==================== PIE: Guardar centrado ====================
-    mk(L"BUTTON", L"Guardar Opciones", BS_DEFPUSHBUTTON, 320, 376, 340, 28, ID_OPT_SAVE);
+    mk(L"BUTTON", L"Guardar Opciones", BS_DEFPUSHBUTTON, 320, 405, 340, 32, ID_OPT_SAVE);
 
     // Consulta inicial del estado de la TV
     if (!optTvName.empty()) {
@@ -311,7 +311,7 @@ void RegisterOptionsClass(HINSTANCE hInst) {
 void OpenOptionsWindow(HWND parent) {
   hMainParent = parent; if (hOptionsWnd && IsWindow(hOptionsWnd)) { SetForegroundWindow(hOptionsWnd); return; }
   RegisterOptionsClass(GetModuleHandleW(NULL));
-  hOptionsWnd = CreateWindowExW(WS_EX_DLGMODALFRAME, L"OptionsClockClass", L"Opciones del Reloj", WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, 680, 430, parent, NULL, GetModuleHandleW(NULL), NULL);
+  hOptionsWnd = CreateWindowExW(WS_EX_DLGMODALFRAME, L"OptionsClockClass", L"Opciones del Reloj", WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, 680, 460, parent, NULL, GetModuleHandleW(NULL), NULL);
 }
 
 

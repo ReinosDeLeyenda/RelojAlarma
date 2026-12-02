@@ -301,12 +301,11 @@ void RegisterPharmacyConfigClass(HINSTANCE hInstance) {
 }
 
 void OpenPharmacyConfigWindow(HWND parent) {
-    (void)parent;
     if (hPharmCfgWnd && !IsWindow(hPharmCfgWnd)) hPharmCfgWnd = NULL;
     if (!hPharmCfgWnd) {
-        hPharmCfgWnd = CreateWindowExW(0, L"PharmacyConfigWndClass", L"Configurar Farmacias y Colegios",
-            WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU,
-            CW_USEDEFAULT, CW_USEDEFAULT, 475, 225, NULL, NULL, GetModuleHandle(NULL), NULL);
+        hPharmCfgWnd = CreateWindowExW(WS_EX_DLGMODALFRAME, L"PharmacyConfigWndClass", L"Configurar Farmacias y Colegios",
+            WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_VISIBLE,
+            CW_USEDEFAULT, CW_USEDEFAULT, 475, 225, hMainWnd, NULL, GetModuleHandle(NULL), NULL);
         ShowWindow(hPharmCfgWnd, SW_SHOW);
         UpdateWindow(hPharmCfgWnd);
     } else {

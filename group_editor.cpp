@@ -1,4 +1,4 @@
-#include "group_editor.h"
+﻿#include "group_editor.h"
 #include <gdiplus.h>
 #include <commdlg.h>
 #include <windowsx.h>

@@ -76,6 +76,3 @@ void PlayAlarmStepMode(int tick, int mode, const std::wstring& path) {
     PlaySoftTone(1000, 180);
   }
 }
-
-
-

@@ -357,6 +357,3 @@ void ShowMapWebView(HWND parent, const std::wstring& url, int alarmIndex, bool i
         }
     }
 }
-
-
-

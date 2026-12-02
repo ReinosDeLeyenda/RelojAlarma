@@ -375,11 +375,3 @@ bool LoadAllFromJsonFile(const std::wstring& customPath) {
     }
     return true;
 }
-
-
-
-
-
-
-
-

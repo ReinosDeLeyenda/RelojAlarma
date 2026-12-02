@@ -1,4 +1,4 @@
-#include "config_json.h"
+﻿#include "config_json.h"
 #include "alarm_manager.h"
 #include "map_viewer.h"
 #include "group_editor.h"

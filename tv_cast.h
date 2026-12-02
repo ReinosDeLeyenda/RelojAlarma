@@ -16,5 +16,3 @@ void StopTvAlarmCast();
 std::vector<SmartTvDevice> DiscoverSmartTvs(int timeoutMs = 2200);
 
 void CastBitmapFileToTv(const std::wstring& bmpOrJpgPath, const std::wstring& titleText);
-
-

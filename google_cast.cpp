@@ -226,4 +226,3 @@ void StopGoogleCast() {
     Sleep(400);
   }).detach();
 }
-

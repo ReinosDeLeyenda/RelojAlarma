@@ -1,4 +1,4 @@
-#include "updater.h"
+﻿#include "updater.h"
 #include "version.h"
 #include "tv_cast.h"
 #include "dlna_cast.h"
@@ -431,7 +431,6 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                             duration = 60ULL * 1000ULL;
                         }
                     }
-
 
                     if (trigger) {
                         activeRingingIndex = (int)i;

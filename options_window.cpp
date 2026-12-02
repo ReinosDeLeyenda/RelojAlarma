@@ -313,8 +313,3 @@ void OpenOptionsWindow(HWND parent) {
   RegisterOptionsClass(GetModuleHandleW(NULL));
   hOptionsWnd = CreateWindowExW(WS_EX_DLGMODALFRAME, L"OptionsClockClass", L"Opciones del Reloj", WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, 680, 460, parent, NULL, GetModuleHandleW(NULL), NULL);
 }
-
-
-
-
-

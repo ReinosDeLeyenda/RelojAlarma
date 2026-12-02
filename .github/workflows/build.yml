@@ -1,4 +1,4 @@
-name: Compilar y Publicar Release
+﻿name: Compilar y Publicar Release
 
 on:
   push:
@@ -25,17 +25,30 @@ jobs:
       - name: Instalar SDK de WebView2 (NuGet)
         run: nuget install Microsoft.Web.WebView2 -OutputDirectory packages -ExcludeVersion
 
-      - name: Obtener versión desde Git
+      - name: Obtener versión desde Git y actualizar resource.rc
         shell: pwsh
         run: |
           $hash = (git rev-parse --short HEAD).Trim()
           $msg = (git log -1 --pretty=%s).Trim()
+          $numVer = "0.0.0"
           if ($msg -match '(\d+\.\d+\.\d+)') {
-            $ver = "v$($matches[1])-$hash"
+            $numVer = $matches[1]
+            $ver = "v$numVer-$hash"
           } else {
-            $ver = $hash
+            $tag = (git describe --tags --abbrev=0 2>$null)
+            if ($tag -match '(\d+\.\d+\.\d+)') { $numVer = $matches[1] }
+            $ver = "$numVer-$hash"
           }
           "#pragma once`n#define APP_GIT_VERSION L`"$ver`"" | Set-Content -Path version.h -Encoding UTF8
+          $p = $numVer.Split('.')
+          $commaVer = "$($p[0]),$($p[1]),$($p[2]),0"
+          $dotVer = "$($p[0]).$($p[1]).$($p[2]).0"
+          $rc = Get-Content resource.rc -Raw -Encoding UTF8
+          $rc = $rc -replace 'FILEVERSION \d+,\d+,\d+,\d+', "FILEVERSION $commaVer"
+          $rc = $rc -replace 'PRODUCTVERSION \d+,\d+,\d+,\d+', "PRODUCTVERSION $commaVer"
+          $rc = $rc -replace '"FileVersion", "[^"]+"', "`"FileVersion`", `"$dotVer`""
+          $rc = $rc -replace '"ProductVersion", "[^"]+"', "`"ProductVersion`", `"$dotVer`""
+          Set-Content resource.rc -Value $rc -Encoding UTF8
       - name: Compilar proyecto C++
         run: |
           rc.exe resource.rc

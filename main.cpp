@@ -1,4 +1,5 @@
-﻿#include "version.h"
+﻿#include "updater.h"
+#include "version.h"
 #include "tv_cast.h"
 #include "pharmacy_finder.h"
 #include "options_window.h"
@@ -361,6 +362,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
     }
 
     case WM_TIMER: {
+        if (wParam == 808) { KillTimer(hwnd, 808); CheckGitHubUpdatesAsync(hwnd, true); break; }
         if (wParam == 707) { KillTimer(hwnd, 707); CaptureEmbeddedRouteToTv(); break; }
         SYSTEMTIME st;
         GetLocalTime(&st);
@@ -716,6 +718,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow) {
 
     return 0;
 }
+
 
 
 

@@ -1,4 +1,5 @@
-﻿#define WIN32_LEAN_AND_MEAN
+﻿#include "updater.h"
+#define WIN32_LEAN_AND_MEAN
 #define _WINSOCK_DEPRECATED_NO_WARNINGS
 #include <winsock2.h>
 #include <ws2tcpip.h>
@@ -55,12 +56,14 @@ static void RunHttp() {
           std::string req(b.data(),r);
           std::vector<char> jpg, mp4;
           { std::lock_guard<std::mutex> lk(g_mtx); jpg=g_jpgBytes; mp4=g_mp4Bytes; }
-          if(req.find("/alarm.mp4")!=std::string::npos){ SendBinHttp(c,req,mp4,"video/mp4"); }
+          if(req.find("/alarm.mp4")!=std::string::npos){ CastLog("[HTTP] Sirviendo alarm.mp4 a TV"); SendBinHttp(c,req,mp4,"video/mp4"); }
           else if(req.find("/alarm.jpg")!=std::string::npos){ SendBinHttp(c,req,jpg,"image/jpeg"); }
           else {
             CastLog("[HTTP] Sirviendo alarm.html a Amazon Silk");
             std::string mediaTag = !mp4.empty()
-              ? "<video id=\"v\" src=\"/alarm.mp4\" poster=\"/alarm.jpg\" autoplay loop playsinline style=\"width:100vw;height:100vh;object-fit:contain;background:#000\"></video><script>var v=document.getElementById(\"v\");v.play().catch(function(){});function unlockAudio(){v.muted=false;v.volume=1.0;v.play().catch(function(){});try{var c=new(window.AudioContext||window.webkitAudioContext)();setInterval(function(){var o=c.createOscillator(),g=c.createGain();o.frequency.value=880;o.connect(g);g.connect(c.destination);o.start();g.gain.exponentialRampToValueAtTime(0.001,c.currentTime+0.35);o.stop(c.currentTime+0.36);},700);}catch(e){}}['click','keydown','touchstart','mousedown'].forEach(function(ev){document.addEventListener(ev,unlockAudio);});</script>"
+              ? "<button id=\"b\" autofocus onclick=\"go()\" style=\"position:fixed;inset:0;width:100vw;height:100vh;padding:0;border:0;background:#000;cursor:pointer\">"
+                "<video id=\"v\" src=\"/alarm.mp4\" poster=\"/alarm.jpg\" autoplay muted loop playsinline style=\"width:100%;height:100%;object-fit:contain\"></video></button>"
+                "<script>var started=false;function go(){var v=document.getElementById('v');v.muted=false;v.volume=1.0;v.play().catch(function(){});if(!started){started=true;try{var c=new(window.AudioContext||window.webkitAudioContext)();setInterval(function(){var o=c.createOscillator(),g=c.createGain();o.frequency.value=880;o.connect(g);g.connect(c.destination);o.start();g.gain.exponentialRampToValueAtTime(0.001,c.currentTime+0.35);o.stop(c.currentTime+0.36);},750);}catch(e){}}}window.onload=function(){var b=document.getElementById('b');if(b)b.focus();};</script>"
               : "<img src=\"/alarm.jpg\" style=\"width:100vw;height:100vh;object-fit:contain\" />";
             std::string html = "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>html,body{margin:0;padding:0;width:100%;height:100%;background:#111;overflow:hidden}</style></head><body>" + mediaTag + "</body></html>";
             std::string h = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\nContent-Length: " + std::to_string(html.size()) + "\r\nConnection: close\r\n\r\n";
@@ -98,7 +101,7 @@ static void EncodeMp4AndLoad(const std::wstring& jpgPath, const std::wstring& sn
   std::wstring cmd = L"\"" + ffExe + L"\" -y -loop 1 -framerate 2 -i \"" + jpgPath + L"\" ";
   if (!sndPath.empty() && GetFileAttributesW(sndPath.c_str())!=INVALID_FILE_ATTRIBUTES) cmd += L"-stream_loop -1 -i \"" + sndPath + L"\" ";
   else cmd += L"-f lavfi -i \"sine=frequency=880:beep_factor=4:duration=60\" ";
-  cmd += L"-c:v libx264 -preset ultrafast -tune stillimage -pix_fmt yuv420p -c:a aac -b:a 128k -t 55 -movflags +faststart \"" + mp4Path + L"\"";
+  cmd += L"-c:v libx264 -preset ultrafast -tune stillimage -pix_fmt yuv420p -c:a aac -ac 2 -ar 48000 -b:a 128k -t 55 -movflags +faststart \"" + mp4Path + L"\"";
   STARTUPINFOW si={sizeof(si)}; si.dwFlags=STARTF_USESHOWWINDOW; si.wShowWindow=SW_HIDE;
   PROCESS_INFORMATION pi={}; std::vector<wchar_t> cb(cmd.begin(),cmd.end()); cb.push_back(0);
   if(CreateProcessW(0,cb.data(),0,0,FALSE,CREATE_NO_WINDOW,0,0,&si,&pi)){ WaitForSingleObject(pi.hProcess,6000); CloseHandle(pi.hProcess); CloseHandle(pi.hThread); }
@@ -298,6 +301,8 @@ void StopDlnaCast() {
   // Volver a la entrada de television (TDT) dejando AirScreen activo en segundo plano
   RunAdb(adb, L"-s " + wIp + L":5555 shell input keyevent 170");
 }
+
+
 
 
 

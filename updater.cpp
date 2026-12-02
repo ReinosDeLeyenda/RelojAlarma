@@ -1,4 +1,6 @@
-﻿#include "updater.h"
+﻿#include "version.h"
+#pragma comment(lib, "version.lib")
+#include "updater.h"
 #include <winhttp.h>
 #include <shellapi.h>
 #include <thread>
@@ -6,7 +8,27 @@
 #include <fstream>
 #pragma comment(lib, "winhttp.lib")
 #pragma comment(lib, "shell32.lib")
-std::wstring optGithubRepo = L"usuario/RelojAlarma";
+std::wstring optGithubRepo = L"ReinosDeLeyenda/RelojAlarma";
+std::wstring GetCurrentExeVersion() {
+  wchar_t path[MAX_PATH] = L"";
+  GetModuleFileNameW(NULL, path, MAX_PATH);
+  DWORD dummy = 0, sz = GetFileVersionInfoSizeW(path, &dummy);
+  if (sz > 0) {
+    std::vector<BYTE> data(sz);
+    if (GetFileVersionInfoW(path, 0, sz, data.data())) {
+      VS_FIXEDFILEINFO* ffi = nullptr; UINT len = 0;
+      if (VerQueryValueW(data.data(), L"\\", (LPVOID*)&ffi, &len) && ffi) {
+        wchar_t buf[64] = {};
+        if ((ffi->dwFileVersionLS & 0xFFFF) > 0)
+          swprintf_s(buf, L"%u.%u.%u.%u", HIWORD(ffi->dwFileVersionMS), LOWORD(ffi->dwFileVersionMS), HIWORD(ffi->dwFileVersionLS), LOWORD(ffi->dwFileVersionLS));
+        else
+          swprintf_s(buf, L"%u.%u.%u", HIWORD(ffi->dwFileVersionMS), LOWORD(ffi->dwFileVersionMS), HIWORD(ffi->dwFileVersionLS));
+        std::wstring fv(buf); if (fv != L"1.0.0") return fv;
+      }
+    }
+  }
+  std::wstring gv = APP_GIT_VERSION; size_t d = gv.find(L'-'); if (d != std::wstring::npos) gv = gv.substr(0, d); if (!gv.empty() && gv.front() == L'v') gv.erase(0, 1); return gv.empty() ? L"0.0.0" : gv;
+}
 static std::string ToU8Upd(const std::wstring& w) {
   if (w.empty()) return "";
   int n = WideCharToMultiByte(CP_UTF8,0,w.c_str(),-1,0,0,0,0);
@@ -88,9 +110,9 @@ void CheckGitHubUpdatesAsync(HWND parentWnd, bool silentIfUpToDate) {
     std::wstring htmlUrl = ToWUpd(ExtractJsonStr(json, "html_url"));
     std::wstring notes = ToWUpd(ExtractJsonStr(json, "body"));
     if (notes.size() > 400) notes = notes.substr(0, 400) + L"...";
-    if (!IsRemoteNewer(tag, APP_VERSION)) {
+    if (!IsRemoteNewer(tag, GetCurrentExeVersion())) {
       if (!silentIfUpToDate) {
-        std::wstring okMsg = L"Ya tienes la \u00FAltima versi\u00F3n disponible (v" + std::wstring(APP_VERSION) + L").";
+        std::wstring okMsg = L"Ya tienes la \u00FAltima versi\u00F3n disponible (v" + std::wstring(GetCurrentExeVersion()) + L").";
         MessageBoxW(IsWindow(parentWnd) ? parentWnd : NULL, okMsg.c_str(), L"Actualizaciones", MB_OK | MB_ICONINFORMATION);
       } return;
     }
@@ -101,7 +123,7 @@ void CheckGitHubUpdatesAsync(HWND parentWnd, bool silentIfUpToDate) {
       if (dlUrl.empty()) dlUrl = u;
       pos += 20;
     }
-    std::wstring msg = L"\u00A1Nueva versi\u00F3n disponible en GitHub: " + tag + L" (actual: v" + std::wstring(APP_VERSION) + L")!\n\n" + notes + L"\n\n\u00BFDeseas descargar e instalar la actualizaci\u00F3n ahora?";
+    std::wstring msg = L"\u00A1Nueva versi\u00F3n disponible en GitHub: " + tag + L" (actual: v" + std::wstring(GetCurrentExeVersion()) + L")!\n\n" + notes + L"\n\n\u00BFDeseas descargar e instalar la actualizaci\u00F3n ahora?";
     if (MessageBoxW(IsWindow(parentWnd) ? parentWnd : NULL, msg.c_str(), L"Nueva Actualizaci\u00F3n", MB_YESNO | MB_ICONQUESTION) == IDYES) {
       if (!dlUrl.empty() && dlUrl.find(L".exe") != std::wstring::npos) {
         std::string bin; DWORD dc = 0;
@@ -119,3 +141,5 @@ void CheckGitHubUpdatesAsync(HWND parentWnd, bool silentIfUpToDate) {
     }
   }).detach();
 }
+
+

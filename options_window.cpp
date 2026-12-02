@@ -107,7 +107,7 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     mk(L"BUTTON", L"Detener Prueba TV", 0, 255, 382, 220, 28, ID_OPT_TVCASTSTOP);
     mk(L"BUTTON", L"Exportar JSON...", 0, 20, 418, 220, 28, ID_OPT_EXPORT);
     mk(L"BUTTON", L"Importar JSON...", 0, 255, 418, 220, 28, ID_OPT_IMPORT);
-    mk(L"STATIC", L"v" APP_VERSION L" GitHub:", 0, 20, 458, 110, 22, 0);
+    mk(L"STATIC", (L"v" + GetCurrentExeVersion() + L" GitHub:").c_str(), 0, 20, 458, 110, 22, 0);
     hEditUpdRepo = mk(L"EDIT", optGithubRepo.c_str(), WS_BORDER|ES_AUTOHSCROLL, 134, 455, 205, 24, ID_OPT_UPDREPO);
     mk(L"BUTTON", L"\u21BB Buscar", 0, 347, 454, 128, 26, ID_OPT_UPDCHECK);
     mk(L"BUTTON", L"Guardar Opciones", BS_DEFPUSHBUTTON, 155, 492, 185, 32, ID_OPT_SAVE);
@@ -202,6 +202,7 @@ void OpenOptionsWindow(HWND parent) {
   RegisterOptionsClass(GetModuleHandleW(NULL));
   hOptionsWnd = CreateWindowExW(WS_EX_DLGMODALFRAME, L"OptionsClockClass", L"Opciones del Reloj", WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, 510, 574, parent, NULL, GetModuleHandleW(NULL), NULL);
 }
+
 
 
 

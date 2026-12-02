@@ -179,8 +179,9 @@ static bool HttpsGetUrl(const std::wstring& fullUrl, std::string& outData, DWORD
 void CheckGitHubUpdatesAsync(HWND parentWnd, bool silentIfUpToDate) {
   std::wstring repo = optGithubRepo;
   std::thread([parentWnd, silentIfUpToDate, repo]() {
+    std::wstring rawRepo(repo.c_str());
     std::wstring cleanRepo;
-    for (wchar_t c : repo) {
+    for (wchar_t c : rawRepo) {
       if (c > 32 && c != L'"' && c != L'\'') cleanRepo += c;
     }
     size_t gp = cleanRepo.find(L"://github.com");
@@ -198,23 +199,28 @@ void CheckGitHubUpdatesAsync(HWND parentWnd, bool silentIfUpToDate) {
     std::wstring htmlUrl = L"https://://github.com" + cleanRepo + L"/releases";
     DWORD code = 0;
 
+    // 1. Feed Atom (sin rate-limit de API)
     std::wstring atomUrl = L"https://://github.com" + cleanRepo + L"/releases.atom";
     std::string atomXml;
     if (HttpsGetUrl(atomUrl, atomXml, code)) {
-      std::string repoUtf8 = ToU8Upd(cleanRepo);
-      std::regex tagRegex("/" + repoUtf8 + "/releases/tag/([^\"'<>\\s]+)");
-      std::smatch match;
-      if (std::regex_search(atomXml, match, tagRegex) && match.size() > 1) {
-        rawTag = ToWUpd(match[1].str());
-        remoteVer = rawTag;
-        if (!remoteVer.empty() && (remoteVer.front() == L'v' || remoteVer.front() == L'V')) {
-          remoteVer.erase(0, 1);
+      std::string needle = "/" + ToU8Upd(cleanRepo) + "/releases/tag/";
+      size_t tp = atomXml.find(needle);
+      if (tp != std::string::npos) {
+        tp += needle.size();
+        size_t te = atomXml.find_first_of("\"'<> \r\n\t", tp);
+        if (te != std::string::npos && te > tp) {
+          rawTag = ToWUpd(atomXml.substr(tp, te - tp));
+          remoteVer = rawTag;
+          if (!remoteVer.empty() && (remoteVer.front() == L'v' || remoteVer.front() == L'V')) {
+            remoteVer.erase(0, 1);
+          }
+          htmlUrl = L"https://://github.com" + cleanRepo + L"/releases/tag/" + rawTag;
+          dlUrl = L"https://://github.com" + cleanRepo + L"/releases/download/" + rawTag + L"/" + exeName;
         }
-        htmlUrl = L"https://://github.com" + cleanRepo + L"/releases/tag/" + rawTag;
-        dlUrl = L"https://://github.com" + cleanRepo + L"/releases/download/" + rawTag + L"/" + exeName;
       }
     }
 
+    // 2. Respaldo: API de GitHub Releases (URL corregida)
     std::wstring apiUrl = L"https://api.://github.comrepos/" + cleanRepo + L"/releases/latest";
     std::string json;
     if (HttpsGetUrl(apiUrl, json, code)) {
@@ -278,7 +284,8 @@ void CheckGitHubUpdatesAsync(HWND parentWnd, bool silentIfUpToDate) {
           }
           {
             std::ofstream b(batPath);
-            b << "@echo off\r\nchcp 65001 > nul\r\n"
+            b << "@echo off\r\n"
+              << "chcp 65001 > nul\r\n"
               << "timeout /t 2 /nobreak > nul\r\n"
               << ":retry\r\n"
               << "move /y \"" << ToU8Upd(curExe) << "\" \"" << ToU8Upd(oldExe) << "\" > nul 2>&1\r\n"

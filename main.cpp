@@ -4,28 +4,12 @@
 #include "pharmacy_finder.h"
 #include "options_window.h"
 #include <shellapi.h>
-
-
-static void BootLog(const char* msg)
-{
-    std::ofstream("startup.log", std::ios::app)
-        << msg << std::endl;
-}
-
 #pragma comment(lib, "shell32.lib")
 #include "group_editor.h"
 #include "map_viewer.h"
 #include <windows.h>
 #include <fstream>
 #include <gdiplus.h>
-
-
-static void BootLog(const char* msg)
-{
-    std::ofstream("startup.log", std::ios::app)
-        << msg << std::endl;
-}
-
 #pragma comment(lib, "gdiplus.lib")
 #include <commdlg.h>
 #include <string>
@@ -34,13 +18,11 @@ static void BootLog(const char* msg)
 #include "alarm_manager.h"
 #include "audio_ui.h"
 
-
 static void BootLog(const char* msg)
 {
     std::ofstream("startup.log", std::ios::app)
         << msg << std::endl;
 }
-
 
 #pragma comment(lib, "user32.lib")
 #pragma comment(lib, "comdlg32.lib")
@@ -760,12 +742,3 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow) {
 
     return 0;
 }
-
-
-
-
-
-
-
-
-

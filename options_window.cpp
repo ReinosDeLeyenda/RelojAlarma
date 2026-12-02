@@ -131,7 +131,7 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     mk(L"BUTTON", L"+ A\u00F1adir MAC", 0, 575, 76, 85, 24, ID_OPT_TVADD);
 
     // -------- Bloque de 2 sub-columnas: Lista TVs | Estado/Vol/Canal --------
-    hListTvMacs = mk(L"LISTBOX", L"", WS_BORDER|WS_VSCROLL|LBS_NOTIFY, 320, 108, 190, 135, ID_OPT_TVLIST);
+    hListTvMacs = mk(L"LISTBOX", L"", WS_BORDER|WS_VSCROLL|LBS_NOTIFY, 320, 108, 150, 135, ID_OPT_TVLIST);
     RefreshTvMacList();
 
     mk(L"STATIC", L"Estado:", 0, 480, 112, 50, 20, 0);
@@ -147,15 +147,15 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     hBtnChUp   = mk(L"BUTTON", L"+",     0, 588, 196, 50, 26, ID_OPT_TVCHUP);
 
     // -------- Botones inferiores columna derecha --------
-    mk(L"BUTTON", L"Quitar MAC", 0, 320, 255, 340, 28, ID_OPT_TVDEL);
-    mk(L"BUTTON", L"Encender TV (WOL)", 0, 320, 287, 165, 28, ID_OPT_TVTEST);
-    mk(L"BUTTON", L"Buscar SmartTVs", 0, 320, 319, 340, 28, ID_OPT_TVSCAN);
-    hBtnCastTest = mk(L"BUTTON", L"Probar Enviar a TV", BS_OWNERDRAW, 320, 355, 165, 28, ID_OPT_TVCASTTEST);
-    hBtnCastStop = mk(L"BUTTON", L"Detener Prueba TV", BS_OWNERDRAW, 495, 355, 165, 28, ID_OPT_TVCASTSTOP);
-    mk(L"BUTTON", L"Apagar TV (ADB)", 0, 495, 287, 165, 28, ID_OPT_TVOFF);
+    mk(L"BUTTON", L"Quitar MAC", 0, 320, 250, 340, 28, ID_OPT_TVDEL);
+    mk(L"BUTTON", L"Encender TV (WOL)", 0, 320, 282, 165, 28, ID_OPT_TVTEST);
+    mk(L"BUTTON", L"Buscar SmartTVs", 0, 320, 314, 340, 28, ID_OPT_TVSCAN);
+    hBtnCastTest = mk(L"BUTTON", L"Probar Enviar a TV", BS_OWNERDRAW, 320, 346, 165, 28, ID_OPT_TVCASTTEST);
+    hBtnCastStop = mk(L"BUTTON", L"Detener Prueba TV", BS_OWNERDRAW, 495, 346, 165, 28, ID_OPT_TVCASTSTOP);
+    mk(L"BUTTON", L"Apagar TV (ADB)", 0, 495, 282, 165, 28, ID_OPT_TVOFF);
 
     // ==================== PIE: Guardar centrado ====================
-    mk(L"BUTTON", L"Guardar Opciones", BS_DEFPUSHBUTTON, 320, 387, 340, 32, ID_OPT_SAVE);
+    mk(L"BUTTON", L"Guardar Opciones", BS_DEFPUSHBUTTON, 320, 376, 340, 28, ID_OPT_SAVE);
 
     // Consulta inicial del estado de la TV
     if (!optTvName.empty()) {
@@ -311,7 +311,7 @@ void RegisterOptionsClass(HINSTANCE hInst) {
 void OpenOptionsWindow(HWND parent) {
   hMainParent = parent; if (hOptionsWnd && IsWindow(hOptionsWnd)) { SetForegroundWindow(hOptionsWnd); return; }
   RegisterOptionsClass(GetModuleHandleW(NULL));
-  hOptionsWnd = CreateWindowExW(WS_EX_DLGMODALFRAME, L"OptionsClockClass", L"Opciones del Reloj", WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, 680, 450, parent, NULL, GetModuleHandleW(NULL), NULL);
+  hOptionsWnd = CreateWindowExW(WS_EX_DLGMODALFRAME, L"OptionsClockClass", L"Opciones del Reloj", WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, 680, 430, parent, NULL, GetModuleHandleW(NULL), NULL);
 }
 
 

@@ -26,7 +26,15 @@ static void BootLog(const char* msg)
     std::wstring s(p);
     size_t k = s.find_last_of(L"\\/");
     s = (k == std::wstring::npos ? std::wstring(L"") : s.substr(0, k + 1)) + L"startup.log";
-    std::ofstream(s.c_str(), std::ios::app) << msg << std::endl;
+    FILE* fp = nullptr;
+    if(_wfopen_s(&fp, s.c_str(), L"a, ccs=UTF-8")==0 && fp) {
+        SYSTEMTIME st; GetLocalTime(&st);
+        int len = MultiByteToWideChar(CP_UTF8, 0, msg, -1, NULL, 0);
+        std::vector<wchar_t> wbuf(len, 0);
+        MultiByteToWideChar(CP_UTF8, 0, msg, -1, wbuf.data(), len);
+        fwprintf(fp, L"[%04d-%02d-%02d %02d:%02d:%02d.%03d] [v%s] %s\n", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond, st.wMilliseconds, GetCurrentExeVersion().c_str(), wbuf.data());
+        fclose(fp);
+    }
 }
 
 
@@ -704,6 +712,9 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
 }
 
 int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow) {
+    BootLog("==========================================");
+    BootLog("Version del programa iniciada: " APP_GIT_VERSION);
+    BootLog("==========================================");
     BootLog("1 - main entered");
 
     BootLog("1 - WinMain entered");

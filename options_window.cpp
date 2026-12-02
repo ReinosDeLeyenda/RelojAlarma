@@ -38,6 +38,8 @@ static HWND hChkStartup = NULL, hChkMin = NULL, hChkTray = NULL, hLblFont = NULL
 static HWND hChkTvEn = NULL, hChkTvMaps = NULL, hChkSrvMode = NULL;
 static HWND hEditTvName = NULL, hEditTvPin = NULL, hComboTvMethod = NULL;
 static HWND hEditTvMac = NULL, hListTvMacs = NULL, hEditUpdRepo = NULL;
+static HWND hBtnCastTest = NULL, hBtnCastStop = NULL;
+static bool g_tvTestActive = false;
 static std::vector<SmartTvDevice> lastScannedTvs;
 bool IsAutoStartEnabled() {
   HKEY hk = NULL;
@@ -103,8 +105,8 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     mk(L"BUTTON", L"Quitar MAC", 0, 20, 346, 130, 28, ID_OPT_TVDEL);
     mk(L"BUTTON", L"Probar Encender (WOL)", 0, 158, 346, 165, 28, ID_OPT_TVTEST);
     mk(L"BUTTON", L"Buscar SmartTVs", 0, 331, 346, 144, 28, ID_OPT_TVSCAN);
-    mk(L"BUTTON", L"Probar Enviar a TV", 0, 20, 382, 220, 28, ID_OPT_TVCASTTEST);
-    mk(L"BUTTON", L"Detener Prueba TV", 0, 255, 382, 220, 28, ID_OPT_TVCASTSTOP);
+    hBtnCastTest = mk(L"BUTTON", L"Probar Enviar a TV", BS_OWNERDRAW, 20, 382, 220, 28, ID_OPT_TVCASTTEST);
+    hBtnCastStop = mk(L"BUTTON", L"Detener Prueba TV", BS_OWNERDRAW, 255, 382, 220, 28, ID_OPT_TVCASTSTOP);
     mk(L"BUTTON", L"Exportar JSON...", 0, 20, 418, 220, 28, ID_OPT_EXPORT);
     mk(L"BUTTON", L"Importar JSON...", 0, 255, 418, 220, 28, ID_OPT_IMPORT);
     mk(L"STATIC", (L"v" + GetCurrentExeVersion() + L" GitHub:").c_str(), 0, 20, 458, 110, 22, 0);
@@ -129,10 +131,10 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
       std::vector<wchar_t> bn(128, 0); GetWindowTextW(hEditTvName, bn.data(), 127); optTvName = bn.data();
       optTvMethod = (int)SendMessageW(hComboTvMethod, CB_GETCURSEL, 0, 0); if (optTvMethod < 0) optTvMethod = 0;
       bool prevEn = optTvEnabled; optTvEnabled = true;
-      TriggerTvAlarmCast(-1, L"PRUEBA DE ALARMA EN TV");
+      g_tvTestActive = true; if (hBtnCastTest) InvalidateRect(hBtnCastTest, NULL, FALSE); if (hBtnCastStop) InvalidateRect(hBtnCastStop, NULL, FALSE); TriggerTvAlarmCast(-1, L"PRUEBA DE ALARMA EN TV");
       optTvEnabled = prevEn;
     } else if (id == ID_OPT_UPDCHECK) { std::vector<wchar_t> ur(128, 0); GetWindowTextW(hEditUpdRepo, ur.data(), 127); optGithubRepo = ur.data(); CheckGitHubUpdatesAsync(hwnd, false); } else if (id == ID_OPT_TVCASTSTOP) {
-      StopTvAlarmCast();
+      g_tvTestActive = false; if (hBtnCastTest) InvalidateRect(hBtnCastTest, NULL, FALSE); if (hBtnCastStop) InvalidateRect(hBtnCastStop, NULL, FALSE); StopTvAlarmCast();
     } else if (id == ID_OPT_TVTEST) {
       std::vector<wchar_t> b(128, 0); GetWindowTextW(hEditTvName, b.data(), 127); optTvName = b.data();
       SendWakeOnLanAll();
@@ -188,8 +190,29 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     }
     return 0;
   }
+  case WM_DRAWITEM: {
+    LPDRAWITEMSTRUCT dis = (LPDRAWITEMSTRUCT)lParam;
+    if (dis->CtlID == ID_OPT_TVCASTTEST || dis->CtlID == ID_OPT_TVCASTSTOP) {
+      COLORREF bg = RGB(58, 66, 78);
+      if (dis->CtlID == ID_OPT_TVCASTTEST) bg = g_tvTestActive ? RGB(34, 165, 72) : RGB(58, 66, 78);
+      else bg = g_tvTestActive ? RGB(210, 42, 42) : RGB(145, 45, 45);
+      if (dis->itemState & ODS_SELECTED) bg = RGB(GetRValue(bg) * 3 / 4, GetGValue(bg) * 3 / 4, GetBValue(bg) * 3 / 4);
+      HBRUSH br = CreateSolidBrush(bg); HPEN pn = CreatePen(PS_SOLID, 1, RGB(220, 220, 220));
+      HGDIOBJ ob = SelectObject(dis->hDC, br); HGDIOBJ op = SelectObject(dis->hDC, pn);
+      RoundRect(dis->hDC, dis->rcItem.left, dis->rcItem.top, dis->rcItem.right, dis->rcItem.bottom, 6, 6);
+      SelectObject(dis->hDC, ob); SelectObject(dis->hDC, op); DeleteObject(br); DeleteObject(pn);
+      wchar_t txt[64] = L""; GetWindowTextW(dis->hwndItem, txt, 63);
+      SetBkMode(dis->hDC, TRANSPARENT); SetTextColor(dis->hDC, RGB(255, 255, 255));
+      HFONT hf = CreateFontW(15, 0, 0, 0, FW_BOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
+      HGDIOBJ of = SelectObject(dis->hDC, hf);
+      DrawTextW(dis->hDC, txt, -1, &dis->rcItem, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+      SelectObject(dis->hDC, of); DeleteObject(hf);
+      return TRUE;
+    }
+    break;
+  }
   case WM_CLOSE: DestroyWindow(hwnd); return 0;
-  case WM_DESTROY: hOptionsWnd = NULL; hChkStartup = hChkMin = hChkTray = hLblFont = hChkTvEn = hChkTvMaps = hChkSrvMode = hEditTvName = hEditTvPin = hComboTvMethod = hEditTvMac = hListTvMacs = NULL; return 0;
+  case WM_DESTROY: hOptionsWnd = NULL; hChkStartup = hChkMin = hChkTray = hLblFont = hChkTvEn = hChkTvMaps = hChkSrvMode = hEditTvName = hEditTvPin = hComboTvMethod = hEditTvMac = hListTvMacs = hEditUpdRepo = hBtnCastTest = hBtnCastStop = NULL; g_tvTestActive = false; return 0;
   }
   return DefWindowProcW(hwnd, msg, wParam, lParam);
 }
@@ -202,6 +225,7 @@ void OpenOptionsWindow(HWND parent) {
   RegisterOptionsClass(GetModuleHandleW(NULL));
   hOptionsWnd = CreateWindowExW(WS_EX_DLGMODALFRAME, L"OptionsClockClass", L"Opciones del Reloj", WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, 510, 574, parent, NULL, GetModuleHandleW(NULL), NULL);
 }
+
 
 
 

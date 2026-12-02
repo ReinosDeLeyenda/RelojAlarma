@@ -1,8 +1,8 @@
-﻿#include "updater.h"
-#define WIN32_LEAN_AND_MEAN
+﻿#define WIN32_LEAN_AND_MEAN
 #define _WINSOCK_DEPRECATED_NO_WARNINGS
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#include "updater.h"
 #include <winhttp.h>
 #include <objidl.h>
 #include <ole2.h>
@@ -301,6 +301,7 @@ void StopDlnaCast() {
   // Volver a la entrada de television (TDT) dejando AirScreen activo en segundo plano
   RunAdb(adb, L"-s " + wIp + L":5555 shell input keyevent 170");
 }
+
 
 
 

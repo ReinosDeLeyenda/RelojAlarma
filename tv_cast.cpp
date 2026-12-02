@@ -4,6 +4,7 @@
 #include <ws2tcpip.h>
 #include <iphlpapi.h>
 #include "tv_cast.h"
+extern bool optDebugLogs;
 #include "dlna_cast.h"
 #include <vector>
 #include <string>
@@ -54,6 +55,7 @@ void SendWakeOnLan(const std::wstring& mac) {
   }
 }
 void SendWakeOnLanAll() {
+  if (optDebugLogs) { FILE* f=nullptr; wchar_t ep[MAX_PATH]=L""; GetModuleFileNameW(0,ep,MAX_PATH); std::wstring s(ep); size_t k=s.find_last_of(L"\\/"); s=(k!=std::wstring::npos)?s.substr(0,k+1):L""; if(_wfopen_s(&f,(s+L"startup.log").c_str(),L"a, ccs=UTF-8")==0 && f){ SYSTEMTIME st; GetLocalTime(&st); fwprintf(f,L"[%04d-%02d-%02d %02d:%02d:%02d.%03d] [WOL] Enviando paquetes Wake-on-LAN a las MACs configuradas...\n", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond, st.wMilliseconds); fclose(f);} }
   EnsureWsa(); std::vector<std::wstring> macs=optTvMacs; std::wstring ipW=optTvName;
   std::thread([macs, ipW]() {
     std::vector<char> ipB(64,0); WideCharToMultiByte(CP_UTF8,0,ipW.c_str(),-1,ipB.data(),63,0,0);

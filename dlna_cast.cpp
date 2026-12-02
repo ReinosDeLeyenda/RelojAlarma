@@ -21,6 +21,7 @@
 #pragma comment(lib, "winhttp.lib")
 #pragma comment(lib, "gdiplus.lib")
 #pragma comment(lib, "ole32.lib")
+extern bool optDebugLogs;
 static std::vector<char> g_jpgBytes, g_mp4Bytes, g_mp3Bytes;
 static std::mutex g_mtx, g_logMtx;
 static bool g_srv = false; static std::string g_lastIp;

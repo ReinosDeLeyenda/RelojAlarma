@@ -73,7 +73,7 @@ static std::string Low(std::string s) { for (auto& c : s) c=(char)tolower((unsig
 static void CastLog(const std::string& msg) { std::lock_guard<std::mutex> lk(g_logMtx); SYSTEMTIME st; GetLocalTime(&st); std::vector<wchar_t> ts(64,0); swprintf(ts.data(),64,L"[%04d-%02d-%02d %02d:%02d:%02d.%03d] ",st.wYear,st.wMonth,st.wDay,st.wHour,st.wMinute,st.wSecond,st.wMilliseconds); FILE* fp=nullptr; if(_wfopen_s(&fp,(ExeDir()+L"tv_cast_debug.log").c_str(),L"a, ccs=UTF-8")==0 && fp){ fwprintf(fp,L"%s%s\n",ts.data(),ToW(msg).c_str()); fclose(fp); } }
 static std::string LocalIp(const std::string& dst) { SOCKET s=socket(AF_INET,SOCK_DGRAM,0); sockaddr_in d={AF_INET,htons(5555)}; d.sin_addr.s_addr=inet_addr(dst.c_str()); if(connect(s,(sockaddr*)&d,sizeof(d))!=0){closesocket(s);return "";} sockaddr_in l={}; int ln=sizeof(l); getsockname(s,(sockaddr*)&l,&ln); closesocket(s); return inet_ntoa(l.sin_addr); }
 static void SendBinHttp(SOCKET c, const std::string& req, const std::vector<char>& dat, const std::string& mime) {
-  if (dat.empty()) return; std::string low = Low(req); bool isHead = (req.rfind("HEAD ",0)==0);
+  if (dat.empty()) { CastLog("[HTTP] contenido vacio, respondo 404"); std::string e404 = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"; send(c,e404.c_str(),(int)e404.size(),0); return; } std::string low = Low(req); bool isHead = (req.rfind("HEAD ",0)==0);
   size_t total=dat.size(), start=0, end=total-1; bool hasRange=false; size_t rp=low.find("range: bytes=");
   if(rp!=std::string::npos){ hasRange=true; rp+=13; size_t dash=low.find("-",rp); if(dash!=std::string::npos){ start=(size_t)_atoi64(low.substr(rp,dash-rp).c_str()); size_t eol=low.find("\r\n",dash); std::string es=low.substr(dash+1,(eol==std::string::npos?low.size():eol)-(dash+1)); if(!es.empty()) end=(size_t)_atoi64(es.c_str()); if(end>=total) end=total-1; } }
   if(start>=total) start=0; size_t len=(end>=start)?(end-start+1):0;
@@ -94,9 +94,9 @@ static void RunHttp() {
       std::thread([c](){
         std::vector<char> b(4096,0); int r=recv(c,b.data(),4095,0);
         if(r>0){
-          std::string req(b.data(),r);
+          std::string req(b.data(),r); CastLog("[HTTP] " + req.substr(0, req.find("\r\n")));
           std::vector<char> jpg, mp4, mp3;
-          { std::lock_guard<std::mutex> lk(g_mtx); jpg=g_jpgBytes; mp4=g_mp4Bytes; }
+          { std::lock_guard<std::mutex> lk(g_mtx); jpg=g_jpgBytes; mp4=g_mp4Bytes; mp3=g_mp3Bytes; }
           if(req.find("/alarm.mp3")!=std::string::npos){ CastLog("[HTTP] Sirviendo alarm.mp3 a TV"); SendBinHttp(c,req,mp3,"audio/mpeg"); } else if(req.find("/alarm.mp4")!=std::string::npos){ CastLog("[HTTP] Sirviendo alarm.mp4 a TV"); SendBinHttp(c,req,mp4,"video/mp4"); }
           else if(req.find("/alarm.jpg")!=std::string::npos){ SendBinHttp(c,req,jpg,"image/jpeg"); }
           else {
@@ -146,11 +146,11 @@ static void EncodeMp4AndLoad(const std::wstring& jpgPath, const std::wstring& sn
   cmd += L"-c:v libx264 -preset ultrafast -tune stillimage -pix_fmt yuv420p -c:a aac -ac 2 -ar 48000 -b:a 128k -t 55 -movflags +faststart \"" + mp4Path + L"\"";
   STARTUPINFOW si={sizeof(si)}; si.dwFlags=STARTF_USESHOWWINDOW; si.wShowWindow=SW_HIDE;
   PROCESS_INFORMATION pi={}; std::vector<wchar_t> cb(cmd.begin(),cmd.end()); cb.push_back(0);
-  if(CreateProcessW(0,cb.data(),0,0,FALSE,CREATE_NO_WINDOW,0,0,&si,&pi)){ WaitForSingleObject(pi.hProcess,6000); CloseHandle(pi.hProcess); CloseHandle(pi.hThread); }
+  if(CreateProcessW(0,cb.data(),0,0,FALSE,CREATE_NO_WINDOW,0,0,&si,&pi)){ WaitForSingleObject(pi.hProcess,20000); CloseHandle(pi.hProcess); CloseHandle(pi.hThread); }
   std::wstring mp3Path = dir + L"alarm_cast.mp3"; DeleteFileW(mp3Path.c_str());
   std::wstring cmd3 = L"\"" + ffExe + L"\" -y " + (!sndPath.empty() && GetFileAttributesW(sndPath.c_str())!=INVALID_FILE_ATTRIBUTES ? (L"-stream_loop -1 -i \"" + sndPath + L"\"") : L"-f lavfi -i \"sine=frequency=880:beep_factor=4:duration=60\"") + L" -c:a libmp3lame -b:a 128k -t 55 \"" + mp3Path + L"\"";
   std::vector<wchar_t> cb3(cmd3.begin(),cmd3.end()); cb3.push_back(0);
-  if(CreateProcessW(0,cb3.data(),0,0,FALSE,CREATE_NO_WINDOW,0,0,&si,&pi)){ WaitForSingleObject(pi.hProcess,4000); CloseHandle(pi.hProcess); CloseHandle(pi.hThread); }
+  if(CreateProcessW(0,cb3.data(),0,0,FALSE,CREATE_NO_WINDOW,0,0,&si,&pi)){ WaitForSingleObject(pi.hProcess,15000); CloseHandle(pi.hProcess); CloseHandle(pi.hThread); }
   std::vector<char> jb, mb, m3b;
   { std::ifstream f3(mp3Path, std::ios::binary); if(f3) m3b.assign((std::istreambuf_iterator<char>(f3)), std::istreambuf_iterator<char>()); }
   { std::ifstream f1(jpgPath, std::ios::binary); if(f1) jb.assign((std::istreambuf_iterator<char>(f1)), std::istreambuf_iterator<char>()); }
@@ -237,7 +237,7 @@ static void SendToTvByMethod(const std::string& tvIp, int gen) {
   for (int tryN = 0; tryN < 6 && g_castGen.load() == gen; ++tryN) {
     if (tryN > 0) Sleep(2500);
     SOCKET u = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP); if (u == INVALID_SOCKET) continue;
-    DWORD to = 1800; setsockopt(u, SOL_SOCKET, SO_RCVTIMEO, (char*)&to, sizeof(to));
+    DWORD to = 4500; setsockopt(u, SOL_SOCKET, SO_RCVTIMEO, (char*)&to, sizeof(to));
     sockaddr_in la = { AF_INET }; la.sin_addr.s_addr = inet_addr(my.c_str()); bind(u, (sockaddr*)&la, sizeof(la));
     std::string q = "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\nST: urn:schemas-upnp-org:service:AVTransport:1\r\n\r\n";
     ULONG mcIf = inet_addr(my.c_str());

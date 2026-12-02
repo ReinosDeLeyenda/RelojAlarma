@@ -203,6 +203,15 @@ void CheckGitHubUpdatesAsync(HWND parentWnd, bool silentIfUpToDate) {
     // 1. Feed Atom (sin rate-limit de API)
     std::wstring atomUrl = L"https://github.com/" + cleanRepo + L"/releases.atom";
     std::string atomXml;
+    if (optDebugLogs) {
+        FILE* fp = nullptr; wchar_t ep[MAX_PATH] = L""; GetModuleFileNameW(0, ep, MAX_PATH);
+        std::wstring s(ep); size_t k = s.find_last_of(L"\\/"); s = (k != std::wstring::npos) ? s.substr(0, k + 1) : L"";
+        if (_wfopen_s(&fp, (s + L"startup.log").c_str(), L"a, ccs=UTF-8") == 0 && fp) {
+            SYSTEMTIME st; GetLocalTime(&st);
+            fwprintf(fp, L"[%04d-%02d-%02d %02d:%02d:%02d.%03d] [GITHUB] Conectando a Atom: %s\n", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond, st.wMilliseconds, atomUrl.c_str());
+            fclose(fp);
+        }
+    }
     if (HttpsGetUrl(atomUrl, atomXml, code)) {
       std::string needle = "/" + ToU8Upd(cleanRepo) + "/releases/tag/";
       size_t tp = atomXml.find(needle);
@@ -224,6 +233,15 @@ void CheckGitHubUpdatesAsync(HWND parentWnd, bool silentIfUpToDate) {
     // 2. Respaldo: API de GitHub Releases (URL corregida)
     std::wstring apiUrl = L"https://api.github.com/repos/" + cleanRepo + L"/releases/latest";
     std::string json;
+    if (optDebugLogs) {
+        FILE* fp = nullptr; wchar_t ep[MAX_PATH] = L""; GetModuleFileNameW(0, ep, MAX_PATH);
+        std::wstring s(ep); size_t k = s.find_last_of(L"\\/"); s = (k != std::wstring::npos) ? s.substr(0, k + 1) : L"";
+        if (_wfopen_s(&fp, (s + L"startup.log").c_str(), L"a, ccs=UTF-8") == 0 && fp) {
+            SYSTEMTIME st; GetLocalTime(&st);
+            fwprintf(fp, L"[%04d-%02d-%02d %02d:%02d:%02d.%03d] [GITHUB] Conectando a API: %s\n", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond, st.wMilliseconds, apiUrl.c_str());
+            fclose(fp);
+        }
+    }
     if (HttpsGetUrl(apiUrl, json, code)) {
       std::wstring apiTag = ToWUpd(ExtractJsonStr(json, "tag_name"));
       if (!apiTag.empty()) {

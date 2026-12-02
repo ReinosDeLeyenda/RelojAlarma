@@ -479,6 +479,19 @@ void CastCustomImageToTv(const std::wstring& imgPath, const std::wstring&, const
     if(g_castGen.load()==gen) SendToTvByMethod(tf, gen);
   }).detach();
 }
+
+void TvStandbyByAdb(const std::wstring& tvIp)
+{
+    std::wstring adb = ExeDir() + L"bin\\adb.exe";
+
+    CastLog("[ADB] TV Standby -> " + ToU8(tvIp));
+
+    RunAdb(
+        adb,
+        L"-s " + tvIp + L":5555 shell input keyevent 223",
+        5000
+    );
+}
 void StopDlnaCast() { g_alarmBanner.clear();
   ++g_castGen;
   if (!g_dlnaCtrlUrl.empty()) {
@@ -495,5 +508,6 @@ void StopDlnaCast() { g_alarmBanner.clear();
   // Volver a la entrada de television (TDT) dejando AirScreen activo en segundo plano
   RunAdb(adb, L"-s " + wIp + L":5555 shell input keyevent 170");
 }
+
 
 

@@ -21,9 +21,10 @@ int optTvMethod = 0;
 std::vector<std::wstring> optTvMacs;
 static bool wsaInit = false;
 static void WolLog(const std::string& msg) {
+  if (!optDebugLogs) return;
   SYSTEMTIME st; GetLocalTime(&st);
   wchar_t ep[MAX_PATH]=L""; GetModuleFileNameW(0,ep,MAX_PATH); std::wstring p(ep);
-  size_t i=p.find_last_of(L"\\/"); std::wstring lf=((i!=std::wstring::npos)?p.substr(0,i+1):L"")+L"tv_cast_debug.log";
+  size_t i=p.find_last_of(L"\\/"); std::wstring lf=((i!=std::wstring::npos)?p.substr(0,i+1):L"")+L"startup.log";
   FILE* fp=nullptr;
   if(_wfopen_s(&fp,lf.c_str(),L"a, ccs=UTF-8")==0 && fp){
     fwprintf(fp,L"[%04d-%02d-%02d %02d:%02d:%02d.%03d] %S\n",st.wYear,st.wMonth,st.wDay,st.wHour,st.wMinute,st.wSecond,st.wMilliseconds,msg.c_str());

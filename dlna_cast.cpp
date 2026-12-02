@@ -101,7 +101,7 @@ if(!isHead && len>0)
   while(totalSent < len)
   {
     int chunk = (int)std::min<size_t>(
-      65536,
+      262144,
       len - totalSent
     );
 
@@ -114,12 +114,6 @@ if(!isHead && len>0)
 
     if(sent <= 0)
     {
-      CastLog(
-        "[HTTP] SEND FAILED sent=" +
-        std::to_string(sent) +
-        " totalSent=" +
-        std::to_string(totalSent)
-      );
       break;
     }
 
@@ -144,7 +138,8 @@ if(!isHead && len>0)
 static void RunHttp() {
   if (g_srv) return; g_srv = true;
   std::thread([](){
-    SOCKET s=socket(AF_INET,SOCK_STREAM,IPPROTO_TCP); int opt=1;
+    SOCKET s=socket(AF_INET,SOCK_STREAM,IPPROTO_TCP);
+    int nodelay = 1; setsockopt(s, IPPROTO_TCP, TCP_NODELAY, (const char*)&nodelay, sizeof(nodelay)); int opt=1;
     setsockopt(s,SOL_SOCKET,SO_REUSEADDR,(char*)&opt,sizeof(opt));
     sockaddr_in a={AF_INET,htons(18923)}; a.sin_addr.s_addr=INADDR_ANY;
     CastLog("[HTTPDBG] RunHttp ENTER");

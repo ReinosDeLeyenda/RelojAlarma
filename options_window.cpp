@@ -112,28 +112,28 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     mk(L"STATIC", L"PIN:", 0, 273, 236, 30, 22, 0);
     hEditTvPin = mk(L"EDIT", optTvPin.c_str(), WS_BORDER|ES_AUTOHSCROLL, 305, 233, 55, 24, ID_OPT_TVPIN);
     mk(L"BUTTON", L"+ A\u00F1adir MAC", 0, 368, 232, 107, 26, ID_OPT_TVADD);
-    hListTvMacs = mk(L"LISTBOX", L"", WS_BORDER|WS_VSCROLL|LBS_NOTIFY, 20, 266, 455, 72, ID_OPT_TVLIST);
-    mk(L"STATIC", L"Estado:", 0, 20, 344, 50, 20, 0);
-    hLblTvState = mk(L"STATIC", L"---", SS_LEFT, 74, 344, 110, 20, ID_OPT_TVSTATUS);
-    mk(L"STATIC", L"Vol:", 0, 200, 344, 35, 20, 0);
-    hBtnVolDown = mk(L"BUTTON", L"\u2212", 0, 235, 341, 34, 26, ID_OPT_TVVOLDN);
-    hBtnVolUp   = mk(L"BUTTON", L"+",     0, 273, 341, 34, 26, ID_OPT_TVVOLUP);
-    mk(L"STATIC", L"Canal:", 0, 320, 344, 45, 20, 0);
-    hBtnChDown = mk(L"BUTTON", L"\u2212", 0, 365, 341, 34, 26, ID_OPT_TVCHDN);
-    hBtnChUp   = mk(L"BUTTON", L"+",     0, 403, 341, 34, 26, ID_OPT_TVCHUP);
+    hListTvMacs = mk(L"LISTBOX", L"", WS_BORDER|WS_VSCROLL|LBS_NOTIFY, 20, 266, 260, 128, ID_OPT_TVLIST);
     RefreshTvMacList();
-    mk(L"BUTTON", L"Quitar MAC", 0, 20, 346, 130, 28, ID_OPT_TVDEL);
-    mk(L"BUTTON", L"Probar Encender (WOL)", 0, 158, 346, 165, 28, ID_OPT_TVTEST);
-    mk(L"BUTTON", L"Buscar SmartTVs", 0, 331, 346, 144, 28, ID_OPT_TVSCAN);
-    hBtnCastTest = mk(L"BUTTON", L"Probar Enviar a TV", BS_OWNERDRAW, 20, 382, 220, 28, ID_OPT_TVCASTTEST);
-    hBtnCastStop = mk(L"BUTTON", L"Detener Prueba TV", BS_OWNERDRAW, 255, 382, 220, 28, ID_OPT_TVCASTSTOP);
-    mk(L"BUTTON", L"Apagar TV (ADB)", 0, 20, 418, 455, 28, ID_OPT_TVOFF);
-    mk(L"BUTTON", L"Exportar JSON...", 0, 20, 454, 220, 28, ID_OPT_EXPORT);
-    mk(L"BUTTON", L"Importar JSON...", 0, 255, 454, 220, 28, ID_OPT_IMPORT);
-    mk(L"STATIC", (L"v" + GetCurrentExeVersion() + L" GitHub:").c_str(), 0, 20, 494, 110, 22, 0);
-    hEditUpdRepo = mk(L"EDIT", optGithubRepo.c_str(), WS_BORDER|ES_AUTOHSCROLL, 134, 491, 205, 24, ID_OPT_UPDREPO);
-    mk(L"BUTTON", L"\u21BB Buscar", 0, 347, 490, 128, 26, ID_OPT_UPDCHECK);
-    mk(L"BUTTON", L"Guardar Opciones", BS_DEFPUSHBUTTON, 155, 528, 185, 32, ID_OPT_SAVE);
+    mk(L"STATIC", L"Estado:", 0, 294, 268, 50, 20, 0);
+    hLblTvState = mk(L"STATIC", L"---", SS_LEFT|SS_NOTIFY, 348, 268, 122, 20, ID_OPT_TVSTATUS);
+    mk(L"STATIC", L"Vol:", 0, 294, 294, 35, 20, 0);
+    hBtnVolDown = mk(L"BUTTON", L"\u2212", 0, 332, 292, 38, 26, ID_OPT_TVVOLDN);
+    hBtnVolUp   = mk(L"BUTTON", L"+",     0, 374, 292, 38, 26, ID_OPT_TVVOLUP);
+    mk(L"STATIC", L"Canal:", 0, 294, 324, 45, 20, 0);
+    hBtnChDown = mk(L"BUTTON", L"\u2212", 0, 342, 322, 38, 26, ID_OPT_TVCHDN);
+    hBtnChUp   = mk(L"BUTTON", L"+",     0, 384, 322, 38, 26, ID_OPT_TVCHUP);
+    mk(L"BUTTON", L"Quitar MAC", 0, 294, 352, 177, 26, ID_OPT_TVDEL);
+    mk(L"BUTTON", L"Probar Encender (WOL)", 0, 294, 380, 177, 26, ID_OPT_TVTEST);
+    mk(L"BUTTON", L"Buscar SmartTVs", 0, 294, 408, 177, 26, ID_OPT_TVSCAN);
+    hBtnCastTest = mk(L"BUTTON", L"Probar Enviar a TV", BS_OWNERDRAW, 20, 436, 220, 28, ID_OPT_TVCASTTEST);
+    hBtnCastStop = mk(L"BUTTON", L"Detener Prueba TV", BS_OWNERDRAW, 255, 436, 220, 28, ID_OPT_TVCASTSTOP);
+    mk(L"BUTTON", L"Apagar TV (ADB)", 0, 20, 472, 455, 28, ID_OPT_TVOFF);
+    mk(L"BUTTON", L"Exportar JSON...", 0, 20, 508, 220, 28, ID_OPT_EXPORT);
+    mk(L"BUTTON", L"Importar JSON...", 0, 255, 508, 220, 28, ID_OPT_IMPORT);
+    mk(L"STATIC", (L"v" + GetCurrentExeVersion() + L" GitHub:").c_str(), 0, 20, 548, 110, 22, 0);
+    hEditUpdRepo = mk(L"EDIT", optGithubRepo.c_str(), WS_BORDER|ES_AUTOHSCROLL, 134, 545, 205, 24, ID_OPT_UPDREPO);
+    mk(L"BUTTON", L"\u21BB Buscar", 0, 347, 544, 128, 26, ID_OPT_UPDCHECK);
+    mk(L"BUTTON", L"Guardar Opciones", BS_DEFPUSHBUTTON, 155, 582, 185, 32, ID_OPT_SAVE);
     return 0;
   }
   case WM_COMMAND: {
@@ -180,8 +180,9 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
         SendMessageW(hComboTvMethod, CB_SETCURSEL, optTvMethod, 0); RefreshTvMacList();
         if (hMainParent) InvalidateRect(hMainParent, NULL, FALSE);
       }
-    } else if (id == ID_OPT_TVSTATUS || id == ID_OPT_TVVOLUP || id == ID_OPT_TVVOLDN ||
-               id == ID_OPT_TVCHUP   || id == ID_OPT_TVCHDN) {
+    } else if ((id == ID_OPT_TVSTATUS && code == STN_CLICKED) ||
+               (id != ID_OPT_TVSTATUS && (id == ID_OPT_TVVOLUP || id == ID_OPT_TVVOLDN ||
+                id == ID_OPT_TVCHUP || id == ID_OPT_TVCHDN))) {
       std::vector<wchar_t> b(128, 0);
       GetWindowTextW(hEditTvName, b.data(), 127);
       std::wstring ip = b.data();

@@ -156,7 +156,22 @@ if(bind(s,(sockaddr*)&a,sizeof(a))!=0 || listen(s,16)!=0)
 
 CastLog("[HTTPDBG] bind/listen OK");
     while(true){
-      SOCKET c=accept(s,0,0); if(c==INVALID_SOCKET) continue;
+
+  CastLog("[HTTPDBG] WAITING ACCEPT");
+      CastLog("[HTTPDBG] esperando accept");
+
+SOCKET c=accept(s,0,0);
+
+CastLog(
+  "[HTTPDBG] accept retorno=" +
+  std::to_string((long long)c)
+);
+
+if(c==INVALID_SOCKET)
+{
+  CastLog("[HTTPDBG] INVALID_SOCKET");
+  continue;
+}
       std::thread([c](){
         std::vector<char> b(4096,0);
 
@@ -478,8 +493,3 @@ void StopDlnaCast() { g_alarmBanner.clear();
   // Volver a la entrada de television (TDT) dejando AirScreen activo en segundo plano
   RunAdb(adb, L"-s " + wIp + L":5555 shell input keyevent 170");
 }
-
-
-
-
-

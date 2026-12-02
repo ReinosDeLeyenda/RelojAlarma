@@ -125,26 +125,26 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     SendMessageW(hComboTvMethod, CB_SETCURSEL, optTvMethod, 0);
 
     mk(L"STATIC", L"MAC TV:", 0, 320, 78, 55, 20, 0);
-    hEditTvMac = mk(L"EDIT", L"", WS_BORDER|ES_AUTOHSCROLL, 378, 76, 160, 24, ID_OPT_TVMAC);
-    mk(L"STATIC", L"PIN:", 0, 545, 78, 30, 20, 0);
-    hEditTvPin = mk(L"EDIT", optTvPin.c_str(), WS_BORDER|ES_AUTOHSCROLL, 578, 76, 55, 24, ID_OPT_TVPIN);
-    mk(L"BUTTON", L"+ A\u00F1adir MAC", 0, 636, 76, 64, 24, ID_OPT_TVADD);
+    hEditTvMac = mk(L"EDIT", L"", WS_BORDER|ES_AUTOHSCROLL, 378, 76, 140, 24, ID_OPT_TVMAC);
+    mk(L"STATIC", L"PIN:", 0, 525, 78, 30, 20, 0);
+    hEditTvPin = mk(L"EDIT", optTvPin.c_str(), WS_BORDER|ES_AUTOHSCROLL, 555, 76, 55, 24, ID_OPT_TVPIN);
+    mk(L"BUTTON", L"+ A\u00F1adir MAC", 0, 615, 76, 85, 24, ID_OPT_TVADD);
 
     // -------- Bloque de 2 sub-columnas: Lista TVs | Estado/Vol/Canal --------
-    hListTvMacs = mk(L"LISTBOX", L"", WS_BORDER|WS_VSCROLL|LBS_NOTIFY, 320, 108, 220, 120, ID_OPT_TVLIST);
+    hListTvMacs = mk(L"LISTBOX", L"", WS_BORDER|WS_VSCROLL|LBS_NOTIFY, 320, 108, 190, 108, ID_OPT_TVLIST);
     RefreshTvMacList();
 
-    mk(L"STATIC", L"Estado:", 0, 548, 112, 50, 20, 0);
-    hLblTvState = mk(L"STATIC", L"---", SS_LEFT|SS_NOTIFY, 548, 134, 100, 20, ID_OPT_TVSTATUS);
+    mk(L"STATIC", L"Estado:", 0, 520, 112, 50, 20, 0);
+    hLblTvState = mk(L"STATIC", L"---", SS_LEFT|SS_NOTIFY, 520, 134, 130, 20, ID_OPT_TVSTATUS);
     mk(L"BUTTON", L"\u21BB", 0, 654, 132, 44, 24, ID_OPT_TVSTATUS + 1000);
 
-    mk(L"STATIC", L"Vol:", 0, 548, 166, 35, 20, 0);
-    hBtnVolDown = mk(L"BUTTON", L"\u2212", 0, 588, 164, 50, 26, ID_OPT_TVVOLDN);
-    hBtnVolUp   = mk(L"BUTTON", L"+",     0, 642, 164, 50, 26, ID_OPT_TVVOLUP);
+    mk(L"STATIC", L"Vol:", 0, 520, 166, 35, 20, 0);
+    hBtnVolDown = mk(L"BUTTON", L"\u2212", 0, 562, 164, 50, 26, ID_OPT_TVVOLDN);
+    hBtnVolUp   = mk(L"BUTTON", L"+",     0, 618, 164, 50, 26, ID_OPT_TVVOLUP);
 
-    mk(L"STATIC", L"Canal:", 0, 548, 198, 45, 20, 0);
-    hBtnChDown = mk(L"BUTTON", L"\u2212", 0, 598, 196, 50, 26, ID_OPT_TVCHDN);
-    hBtnChUp   = mk(L"BUTTON", L"+",     0, 654, 196, 50, 26, ID_OPT_TVCHUP);
+    mk(L"STATIC", L"Canal:", 0, 520, 198, 45, 20, 0);
+    hBtnChDown = mk(L"BUTTON", L"\u2212", 0, 572, 196, 50, 26, ID_OPT_TVCHDN);
+    hBtnChUp   = mk(L"BUTTON", L"+",     0, 628, 196, 50, 26, ID_OPT_TVCHUP);
 
     // -------- Botones inferiores columna derecha --------
     mk(L"BUTTON", L"Quitar MAC", 0, 320, 240, 380, 28, ID_OPT_TVDEL);
@@ -273,7 +273,7 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
   case WM_TV_STATE_DONE: {
     if (hLblTvState) {
       bool on = (wParam == 1);
-      SetWindowTextW(hLblTvState, on ? L"ENCENDIDA" : L"APAGADA / SIN ADB");
+      SetWindowTextW(hLblTvState, on ? L"ENCENDIDA" : L"STANDBY / APAGADA");
       InvalidateRect(hLblTvState, NULL, TRUE);
     }
     return 0;
@@ -311,7 +311,7 @@ void RegisterOptionsClass(HINSTANCE hInst) {
 void OpenOptionsWindow(HWND parent) {
   hMainParent = parent; if (hOptionsWnd && IsWindow(hOptionsWnd)) { SetForegroundWindow(hOptionsWnd); return; }
   RegisterOptionsClass(GetModuleHandleW(NULL));
-  hOptionsWnd = CreateWindowExW(WS_EX_DLGMODALFRAME, L"OptionsClockClass", L"Opciones del Reloj", WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, 720, 480, parent, NULL, GetModuleHandleW(NULL), NULL);
+  hOptionsWnd = CreateWindowExW(WS_EX_DLGMODALFRAME, L"OptionsClockClass", L"Opciones del Reloj", WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, 720, 500, parent, NULL, GetModuleHandleW(NULL), NULL);
 }
 
 

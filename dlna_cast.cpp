@@ -114,6 +114,7 @@ static void RunHttp() {
     }
   }).detach();
 }
+static std::wstring g_alarmBanner;
 static std::string RunAdb(const std::wstring& adb, const std::wstring& args, DWORD timeoutMs = 1800) {
   std::wstring cmd = L"\"" + adb + L"\" " + args;
   std::vector<wchar_t> cb(cmd.begin(),cmd.end()); cb.push_back(0);
@@ -267,7 +268,7 @@ static void SendToTvByMethod(const std::string& tvIp, int gen) {
     } closesocket(u); if (ok) break; CastLog("[DLNA] Intento " + std::to_string(tryN + 1) + " sin respuesta SSDP de " + tvIp);
   }
 }
-void StartDlnaCast(int idx, const std::wstring& txt, const std::wstring& tgt) {
+void StartDlnaCast(int idx, const std::wstring& txt, const std::wstring& tgt) { g_alarmBanner = (idx >= 0 && idx < (int)alarms.size() && alarms.at(idx).type == 1) ? txt : std::wstring();
   int gen = ++g_castGen; CastLog("=== [BUILD v2.5 - LEANBACK] Nueva ejecucion (metodo=" + std::to_string(optTvMethod) + ") ==="); RunHttp(); std::string tf = ToU8(tgt); if(tf.empty()) return;
   std::thread([idx, txt, tf, gen]() {
     std::wstring dir = ExeDir();
@@ -318,17 +319,27 @@ void StartDlnaCast(int idx, const std::wstring& txt, const std::wstring& tgt) {
 }
 void CastCustomImageToTv(const std::wstring& imgPath, const std::wstring&, const std::wstring& tgt) {
   int gen = ++g_castGen; CastLog("=== [BUILD v2.5 - LEANBACK] Nueva ejecucion (metodo=" + std::to_string(optTvMethod) + ") ==="); RunHttp(); std::string tf = ToU8(tgt); if(tf.empty()) return;
-  std::thread([imgPath, tf, gen]() {
+  std::wstring banner = g_alarmBanner; std::thread([imgPath, tf, gen, banner]() {
     std::wstring dir = ExeDir();
   CastLog("[ADBDBG] ExeDir = " + ToU8(dir)); std::wstring jpgPath = dir + L"alarm_frame.jpg";
     Gdiplus::Bitmap bmp(1920,1080,PixelFormat24bppRGB); Gdiplus::Graphics g(&bmp);
     g.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
     Gdiplus::SolidBrush bg(Gdiplus::Color(255,18,22,30)); g.FillRectangle(&bg,0,0,1920,1080);
+    const int bannerH = banner.empty() ? 0 : 200;
+    if (bannerH > 0) {
+      Gdiplus::SolidBrush bb(Gdiplus::Color(255,150,15,15)); g.FillRectangle(&bb,0,0,1920,bannerH);
+      Gdiplus::Pen bp(Gdiplus::Color(255,255,220,80),6.0f); g.DrawRectangle(&bp,3,3,1914,bannerH-6);
+      Gdiplus::FontFamily bff(L"Segoe UI"); Gdiplus::StringFormat bsf;
+      bsf.SetAlignment(Gdiplus::StringAlignmentCenter); bsf.SetLineAlignment(Gdiplus::StringAlignmentCenter);
+      Gdiplus::Font bfn(&bff,54,Gdiplus::FontStyleBold,Gdiplus::UnitPixel);
+      Gdiplus::SolidBrush bwh(Gdiplus::Color(255,255,255,255));
+      Gdiplus::RectF brc(30,10,1860,(float)bannerH-20); g.DrawString(banner.c_str(),-1,&bfn,brc,&bsf,&bwh);
+    }
     Gdiplus::Image src(imgPath.c_str());
     if(src.GetLastStatus()==Gdiplus::Ok && src.GetWidth()>0){
-      double sc=(std::min)(1920.0/src.GetWidth(),1080.0/src.GetHeight());
+      int areaH = 1080 - bannerH; double sc=(std::min)(1920.0/src.GetWidth(),(double)areaH/src.GetHeight());
       int dw=(int)(src.GetWidth()*sc), dh=(int)(src.GetHeight()*sc);
-      g.DrawImage(&src,(1920-dw)/2,(1080-dh)/2,dw,dh);
+      g.DrawImage(&src,(1920-dw)/2,bannerH+(areaH-dh)/2,dw,dh);
     }
     UINT num=0,sz=0; Gdiplus::GetImageEncodersSize(&num,&sz); std::vector<BYTE> bf(sz);
     auto* inf=(Gdiplus::ImageCodecInfo*)bf.data(); Gdiplus::GetImageEncoders(num,sz,inf);
@@ -338,7 +349,7 @@ void CastCustomImageToTv(const std::wstring& imgPath, const std::wstring&, const
     if(g_castGen.load()==gen) SendToTvByMethod(tf, gen);
   }).detach();
 }
-void StopDlnaCast() {
+void StopDlnaCast() { g_alarmBanner.clear();
   ++g_castGen;
   if (!g_dlnaCtrlUrl.empty()) {
     std::string st = "<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"http://xmlsoap.org\" s:encodingStyle=\"http://xmlsoap.org\"><s:Body><u:Stop xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><InstanceID>0</InstanceID></u:Stop></s:Body></s:Envelope>";

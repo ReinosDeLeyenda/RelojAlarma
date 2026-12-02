@@ -110,48 +110,70 @@ static bool HttpsGetUrl(const std::wstring& fullUrl, std::string& outData, DWORD
   outData.clear();
   statusCode = 0;
 
-  wchar_t tmpDir[MAX_PATH] = L"", outFile[MAX_PATH] = L"", codeFile[MAX_PATH] = L"";
-  GetTempPathW(MAX_PATH, tmpDir);
-  GetTempFileNameW(tmpDir, L"ghd", 0, outFile);
-  GetTempFileNameW(tmpDir, L"ghc", 0, codeFile);
-
-  std::wstring cmd = L"curl.exe -s -L --connect-timeout 8 --max-time 60 "
-                     L"-A \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) RelojAlarma-Updater/1.0\" "
-                     L"-w \"%{http_code}\" -o \"" + std::wstring(outFile) + L"\" \"" + fullUrl + L"\" > \"" + std::wstring(codeFile) + L"\"";
-
-  STARTUPINFOW si = { sizeof(si) };
-  si.dwFlags = STARTF_USESHOWWINDOW;
-  si.wShowWindow = SW_HIDE;
-  PROCESS_INFORMATION pi = {};
-
-  std::wstring fullCmd = L"cmd.exe /c " + cmd;
-  std::vector<wchar_t> cmdBuf(fullCmd.begin(), fullCmd.end());
-  cmdBuf.push_back(L'\0');
-
-  if (CreateProcessW(NULL, cmdBuf.data(), NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi)) {
-    WaitForSingleObject(pi.hProcess, 65000);
-    CloseHandle(pi.hProcess);
-    CloseHandle(pi.hThread);
-
-    std::ifstream cfs(codeFile);
-    if (cfs.is_open()) {
-      std::string codeStr;
-      std::getline(cfs, codeStr);
-      cfs.close();
-      try { statusCode = (DWORD)std::stoul(codeStr); } catch (...) { statusCode = 0; }
-    }
-
-    if (statusCode == 200) {
-      std::ifstream ifs(outFile, std::ios::binary);
-      if (ifs.is_open()) {
-        outData.assign((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
-        ifs.close();
-      }
-    }
+  wchar_t sysDir[MAX_PATH] = L"";
+  GetSystemDirectoryW(sysDir, MAX_PATH);
+  std::wstring curlExe = std::wstring(sysDir) + L"\\curl.exe";
+  if (GetFileAttributesW(curlExe.c_str()) == INVALID_FILE_ATTRIBUTES) {
+    curlExe = L"curl.exe";
   }
 
-  DeleteFileW(outFile);
-  DeleteFileW(codeFile);
+  SECURITY_ATTRIBUTES sa = { sizeof(sa), NULL, TRUE };
+  HANDLE hRead = NULL, hWrite = NULL;
+  if (!CreatePipe(&hRead, &hWrite, &sa, 0)) {
+    statusCode = GetLastError();
+    return false;
+  }
+  SetHandleInformation(hRead, HANDLE_FLAG_INHERIT, 0);
+
+  std::wstring cmdLine = L"\"" + curlExe + L"\" -s -L --ssl-no-revoke --connect-timeout 8 --max-time 60 "
+                         L"-A \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) RelojAlarma-Updater/1.0\" "
+                         L"-w \"\\n%{http_code}\" \"" + fullUrl + L"\"";
+
+  std::vector<wchar_t> cmdBuf(cmdLine.begin(), cmdLine.end());
+  cmdBuf.push_back(L'\0');
+
+  STARTUPINFOW si = { sizeof(si) };
+  si.dwFlags = STARTF_USESHOWWINDOW | STARTF_USESTDHANDLES;
+  si.wShowWindow = SW_HIDE;
+  si.hStdOutput = hWrite;
+  si.hStdError = hWrite;
+
+  PROCESS_INFORMATION pi = {};
+  BOOL ok = CreateProcessW(NULL, cmdBuf.data(), NULL, NULL, TRUE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi);
+  CloseHandle(hWrite);
+
+  if (!ok) {
+    statusCode = GetLastError();
+    CloseHandle(hRead);
+    return false;
+  }
+
+  std::string rawOut;
+  char buf[4096];
+  DWORD bytesRead = 0;
+  while (ReadFile(hRead, buf, sizeof(buf), &bytesRead, NULL) && bytesRead > 0) {
+    rawOut.append(buf, bytesRead);
+  }
+  CloseHandle(hRead);
+
+  WaitForSingleObject(pi.hProcess, 65000);
+  DWORD exitCode = 0;
+  GetExitCodeProcess(pi.hProcess, &exitCode);
+  CloseHandle(pi.hProcess);
+  CloseHandle(pi.hThread);
+
+  size_t lastNl = rawOut.find_last_of('\n');
+  if (lastNl != std::string::npos) {
+    std::string codeStr = rawOut.substr(lastNl + 1);
+    while (!codeStr.empty() && (codeStr.back() == '\r' || codeStr.back() == ' ')) codeStr.pop_back();
+    try { statusCode = (DWORD)std::stoul(codeStr); } catch (...) { statusCode = 0; }
+    outData = rawOut.substr(0, lastNl);
+  }
+
+  if (statusCode == 0 && exitCode != 0) {
+    statusCode = 10000 + exitCode;
+  }
+
   return (statusCode == 200 && !outData.empty());
 }
 void CheckGitHubUpdatesAsync(HWND parentWnd, bool silentIfUpToDate) {

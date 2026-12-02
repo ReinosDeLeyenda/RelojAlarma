@@ -138,6 +138,7 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
   }
   case WM_COMMAND: {
     int id = LOWORD(wParam);
+    int code = HIWORD(wParam);
     if (id == ID_OPT_FONT) {
       LOGFONTW lf = {}; wcscpy_s(lf.lfFaceName, currentFontName.c_str());
       CHOOSEFONTW cf = { sizeof(cf) }; cf.hwndOwner = hwnd; cf.lpLogFont = &lf; cf.Flags = CF_SCREENFONTS | CF_INITTOLOGFONTSTRUCT;

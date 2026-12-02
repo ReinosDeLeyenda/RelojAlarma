@@ -110,66 +110,49 @@ static bool HttpsGetUrl(const std::wstring& fullUrl, std::string& outData, DWORD
   outData.clear();
   statusCode = 0;
 
-  URL_COMPONENTS urlComp = {};
-  urlComp.dwStructSize = sizeof(urlComp);
-  wchar_t hostName[256] = {};
-  wchar_t urlPath[2048] = {};
-  urlComp.lpszHostName = hostName;
-  urlComp.dwHostNameLength = _countof(hostName);
-  urlComp.lpszUrlPath = urlPath;
-  urlComp.dwUrlPathLength = _countof(urlPath);
+  wchar_t tmpDir[MAX_PATH] = L"", outFile[MAX_PATH] = L"", codeFile[MAX_PATH] = L"";
+  GetTempPathW(MAX_PATH, tmpDir);
+  GetTempFileNameW(tmpDir, L"ghd", 0, outFile);
+  GetTempFileNameW(tmpDir, L"ghc", 0, codeFile);
 
-  if (!WinHttpCrackUrl(fullUrl.c_str(), (DWORD)fullUrl.length(), 0, &urlComp)) {
-    return false;
-  }
+  std::wstring cmd = L"curl.exe -s -L --connect-timeout 8 --max-time 60 "
+                     L"-A \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) RelojAlarma-Updater/1.0\" "
+                     L"-w \"%{http_code}\" -o \"" + std::wstring(outFile) + L"\" \"" + fullUrl + L"\" > \"" + std::wstring(codeFile) + L"\"";
 
-  HINTERNET hSession = WinHttpOpen(L"Mozilla/5.0 (Windows NT 10.0; Win64; x64) RelojAlarma-Updater/1.0",
-                                   WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
-  if (!hSession) return false;
+  STARTUPINFOW si = { sizeof(si) };
+  si.dwFlags = STARTF_USESHOWWINDOW;
+  si.wShowWindow = SW_HIDE;
+  PROCESS_INFORMATION pi = {};
 
-  WinHttpSetTimeouts(hSession, 8000, 8000, 15000, 60000);
+  std::wstring fullCmd = L"cmd.exe /c " + cmd;
+  std::vector<wchar_t> cmdBuf(fullCmd.begin(), fullCmd.end());
+  cmdBuf.push_back(L'\0');
 
-  HINTERNET hConnect = WinHttpConnect(hSession, hostName, urlComp.nPort, 0);
-  if (!hConnect) {
-    WinHttpCloseHandle(hSession);
-    return false;
-  }
+  if (CreateProcessW(NULL, cmdBuf.data(), NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi)) {
+    WaitForSingleObject(pi.hProcess, 65000);
+    CloseHandle(pi.hProcess);
+    CloseHandle(pi.hThread);
 
-  DWORD flags = (urlComp.nScheme == INTERNET_SCHEME_HTTPS) ? WINHTTP_FLAG_SECURE : 0;
-  HINTERNET hRequest = WinHttpOpenRequest(hConnect, L"GET", urlPath, NULL, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, flags);
-  if (!hRequest) {
-    WinHttpCloseHandle(hConnect);
-    WinHttpCloseHandle(hSession);
-    return false;
-  }
-
-  DWORD redirectPolicy = WINHTTP_OPTION_REDIRECT_POLICY_ALWAYS;
-  WinHttpSetOption(hRequest, WINHTTP_OPTION_REDIRECT_POLICY, &redirectPolicy, sizeof(redirectPolicy));
-
-  bool success = false;
-  if (WinHttpSendRequest(hRequest, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0) &&
-      WinHttpReceiveResponse(hRequest, NULL)) {
-    DWORD dwSize = sizeof(statusCode);
-    WinHttpQueryHeaders(hRequest, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
-                        WINHTTP_HEADER_NAME_BY_INDEX, &statusCode, &dwSize, WINHTTP_NO_HEADER_INDEX);
+    std::ifstream cfs(codeFile);
+    if (cfs.is_open()) {
+      std::string codeStr;
+      std::getline(cfs, codeStr);
+      cfs.close();
+      try { statusCode = (DWORD)std::stoul(codeStr); } catch (...) { statusCode = 0; }
+    }
 
     if (statusCode == 200) {
-      DWORD bytesAvailable = 0;
-      while (WinHttpQueryDataAvailable(hRequest, &bytesAvailable) && bytesAvailable > 0) {
-        std::vector<char> buffer(bytesAvailable);
-        DWORD bytesRead = 0;
-        if (WinHttpReadData(hRequest, buffer.data(), bytesAvailable, &bytesRead) && bytesRead > 0) {
-          outData.append(buffer.data(), bytesRead);
-        }
+      std::ifstream ifs(outFile, std::ios::binary);
+      if (ifs.is_open()) {
+        outData.assign((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
+        ifs.close();
       }
-      success = !outData.empty();
     }
   }
 
-  WinHttpCloseHandle(hRequest);
-  WinHttpCloseHandle(hConnect);
-  WinHttpCloseHandle(hSession);
-  return success;
+  DeleteFileW(outFile);
+  DeleteFileW(codeFile);
+  return (statusCode == 200 && !outData.empty());
 }
 void CheckGitHubUpdatesAsync(HWND parentWnd, bool silentIfUpToDate) {
   std::wstring repo = optGithubRepo;

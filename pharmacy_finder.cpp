@@ -339,3 +339,4 @@ void OpenPharmacyConfigWindow(HWND parent) {
         SetForegroundWindow(hPharmCfgWnd);
     }
 }
+

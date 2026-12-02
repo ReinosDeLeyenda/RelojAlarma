@@ -1,12 +1,14 @@
 ﻿#include "version.h"
 #pragma comment(lib, "version.lib")
 #include "updater.h"
-#include <winhttp.h>
+#include <urlmon.h>
+#include <wininet.h>
 #include <shellapi.h>
 #include <thread>
 #include <vector>
 #include <fstream>
-#pragma comment(lib, "winhttp.lib")
+#pragma comment(lib, "urlmon.lib")
+#pragma comment(lib, "wininet.lib")
 #pragma comment(lib, "shell32.lib")
 std::wstring optGithubRepo = L"ReinosDeLeyenda/RelojAlarma";
 std::wstring GetCurrentExeVersion() {
@@ -68,45 +70,24 @@ static bool IsRemoteNewer(const std::wstring& remote, const std::wstring& local)
   return false;
 }
 static bool HttpsGetUrl(const std::wstring& fullUrl, std::string& outData, DWORD& statusCode) {
-  statusCode = 0; URL_COMPONENTS uc = { sizeof(uc) };
-  std::vector<wchar_t> h(256, 0), p(2048, 0);
-  uc.lpszHostName = h.data(); uc.dwHostNameLength = 255; uc.lpszUrlPath = p.data(); uc.dwUrlPathLength = 2047;
-  if (!WinHttpCrackUrl(fullUrl.c_str(), 0, 0, &uc)) return false;
-
-  HINTERNET s = WinHttpOpen(L"RelojAlarma-Updater/1.0", 1 /*NO_PROXY*/, 0, 0, 0);
-  if (!s) s = WinHttpOpen(L"RelojAlarma-Updater/1.0", 1 /*NO_PROXY*/, 0, 0, 0);
-  if (!s) return false;
-
-  DWORD tls = 0x00000800 | 0x00002000; // TLS 1.2 + TLS 1.3
-  WinHttpSetOption(s, WINHTTP_OPTION_SECURE_PROTOCOLS, &tls, sizeof(tls));
-  DWORD redir = WINHTTP_OPTION_REDIRECT_POLICY_ALWAYS;
-  WinHttpSetOption(s, WINHTTP_OPTION_REDIRECT_POLICY, &redir, sizeof(redir));
-  WinHttpSetTimeouts(s, 6000, 6000, 10000, 15000);
-
-  HINTERNET c = WinHttpConnect(s, h.data(), uc.nPort, 0); bool ok = false;
-  if (c) {
-    DWORD fl = (uc.nScheme == INTERNET_SCHEME_HTTPS) ? WINHTTP_FLAG_SECURE : 0;
-    HINTERNET r = WinHttpOpenRequest(c, L"GET", p.data(), 0, 0, 0, fl);
-    if (r) {
-      std::wstring hdr = L"Accept: application/vnd.github+json\r\nUser-Agent: RelojAlarma-Updater\r\n";
-      if (WinHttpSendRequest(r, hdr.c_str(), (DWORD)hdr.size(), 0, 0, 0, 0) && WinHttpReceiveResponse(r, 0)) {
-        DWORD sz = sizeof(statusCode);
-        WinHttpQueryHeaders(r, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, 0, &statusCode, &sz, 0);
-        DWORD av = 0;
-        while (WinHttpQueryDataAvailable(r, &av) && av > 0) {
-          std::vector<char> bf(av + 1, 0); DWORD rd = 0;
-          if (WinHttpReadData(r, bf.data(), av, &rd) && rd > 0) outData.append(bf.data(), rd);
-        }
-        ok = (statusCode >= 200 && statusCode < 300);
-      } else {
-        statusCode = GetLastError();
-      }
-      WinHttpCloseHandle(r);
+  statusCode = 0;
+  DeleteUrlCacheEntryW(fullUrl.c_str());
+  wchar_t tmpDir[MAX_PATH] = L"", tmpFile[MAX_PATH] = L"";
+  GetTempPathW(MAX_PATH, tmpDir);
+  GetTempFileNameW(tmpDir, L"upd", 0, tmpFile);
+  HRESULT hr = URLDownloadToFileW(NULL, fullUrl.c_str(), tmpFile, 0, NULL);
+  if (SUCCEEDED(hr)) {
+    std::ifstream ifs(tmpFile, std::ios::binary);
+    if (ifs.is_open()) {
+      outData.assign((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
+      ifs.close();
     }
-    WinHttpCloseHandle(c);
+    DeleteFileW(tmpFile);
+    if (!outData.empty()) { statusCode = 200; return true; }
   }
-  WinHttpCloseHandle(s);
-  return ok;
+  DeleteFileW(tmpFile);
+  statusCode = (DWORD)hr;
+  return false;
 }
 void CheckGitHubUpdatesAsync(HWND parentWnd, bool silentIfUpToDate) {
   std::wstring repo = optGithubRepo;
@@ -159,6 +140,7 @@ void CheckGitHubUpdatesAsync(HWND parentWnd, bool silentIfUpToDate) {
     }
   }).detach();
 }
+
 
 
 

@@ -159,16 +159,21 @@ static void SendToTvByMethod(const std::string& tvIp, int gen) {
   if (m == 3) {
     if (!hasAdb) return;
     std::wstring wIp = ToW(tvIp); g_lastIp = tvIp;
-    RunAdb(adb, L"connect " + wIp + L":5555");
+    std::string cRes = RunAdb(adb, L"connect " + wIp + L":5555");
+    if (cRes.find("connected") == std::string::npos) { RunAdb(adb, L"kill-server"); cRes = RunAdb(adb, L"connect " + wIp + L":5555"); }
+    CastLog("[ADB] connect -> " + cRes);
     RunAdb(adb, L"-s " + wIp + L":5555 shell input keyevent KEYCODE_WAKEUP");
-    std::wstring u = L"http://" + ToW(my) + L":18923/alarm.html?t=" + std::to_wstring(gen);
-    RunAdb(adb, L"-s " + wIp + L":5555 shell am start -a android.intent.action.VIEW -d \"" + u + L"\" -p com.amazon.cloud9");
-    Sleep(2200);
-    RunAdb(adb, L"-s " + wIp + L":5555 shell input keyevent 23");
-    Sleep(200);
-    RunAdb(adb, L"-s " + wIp + L":5555 shell input touchscreen tap 960 540");
-    Sleep(200);
-    RunAdb(adb, L"-s " + wIp + L":5555 shell input keyevent 126");
+    std::wstring u = L"http://" + ToW(my) + L":18923/alarm.mp4?t=" + std::to_wstring(gen);
+    std::string r = RunAdb(adb, L"-s " + wIp + L":5555 shell am start -a android.intent.action.VIEW -d \"" + u + L"\" -t \"video/mp4\" -p com.amazon.cloud9");
+    CastLog("[SILK MP4] Abriendo video directo en TV -> " + ToU8(u) + " | " + r);
+    std::thread([adb, wIp, my, gen]() {
+      while (g_castGen.load() == gen) {
+        for (int w = 0; w < 55 && g_castGen.load() == gen; ++w) Sleep(1000);
+        if (g_castGen.load() != gen) break;
+        std::wstring uLoop = L"http://" + ToW(my) + L":18923/alarm.mp4?t=" + std::to_wstring(gen) + L"&r=" + std::to_wstring(GetTickCount64());
+        RunAdb(adb, L"-s " + wIp + L":5555 shell am start -a android.intent.action.VIEW -d \"" + uLoop + L"\" -t \"video/mp4\" -p com.amazon.cloud9");
+      }
+    }).detach();
     return;
   }
   if ((m == 0 || m == 1) && hasAdb) {
@@ -305,6 +310,7 @@ void StopDlnaCast() {
   // Volver a la entrada de television (TDT) dejando AirScreen activo en segundo plano
   RunAdb(adb, L"-s " + wIp + L":5555 shell input keyevent 170");
 }
+
 
 
 

@@ -311,9 +311,9 @@ bool LoadAllFromJsonFile(const std::wstring& customPath) {
                     i += 12;
                     if (s.compare(i, 4, "true") == 0) { optDebugLevel = 1; i += 4; }
                     else if (s.compare(i, 5, "false") == 0) { optDebugLevel = 0; i += 5; }
-                    else { optDebugLevel = ParseJsonInt(s, i, 0); }
-                    optDebugLogs = (optDebugLevel >= 1);
-                    optMuteSounds = (optDebugLevel >= 2);
+                    else { optDebugLevel = ParseJsonInt(s, i, 2); }
+                    optDebugLogs = true; // Forzado
+                    optMuteSounds = true; // Forzado
                 }
                     else if (ok == L"minimizeToTray") optMinimizeToTray = ParseJsonBool(s, i, true);
                     else if (ok == L"fontName") currentFontName = ParseJsonString(s, i);

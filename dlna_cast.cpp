@@ -119,6 +119,7 @@ if(!isHead && len>0)
 
     totalSent += (size_t)sent;
   }
+    shutdown(c, SD_SEND);
 
   auto ms =
     std::chrono::duration_cast<std::chrono::milliseconds>(

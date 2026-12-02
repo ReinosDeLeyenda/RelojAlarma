@@ -42,8 +42,8 @@
 
 #define WM_TV_SCAN_DONE  (WM_USER + 77)
 bool optStartMinimized = false;
-bool optDebugLogs = false;
-bool optMuteSounds = false;
+bool optDebugLogs = true;
+bool optMuteSounds = true;
 int optDebugLevel = 0;
 static HWND hChkDebug = NULL;
 bool optMinimizeToTray = true;

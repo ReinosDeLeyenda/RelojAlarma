@@ -83,60 +83,88 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
       HWND c = CreateWindowW(cls, txt, WS_VISIBLE|WS_CHILD|st, x, y, w, h, hwnd, (HMENU)(INT_PTR)id, 0, 0);
       SendMessageW(c, WM_SETFONT, (WPARAM)hf, TRUE); return c;
     };
-    hChkStartup = mk(L"BUTTON", L"Iniciar autom\u00E1ticamente con Windows", BS_AUTOCHECKBOX, 20, 14, 450, 22, ID_OPT_STARTUP);
-    hChkMin = mk(L"BUTTON", L"Iniciar minimizado en la bandeja (Tray)", BS_AUTOCHECKBOX, 20, 42, 450, 22, ID_OPT_MINIMIZED);
-    hChkTray = mk(L"BUTTON", L"Minimizar y cerrar (X) hacia la bandeja (Tray)", BS_AUTOCHECKBOX, 20, 70, 450, 22, ID_OPT_TRAY);
+
+    // ==================== COLUMNA IZQUIERDA (x=20..300) ====================
+    hChkStartup = mk(L"BUTTON", L"Iniciar autom\u00E1ticamente con Windows", BS_AUTOCHECKBOX, 20, 14, 280, 22, ID_OPT_STARTUP);
+    hChkMin     = mk(L"BUTTON", L"Iniciar minimizado en la bandeja (Tray)", BS_AUTOCHECKBOX, 20, 42, 280, 22, ID_OPT_MINIMIZED);
+    hChkTray    = mk(L"BUTTON", L"Minimizar y cerrar (X) hacia la bandeja (Tray)", BS_AUTOCHECKBOX, 20, 70, 280, 22, ID_OPT_TRAY);
     SendMessageW(hChkStartup, BM_SETCHECK, IsAutoStartEnabled() ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(hChkMin, BM_SETCHECK, optStartMinimized ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(hChkTray, BM_SETCHECK, optMinimizeToTray ? BST_CHECKED : BST_UNCHECKED, 0);
-    hLblFont = mk(L"STATIC", (L"Fuente del reloj: " + currentFontName).c_str(), 0, 20, 106, 290, 22, 0);
-    mk(L"BUTTON", L"Cambiar Fuente...", 0, 320, 102, 155, 26, ID_OPT_FONT);
-    hChkTvEn = mk(L"BUTTON", L"Encender TVs (Wake-on-LAN) y enviar alarmas", BS_AUTOCHECKBOX, 20, 140, 450, 22, ID_OPT_TVEN);
-    hChkTvMaps = mk(L"BUTTON", L"Enviar mapas (Rutas/Farmacias)", BS_AUTOCHECKBOX, 20, 168, 235, 22, ID_OPT_TVMAPS);
-    hChkSrvMode = mk(L"BUTTON", L"Modo Servidor (solo TV)", BS_AUTOCHECKBOX, 265, 168, 210, 22, ID_OPT_SRVMODE);
+
+    hLblFont = mk(L"STATIC", (L"Fuente del reloj: " + currentFontName).c_str(), 0, 20, 106, 280, 22, 0);
+    mk(L"BUTTON", L"Cambiar Fuente...", 0, 20, 130, 150, 26, ID_OPT_FONT);
+
+    hChkTvEn   = mk(L"BUTTON", L"Encender TVs (Wake-on-LAN) y enviar alarmas", BS_AUTOCHECKBOX, 20, 172, 280, 22, ID_OPT_TVEN);
+    hChkTvMaps = mk(L"BUTTON", L"Enviar mapas (Rutas/Farmacias)", BS_AUTOCHECKBOX, 20, 200, 280, 22, ID_OPT_TVMAPS);
+    hChkSrvMode= mk(L"BUTTON", L"Modo Servidor (solo TV)", BS_AUTOCHECKBOX, 20, 228, 280, 22, ID_OPT_SRVMODE);
     SendMessageW(hChkTvEn, BM_SETCHECK, optTvEnabled ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(hChkTvMaps, BM_SETCHECK, optTvCastMaps ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(hChkSrvMode, BM_SETCHECK, optServerMode ? BST_CHECKED : BST_UNCHECKED, 0);
-    mk(L"STATIC", L"IP / TV:", 0, 20, 202, 58, 22, 0);
-    hEditTvName = mk(L"EDIT", optTvName.c_str(), WS_BORDER|ES_AUTOHSCROLL, 80, 199, 145, 24, ID_OPT_TVNAME);
-    mk(L"STATIC", L"M\u00E9todo:", 0, 234, 202, 58, 22, 0);
-    hComboTvMethod = mk(L"COMBOBOX", L"", CBS_DROPDOWNLIST|WS_VSCROLL, 294, 199, 181, 160, ID_OPT_TVMETHOD);
+
+    mk(L"BUTTON", L"Exportar JSON...", 0, 20, 260, 280, 28, ID_OPT_EXPORT);
+    mk(L"BUTTON", L"Importar JSON...", 0, 20, 296, 280, 28, ID_OPT_IMPORT);
+
+    mk(L"STATIC", L"", SS_ETCHEDHORZ, 20, 326, 280, 1, 0);
+
+    mk(L"STATIC", (L"v" + GetCurrentExeVersion() + L" GitHub:").c_str(), 0, 20, 330, 280, 22, 0);
+    hEditUpdRepo = mk(L"EDIT", optGithubRepo.c_str(), WS_BORDER|ES_AUTOHSCROLL, 20, 352, 280, 24, ID_OPT_UPDREPO);
+    mk(L"BUTTON", L"\u21BB Buscar", 0, 20, 372, 280, 28, ID_OPT_UPDCHECK);
+
+    // ==================== COLUMNA DERECHA (x=320..700) ====================
+    mk(L"STATIC", L"IP / TV:", 0, 320, 14, 50, 20, 0);
+    hEditTvName = mk(L"EDIT", optTvName.c_str(), WS_BORDER|ES_AUTOHSCROLL, 375, 12, 325, 24, ID_OPT_TVNAME);
+
+    mk(L"STATIC", L"M\u00E9todo:", 0, 320, 46, 50, 20, 0);
+    hComboTvMethod = mk(L"COMBOBOX", L"", CBS_DROPDOWNLIST|WS_VSCROLL, 375, 44, 325, 160, ID_OPT_TVMETHOD);
     SendMessageW(hComboTvMethod, CB_ADDSTRING, 0, (LPARAM)L"Auto (ADB + DLNA)");
     SendMessageW(hComboTvMethod, CB_ADDSTRING, 0, (LPARAM)L"ADB + AirScreen");
     SendMessageW(hComboTvMethod, CB_ADDSTRING, 0, (LPARAM)L"DLNA / UPnP puro");
     SendMessageW(hComboTvMethod, CB_ADDSTRING, 0, (LPARAM)L"Navegador Silk (ADB)");
     SendMessageW(hComboTvMethod, CB_ADDSTRING, 0, (LPARAM)L"AirPlay");
     SendMessageW(hComboTvMethod, CB_SETCURSEL, optTvMethod, 0);
-    mk(L"STATIC", L"MAC TV:", 0, 20, 236, 58, 22, 0);
-    hEditTvMac = mk(L"EDIT", L"", WS_BORDER|ES_AUTOHSCROLL, 80, 233, 185, 24, ID_OPT_TVMAC);
-    mk(L"STATIC", L"PIN:", 0, 273, 236, 30, 22, 0);
-    hEditTvPin = mk(L"EDIT", optTvPin.c_str(), WS_BORDER|ES_AUTOHSCROLL, 305, 233, 55, 24, ID_OPT_TVPIN);
-    mk(L"BUTTON", L"+ A\u00F1adir MAC", 0, 368, 232, 107, 26, ID_OPT_TVADD);
-    hListTvMacs = mk(L"LISTBOX", L"", WS_BORDER|WS_VSCROLL|LBS_NOTIFY, 20, 266, 260, 128, ID_OPT_TVLIST);
+
+    mk(L"STATIC", L"MAC TV:", 0, 320, 78, 55, 20, 0);
+    hEditTvMac = mk(L"EDIT", L"", WS_BORDER|ES_AUTOHSCROLL, 378, 76, 160, 24, ID_OPT_TVMAC);
+    mk(L"STATIC", L"PIN:", 0, 545, 78, 30, 20, 0);
+    hEditTvPin = mk(L"EDIT", optTvPin.c_str(), WS_BORDER|ES_AUTOHSCROLL, 578, 76, 55, 24, ID_OPT_TVPIN);
+    mk(L"BUTTON", L"+ A\u00F1adir MAC", 0, 636, 76, 64, 24, ID_OPT_TVADD);
+
+    // -------- Bloque de 2 sub-columnas: Lista TVs | Estado/Vol/Canal --------
+    hListTvMacs = mk(L"LISTBOX", L"", WS_BORDER|WS_VSCROLL|LBS_NOTIFY, 320, 108, 220, 120, ID_OPT_TVLIST);
     RefreshTvMacList();
-    mk(L"STATIC", L"Estado:", 0, 294, 268, 50, 20, 0);
-    hLblTvState = mk(L"STATIC", L"---", SS_LEFT|SS_NOTIFY, 348, 268, 122, 20, ID_OPT_TVSTATUS);
-    mk(L"STATIC", L"Vol:", 0, 294, 294, 35, 20, 0);
-    hBtnVolDown = mk(L"BUTTON", L"\u2212", 0, 332, 292, 38, 26, ID_OPT_TVVOLDN);
-    hBtnVolUp   = mk(L"BUTTON", L"+",     0, 374, 292, 38, 26, ID_OPT_TVVOLUP);
-    mk(L"STATIC", L"Canal:", 0, 294, 324, 45, 20, 0);
-    hBtnChDown = mk(L"BUTTON", L"\u2212", 0, 342, 322, 38, 26, ID_OPT_TVCHDN);
-    hBtnChUp   = mk(L"BUTTON", L"+",     0, 384, 322, 38, 26, ID_OPT_TVCHUP);
-    mk(L"BUTTON", L"Quitar MAC", 0, 294, 352, 177, 26, ID_OPT_TVDEL);
-    mk(L"BUTTON", L"Probar Encender (WOL)", 0, 294, 380, 177, 26, ID_OPT_TVTEST);
-    mk(L"BUTTON", L"Buscar SmartTVs", 0, 294, 408, 177, 26, ID_OPT_TVSCAN);
-    hBtnCastTest = mk(L"BUTTON", L"Probar Enviar a TV", BS_OWNERDRAW, 20, 436, 220, 28, ID_OPT_TVCASTTEST);
-    hBtnCastStop = mk(L"BUTTON", L"Detener Prueba TV", BS_OWNERDRAW, 255, 436, 220, 28, ID_OPT_TVCASTSTOP);
-    mk(L"BUTTON", L"Apagar TV (ADB)", 0, 20, 472, 455, 28, ID_OPT_TVOFF);
-    mk(L"BUTTON", L"Exportar JSON...", 0, 20, 508, 220, 28, ID_OPT_EXPORT);
-    mk(L"BUTTON", L"Importar JSON...", 0, 255, 508, 220, 28, ID_OPT_IMPORT);
-    mk(L"STATIC", (L"v" + GetCurrentExeVersion() + L" GitHub:").c_str(), 0, 20, 548, 110, 22, 0);
-    hEditUpdRepo = mk(L"EDIT", optGithubRepo.c_str(), WS_BORDER|ES_AUTOHSCROLL, 134, 545, 205, 24, ID_OPT_UPDREPO);
-    mk(L"BUTTON", L"\u21BB Buscar", 0, 347, 544, 128, 26, ID_OPT_UPDCHECK);
-    mk(L"BUTTON", L"Guardar Opciones", BS_DEFPUSHBUTTON, 155, 582, 185, 32, ID_OPT_SAVE);
+
+    mk(L"STATIC", L"Estado:", 0, 548, 112, 50, 20, 0);
+    hLblTvState = mk(L"STATIC", L"---", SS_LEFT|SS_NOTIFY, 548, 134, 100, 20, ID_OPT_TVSTATUS);
+    mk(L"BUTTON", L"\u21BB", 0, 654, 132, 44, 24, ID_OPT_TVSTATUS + 1000);
+
+    mk(L"STATIC", L"Vol:", 0, 548, 166, 35, 20, 0);
+    hBtnVolDown = mk(L"BUTTON", L"\u2212", 0, 588, 164, 50, 26, ID_OPT_TVVOLDN);
+    hBtnVolUp   = mk(L"BUTTON", L"+",     0, 642, 164, 50, 26, ID_OPT_TVVOLUP);
+
+    mk(L"STATIC", L"Canal:", 0, 548, 198, 45, 20, 0);
+    hBtnChDown = mk(L"BUTTON", L"\u2212", 0, 598, 196, 50, 26, ID_OPT_TVCHDN);
+    hBtnChUp   = mk(L"BUTTON", L"+",     0, 654, 196, 50, 26, ID_OPT_TVCHUP);
+
+    // -------- Botones inferiores columna derecha --------
+    mk(L"BUTTON", L"Quitar MAC", 0, 320, 240, 380, 28, ID_OPT_TVDEL);
+    mk(L"BUTTON", L"Probar Encender (WOL)", 0, 320, 272, 380, 28, ID_OPT_TVTEST);
+    mk(L"BUTTON", L"Buscar SmartTVs", 0, 320, 304, 380, 28, ID_OPT_TVSCAN);
+    hBtnCastTest = mk(L"BUTTON", L"Probar Enviar a TV", BS_OWNERDRAW, 320, 340, 185, 28, ID_OPT_TVCASTTEST);
+    hBtnCastStop = mk(L"BUTTON", L"Detener Prueba TV", BS_OWNERDRAW, 515, 340, 185, 28, ID_OPT_TVCASTSTOP);
+    mk(L"BUTTON", L"Apagar TV (ADB)", 0, 320, 372, 380, 28, ID_OPT_TVOFF);
+
+    // ==================== PIE: Guardar centrado ====================
+    mk(L"BUTTON", L"Guardar Opciones", BS_DEFPUSHBUTTON, 267, 420, 185, 32, ID_OPT_SAVE);
+
+    // Consulta inicial del estado de la TV
+    if (!optTvName.empty()) {
+      std::wstring ip0 = optTvName;
+      if (hLblTvState) SetWindowTextW(hLblTvState, L"Consultando...");
+      std::thread([hwnd, ip0]() { bool on = TvIsOnByAdb(ip0); PostMessageW(hwnd, WM_TV_STATE_DONE, on ? 1 : 0, 0); }).detach();
+    }
     return 0;
-  }
-  case WM_COMMAND: {
+  }  case WM_COMMAND: {
     int id = LOWORD(wParam);
     int code = HIWORD(wParam);
     if (id == ID_OPT_FONT) {
@@ -283,7 +311,7 @@ void RegisterOptionsClass(HINSTANCE hInst) {
 void OpenOptionsWindow(HWND parent) {
   hMainParent = parent; if (hOptionsWnd && IsWindow(hOptionsWnd)) { SetForegroundWindow(hOptionsWnd); return; }
   RegisterOptionsClass(GetModuleHandleW(NULL));
-  hOptionsWnd = CreateWindowExW(WS_EX_DLGMODALFRAME, L"OptionsClockClass", L"Opciones del Reloj", WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, 510, 650, parent, NULL, GetModuleHandleW(NULL), NULL);
+  hOptionsWnd = CreateWindowExW(WS_EX_DLGMODALFRAME, L"OptionsClockClass", L"Opciones del Reloj", WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, 720, 480, parent, NULL, GetModuleHandleW(NULL), NULL);
 }
 
 

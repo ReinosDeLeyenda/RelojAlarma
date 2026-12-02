@@ -985,12 +985,11 @@ void RegisterAlarmManagerClass(HINSTANCE hInstance) {
 }
 
 void OpenAlarmManagerWindow(HWND parent) {
-    (void)parent;
     if (hMgrWnd && !IsWindow(hMgrWnd)) hMgrWnd = NULL;
     if (!hMgrWnd) {
-        hMgrWnd = CreateWindowExW(0, L"AlarmManagerClass", L"Administraci\u00F3n de Alarmas",
-            WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU,
-            CW_USEDEFAULT, CW_USEDEFAULT, 660, 575, NULL, NULL, GetModuleHandle(NULL), NULL);
+        hMgrWnd = CreateWindowExW(WS_EX_DLGMODALFRAME, L"AlarmManagerClass", L"Administraci\u00F3n de Alarmas",
+            WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_VISIBLE,
+            CW_USEDEFAULT, CW_USEDEFAULT, 660, 575, parent, NULL, GetModuleHandle(NULL), NULL);
         ShowWindow(hMgrWnd, SW_SHOW);
         UpdateWindow(hMgrWnd);
     } else {

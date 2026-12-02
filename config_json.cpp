@@ -309,12 +309,11 @@ bool LoadAllFromJsonFile(const std::wstring& customPath) {
                     if (ok == L"startMinimized") optStartMinimized = ParseJsonBool(s, i, false);
       if (s.compare(i, 12, "\"debugLogs\": ") == 0) {
                     i += 12;
-                    if (s.compare(i, 4, "true") == 0) { optDebugLevel = 1; i += 4; }
-                    else if (s.compare(i, 5, "false") == 0) { optDebugLevel = 0; i += 5; }
-                    else { optDebugLevel = ParseJsonInt(s, i, 2); }
-                    optDebugLogs = true; // Forzado
-                    optMuteSounds = true; // Forzado
-                }
+                    int val = ParseJsonInt(s, i, 0);
+                    optDebugLevel = val;
+                    optDebugLogs = (val >= 1);
+                    optMuteSounds = (val >= 2);
+                    }
                     else if (ok == L"minimizeToTray") optMinimizeToTray = ParseJsonBool(s, i, true);
                     else if (ok == L"fontName") currentFontName = ParseJsonString(s, i);
                     else if (ok == L"tvEnabled") optTvEnabled = ParseJsonBool(s, i, false); else if (ok == L"tvCastMaps") optTvCastMaps = ParseJsonBool(s, i, true); else if (ok == L"serverMode") optServerMode = ParseJsonBool(s, i, false);

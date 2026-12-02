@@ -155,7 +155,9 @@ if(bind(s,(sockaddr*)&a,sizeof(a))!=0 || listen(s,16)!=0)
 }
 
 CastLog("[HTTPDBG] bind/listen OK");
-    while(true){
+CastLog("[HTTPDBG] antes del while");
+    CastLog("[HTTPDBG] entrando while");
+while(true){
 
   CastLog("[HTTPDBG] WAITING ACCEPT");
       CastLog("[HTTPDBG] esperando accept");
@@ -493,3 +495,5 @@ void StopDlnaCast() { g_alarmBanner.clear();
   // Volver a la entrada de television (TDT) dejando AirScreen activo en segundo plano
   RunAdb(adb, L"-s " + wIp + L":5555 shell input keyevent 170");
 }
+
+

@@ -3,6 +3,8 @@
 
 extern bool optStartMinimized;
 extern bool optDebugLogs;
+extern bool optMuteSounds;
+extern int optDebugLevel;
 extern bool optMinimizeToTray;
 
 void LoadOptionsFromFile();

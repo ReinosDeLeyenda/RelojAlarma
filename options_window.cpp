@@ -43,6 +43,8 @@
 #define WM_TV_SCAN_DONE  (WM_USER + 77)
 bool optStartMinimized = false;
 bool optDebugLogs = false;
+bool optMuteSounds = false;
+int optDebugLevel = 0;
 static HWND hChkDebug = NULL;
 bool optMinimizeToTray = true;
 static HWND hOptionsWnd = NULL, hMainParent = NULL;
@@ -252,6 +254,9 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
       optTvCastMaps = (SendMessageW(hChkTvMaps, BM_GETCHECK, 0, 0) == BST_CHECKED);
       optServerMode = (SendMessageW(hChkSrvMode, BM_GETCHECK, 0, 0) == BST_CHECKED);
       optDebugLogs = (SendMessageW(hChkDebug, BM_GETCHECK, 0, 0) == BST_CHECKED);
+      if (!optDebugLogs) optDebugLevel = 0;
+      else if (optDebugLevel == 0) optDebugLevel = 1;
+      optMuteSounds = (optDebugLevel >= 2);
       std::vector<wchar_t> bn(128, 0), bp(32, 0); GetWindowTextW(hEditTvName, bn.data(), 127); GetWindowTextW(hEditTvPin, bp.data(), 31);
       optTvName = bn.data(); optTvPin = bp.data();
       optTvMethod = (int)SendMessageW(hComboTvMethod, CB_GETCURSEL, 0, 0); if (optTvMethod < 0) optTvMethod = 0;

@@ -31,6 +31,7 @@ static void CastLog(const std::string& msg);
 
 static std::wstring FindBinTool(const wchar_t* exeName) {
   std::wstring dir = ExeDir();
+  CastLog("[ADBDBG] ExeDir = " + ToU8(dir));
 
   CastLog("[ADBDBG] Buscando herramienta");
   CastLog("[ADBDBG] ExeDir=" + ToU8(dir));
@@ -135,7 +136,8 @@ static std::string RunAdb(const std::wstring& adb, const std::wstring& args) {
   return out;
 }
 static void EncodeMp4AndLoad(const std::wstring& jpgPath, const std::wstring& sndPath) {
-  std::wstring dir = ExeDir(); std::wstring mp4Path = dir + L"alarm_cast.mp4"; DeleteFileW(mp4Path.c_str());
+  std::wstring dir = ExeDir();
+  CastLog("[ADBDBG] ExeDir = " + ToU8(dir)); std::wstring mp4Path = dir + L"alarm_cast.mp4"; DeleteFileW(mp4Path.c_str());
   std::wstring ffFound = FindBinTool(L"ffmpeg.exe"); std::wstring ffExe = ffFound.empty() ? L"ffmpeg.exe" : ffFound;
   std::wstring cmd = L"\"" + ffExe + L"\" -y -loop 1 -framerate 2 -i \"" + jpgPath + L"\" ";
   if (!sndPath.empty() && GetFileAttributesW(sndPath.c_str())!=INVALID_FILE_ATTRIBUTES) cmd += L"-stream_loop -1 -i \"" + sndPath + L"\" ";
@@ -268,7 +270,8 @@ static void SendToTvByMethod(const std::string& tvIp, int gen) {
 void StartDlnaCast(int idx, const std::wstring& txt, const std::wstring& tgt) {
   int gen = ++g_castGen; CastLog("=== [BUILD v2.5 - LEANBACK] Nueva ejecucion (metodo=" + std::to_string(optTvMethod) + ") ==="); RunHttp(); std::string tf = ToU8(tgt); if(tf.empty()) return;
   std::thread([idx, txt, tf, gen]() {
-    std::wstring dir = ExeDir(); std::wstring jpgPath = dir + L"alarm_frame.jpg";
+    std::wstring dir = ExeDir();
+  CastLog("[ADBDBG] ExeDir = " + ToU8(dir)); std::wstring jpgPath = dir + L"alarm_frame.jpg";
     Gdiplus::Bitmap bmp(1920,1080,PixelFormat24bppRGB); Gdiplus::Graphics g(&bmp);
     Gdiplus::SolidBrush bg(Gdiplus::Color(255,150,15,15)); g.FillRectangle(&bg,0,0,1920,1080);
     Gdiplus::Pen pen(Gdiplus::Color(255,255,220,80),8.0f); g.DrawRectangle(&pen,30,30,1860,1020);
@@ -316,7 +319,8 @@ void StartDlnaCast(int idx, const std::wstring& txt, const std::wstring& tgt) {
 void CastCustomImageToTv(const std::wstring& imgPath, const std::wstring&, const std::wstring& tgt) {
   int gen = ++g_castGen; CastLog("=== [BUILD v2.5 - LEANBACK] Nueva ejecucion (metodo=" + std::to_string(optTvMethod) + ") ==="); RunHttp(); std::string tf = ToU8(tgt); if(tf.empty()) return;
   std::thread([imgPath, tf, gen]() {
-    std::wstring dir = ExeDir(); std::wstring jpgPath = dir + L"alarm_frame.jpg";
+    std::wstring dir = ExeDir();
+  CastLog("[ADBDBG] ExeDir = " + ToU8(dir)); std::wstring jpgPath = dir + L"alarm_frame.jpg";
     Gdiplus::Bitmap bmp(1920,1080,PixelFormat24bppRGB); Gdiplus::Graphics g(&bmp);
     g.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
     Gdiplus::SolidBrush bg(Gdiplus::Color(255,18,22,30)); g.FillRectangle(&bg,0,0,1920,1080);
@@ -350,27 +354,3 @@ void StopDlnaCast() {
   // Volver a la entrada de television (TDT) dejando AirScreen activo en segundo plano
   RunAdb(adb, L"-s " + wIp + L":5555 shell input keyevent 170");
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

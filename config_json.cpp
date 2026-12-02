@@ -157,7 +157,7 @@ static void SkipWs(const std::string& s, size_t& i) {
 
 static std::wstring ParseJsonString(const std::string& s, size_t& i) {
     SkipWs(s, i);
-    if (i >= s.size() || s[ i ] != '"') return L"";
+    if (i >= s.size()) return L""; if (s[ i ] != '"') { i++; return L""; }
     i++;
     std::string raw;
     while (i < s.size()) {
@@ -311,7 +311,7 @@ bool LoadAllFromJsonFile(const std::wstring& customPath) {
                     else if (ok == L"tvEnabled") optTvEnabled = ParseJsonBool(s, i, false); else if (ok == L"tvCastMaps") optTvCastMaps = ParseJsonBool(s, i, true); else if (ok == L"serverMode") optServerMode = ParseJsonBool(s, i, false);
                     else if (ok == L"tvName") optTvName = ParseJsonString(s, i); else if (ok == L"tvPin") optTvPin = ParseJsonString(s, i); else if (ok == L"tvMethod") optTvMethod = ParseJsonInt(s, i, 0); else if (ok == L"githubRepo") optGithubRepo = ParseJsonString(s, i); else if (ok == L"tvPin") optTvPin = ParseJsonString(s, i); else if (ok == L"tvMethod") optTvMethod = ParseJsonInt(s, i, 0); else if (ok == L"githubRepo") optGithubRepo = ParseJsonString(s, i);
                     else if (ok == L"colegiosFarmacia") {
-                      cofList.clear();
+                      cofList.clear(); SkipWs(s, i);
                       if (i < s.size() && s.at(i) == L'[') {
                         ++i;
                         while (i < s.size()) {

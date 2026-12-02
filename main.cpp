@@ -55,6 +55,7 @@ ULONGLONG activeMaxDurationMs = MAX_ALARM_DURATION_MS;
 
 int ringTicks = 0;
 ULONGLONG alarmStartTime = 0;
+ULONGLONG alarmTvOffTimer = 0;
 ULONGLONG testStartTime = 0;
 int lastTriggeredMinute = -1;
 int lastTriggeredHour = -1;
@@ -362,6 +363,10 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             OpenAlarmManagerWindow(hwnd);
         }
         else if (id == ID_BTN_STOPBIG) {
+            if (g_tvWasOffBeforeAlarm) {
+                alarmTvOffTimer = GetTickCount64() + 300000; // 5 minutos
+                g_tvWasOffBeforeAlarm = false;
+            }
             activeRingingIndex = -1;
             ringTicks = 0;
             StopCustomAudio(); StopTvAlarmCast(); StopTvAlarmCast();
@@ -392,7 +397,13 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
     }
 
     case WM_TIMER: {
-        if (wParam == 909) { CheckAdbAuthAsync(); break; } if (wParam == 808) { KillTimer(hwnd, 808); CheckGitHubUpdatesAsync(hwnd, true); break; }
+        if (wParam == 909) { CheckAdbAuthAsync(); break; }
+        if (alarmTvOffTimer > 0 && GetTickCount64() >= alarmTvOffTimer) {
+            alarmTvOffTimer = 0;
+            if (!optTvName.empty()) {
+                std::thread([]() { TvStandbyByAdb(optTvName); }).detach();
+            }
+        } if (wParam == 808) { KillTimer(hwnd, 808); CheckGitHubUpdatesAsync(hwnd, true); break; }
         if (wParam == 707) { KillTimer(hwnd, 707); CaptureEmbeddedRouteToTv(); break; }
         SYSTEMTIME st;
         GetLocalTime(&st);
@@ -452,6 +463,10 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
         }
 
         if (activeRingingIndex != -1 && (GetTickCount64() - alarmStartTime >= activeMaxDurationMs)) {
+            if (g_tvWasOffBeforeAlarm) {
+                alarmTvOffTimer = GetTickCount64() + 300000; // 5 minutos
+                g_tvWasOffBeforeAlarm = false; // Resetear para que no se repita
+            }
             activeRingingIndex = -1;
             ringTicks = 0;
             StopCustomAudio(); StopTvAlarmCast(); StopTvAlarmCast();

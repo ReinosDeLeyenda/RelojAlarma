@@ -69,7 +69,15 @@ void SendWakeOnLanAll() {
     }
   }).detach();
 }
-void TriggerTvAlarmCast(int idx, const std::wstring& txt) { if (!optTvEnabled && !optServerMode) return; WolLog("Alarma disparada -> Iniciando WOL (" + std::to_string(optTvMacs.size()) + " MACs) y DLNA Cast"); SendWakeOnLanAll(); StartDlnaCast(idx, txt, optTvName); }
+void TriggerTvAlarmCast(int idx, const std::wstring& txt) { 
+    if (!optTvEnabled && !optServerMode) return; 
+    WolLog("Alarma disparada -> Iniciando WOL (" + std::to_string(optTvMacs.size()) + " MACs) y DLNA Cast"); 
+    // Recordar si la TV estaba apagada ANTES de encenderla
+    g_tvWasOffBeforeAlarm = !TvIsOnByAdb(optTvName);
+    WolLog(std::string("[TV] Estado previo: ") + (g_tvWasOffBeforeAlarm ? "APAGADA (se apagara tras 5 min)" : "ENCENDIDA"));
+    SendWakeOnLanAll(); 
+    StartDlnaCast(idx, txt, optTvName); 
+}
 void StopTvAlarmCast() { StopDlnaCast(); }
 
 #include <winhttp.h>

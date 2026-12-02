@@ -8,3 +8,8 @@ int GetAdbWarnState();
 void CheckAdbAuthAsync();
 
 void TvStandbyByAdb(const std::wstring& tvIp);
+bool TvIsOnByAdb(const std::wstring& tvIp);
+void TvVolumeUpByAdb(const std::wstring& tvIp);
+void TvVolumeDownByAdb(const std::wstring& tvIp);
+void TvChannelUpByAdb(const std::wstring& tvIp);
+void TvChannelDownByAdb(const std::wstring& tvIp);

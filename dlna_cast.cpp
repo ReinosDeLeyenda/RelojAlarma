@@ -505,5 +505,48 @@ void StopDlnaCast() { g_alarmBanner.clear();
   RunAdb(adb, L"-s " + wIp + L":5555 shell input keyevent 170");
 }
 
+// ---------- Estado / Volumen / Canales de la TV (ADB) ----------
+bool TvIsOnByAdb(const std::wstring& tvIp)
+{
+    std::wstring adb = FindBinTool(L"adb.exe");
+    if (adb.empty()) return false;
+    RunAdb(adb, L"connect " + tvIp + L":5555", 4000);
+    std::string st = RunAdb(adb, L"-s " + tvIp + L":5555 shell dumpsys power", 4000);
+    if (st.empty()) return false;
+    if (st.find("mWakefulness=Awake") != std::string::npos) return true;
+    if (st.find("mWakefulness=Asleep") != std::string::npos) return false;
+    if (st.find("mWakefulness=Doze") != std::string::npos) return false;
+    return true;
+}
 
+void TvVolumeUpByAdb(const std::wstring& tvIp)
+{
+    std::wstring adb = FindBinTool(L"adb.exe");
+    if (adb.empty()) return;
+    RunAdb(adb, L"connect " + tvIp + L":5555", 4000);
+    RunAdb(adb, L"-s " + tvIp + L":5555 shell input keyevent 24", 3000);
+}
 
+void TvVolumeDownByAdb(const std::wstring& tvIp)
+{
+    std::wstring adb = FindBinTool(L"adb.exe");
+    if (adb.empty()) return;
+    RunAdb(adb, L"connect " + tvIp + L":5555", 4000);
+    RunAdb(adb, L"-s " + tvIp + L":5555 shell input keyevent 25", 3000);
+}
+
+void TvChannelUpByAdb(const std::wstring& tvIp)
+{
+    std::wstring adb = FindBinTool(L"adb.exe");
+    if (adb.empty()) return;
+    RunAdb(adb, L"connect " + tvIp + L":5555", 4000);
+    RunAdb(adb, L"-s " + tvIp + L":5555 shell input keyevent 166", 3000);
+}
+
+void TvChannelDownByAdb(const std::wstring& tvIp)
+{
+    std::wstring adb = FindBinTool(L"adb.exe");
+    if (adb.empty()) return;
+    RunAdb(adb, L"connect " + tvIp + L":5555", 4000);
+    RunAdb(adb, L"-s " + tvIp + L":5555 shell input keyevent 167", 3000);
+}

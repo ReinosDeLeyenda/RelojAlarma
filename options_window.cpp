@@ -32,6 +32,13 @@
 #define ID_OPT_UPDCHECK   822
 #define ID_OPT_UPDREPO    823
 #define ID_OPT_TVOFF      824
+#define ID_OPT_TVSTATUS   825
+#define ID_OPT_TVVOLUP    826
+#define ID_OPT_TVVOLDN    827
+#define ID_OPT_TVCHUP     828
+#define ID_OPT_TVCHDN     829
+#define WM_TV_STATE_DONE  (WM_APP + 10)
+
 #define WM_TV_SCAN_DONE  (WM_USER + 77)
 bool optStartMinimized = false;
 bool optMinimizeToTray = true;
@@ -41,6 +48,9 @@ static HWND hChkTvEn = NULL, hChkTvMaps = NULL, hChkSrvMode = NULL;
 static HWND hEditTvName = NULL, hEditTvPin = NULL, hComboTvMethod = NULL;
 static HWND hEditTvMac = NULL, hListTvMacs = NULL, hEditUpdRepo = NULL;
 static HWND hBtnCastTest = NULL, hBtnCastStop = NULL;
+static HWND hLblTvState = NULL;
+static HWND hBtnVolUp = NULL, hBtnVolDown = NULL;
+static HWND hBtnChUp = NULL, hBtnChDown = NULL;
 static bool g_tvTestActive = false;
 static std::vector<SmartTvDevice> lastScannedTvs;
 bool IsAutoStartEnabled() {
@@ -103,6 +113,14 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     hEditTvPin = mk(L"EDIT", optTvPin.c_str(), WS_BORDER|ES_AUTOHSCROLL, 305, 233, 55, 24, ID_OPT_TVPIN);
     mk(L"BUTTON", L"+ A\u00F1adir MAC", 0, 368, 232, 107, 26, ID_OPT_TVADD);
     hListTvMacs = mk(L"LISTBOX", L"", WS_BORDER|WS_VSCROLL|LBS_NOTIFY, 20, 266, 455, 72, ID_OPT_TVLIST);
+    mk(L"STATIC", L"Estado:", 0, 20, 344, 50, 20, 0);
+    hLblTvState = mk(L"STATIC", L"---", SS_LEFT, 74, 344, 110, 20, ID_OPT_TVSTATUS);
+    mk(L"STATIC", L"Vol:", 0, 200, 344, 35, 20, 0);
+    hBtnVolDown = mk(L"BUTTON", L"\u2212", 0, 235, 341, 34, 26, ID_OPT_TVVOLDN);
+    hBtnVolUp   = mk(L"BUTTON", L"+",     0, 273, 341, 34, 26, ID_OPT_TVVOLUP);
+    mk(L"STATIC", L"Canal:", 0, 320, 344, 45, 20, 0);
+    hBtnChDown = mk(L"BUTTON", L"\u2212", 0, 365, 341, 34, 26, ID_OPT_TVCHDN);
+    hBtnChUp   = mk(L"BUTTON", L"+",     0, 403, 341, 34, 26, ID_OPT_TVCHUP);
     RefreshTvMacList();
     mk(L"BUTTON", L"Quitar MAC", 0, 20, 346, 130, 28, ID_OPT_TVDEL);
     mk(L"BUTTON", L"Probar Encender (WOL)", 0, 158, 346, 165, 28, ID_OPT_TVTEST);
@@ -162,6 +180,24 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
         SendMessageW(hComboTvMethod, CB_SETCURSEL, optTvMethod, 0); RefreshTvMacList();
         if (hMainParent) InvalidateRect(hMainParent, NULL, FALSE);
       }
+    } else if (id == ID_OPT_TVSTATUS || id == ID_OPT_TVVOLUP || id == ID_OPT_TVVOLDN ||
+               id == ID_OPT_TVCHUP   || id == ID_OPT_TVCHDN) {
+      std::vector<wchar_t> b(128, 0);
+      GetWindowTextW(hEditTvName, b.data(), 127);
+      std::wstring ip = b.data();
+      if (ip.empty()) {
+        MessageBoxW(hwnd, L"Primero indica la IP de la TV.", L"TV", MB_OK | MB_ICONWARNING);
+        return 0;
+      }
+      optTvName = ip;
+      if (id == ID_OPT_TVVOLUP)      std::thread([ip]() { TvVolumeUpByAdb(ip);    }).detach();
+      else if (id == ID_OPT_TVVOLDN) std::thread([ip]() { TvVolumeDownByAdb(ip);  }).detach();
+      else if (id == ID_OPT_TVCHUP)  std::thread([ip]() { TvChannelUpByAdb(ip);   }).detach();
+      else if (id == ID_OPT_TVCHDN)  std::thread([ip]() { TvChannelDownByAdb(ip); }).detach();
+      else if (id == ID_OPT_TVSTATUS) {
+        if (hLblTvState) SetWindowTextW(hLblTvState, L"Consultando...");
+        std::thread([hwnd, ip]() { bool on = TvIsOnByAdb(ip); PostMessageW(hwnd, WM_TV_STATE_DONE, on ? 1 : 0, 0); }).detach();
+      }
     } else if (id == ID_OPT_TVOFF) {
       std::vector<wchar_t> b(128, 0);
       GetWindowTextW(hEditTvName, b.data(), 127);
@@ -204,6 +240,14 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     }
     return 0;
   }
+  case WM_TV_STATE_DONE: {
+    if (hLblTvState) {
+      bool on = (wParam == 1);
+      SetWindowTextW(hLblTvState, on ? L"ENCENDIDA" : L"APAGADA / SIN ADB");
+      InvalidateRect(hLblTvState, NULL, TRUE);
+    }
+    return 0;
+  }
   case WM_DRAWITEM: {
     LPDRAWITEMSTRUCT dis = (LPDRAWITEMSTRUCT)lParam;
     if (dis->CtlID == ID_OPT_TVCASTTEST || dis->CtlID == ID_OPT_TVCASTSTOP) {
@@ -226,7 +270,7 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     break;
   }
   case WM_CLOSE: DestroyWindow(hwnd); return 0;
-  case WM_DESTROY: hOptionsWnd = NULL; hChkStartup = hChkMin = hChkTray = hLblFont = hChkTvEn = hChkTvMaps = hChkSrvMode = hEditTvName = hEditTvPin = hComboTvMethod = hEditTvMac = hListTvMacs = hEditUpdRepo = hBtnCastTest = hBtnCastStop = NULL; g_tvTestActive = false; return 0;
+  case WM_DESTROY: hOptionsWnd = NULL; hChkStartup = hChkMin = hChkTray = hLblFont = hChkTvEn = hChkTvMaps = hChkSrvMode = hEditTvName = hEditTvPin = hComboTvMethod = hEditTvMac = hListTvMacs = hEditUpdRepo = hBtnCastTest = hBtnCastStop = hLblTvState = hBtnVolUp = hBtnVolDown = hBtnChUp = hBtnChDown = NULL; g_tvTestActive = false; return 0;
   }
   return DefWindowProcW(hwnd, msg, wParam, lParam);
 }
@@ -237,7 +281,7 @@ void RegisterOptionsClass(HINSTANCE hInst) {
 void OpenOptionsWindow(HWND parent) {
   hMainParent = parent; if (hOptionsWnd && IsWindow(hOptionsWnd)) { SetForegroundWindow(hOptionsWnd); return; }
   RegisterOptionsClass(GetModuleHandleW(NULL));
-  hOptionsWnd = CreateWindowExW(WS_EX_DLGMODALFRAME, L"OptionsClockClass", L"Opciones del Reloj", WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, 510, 610, parent, NULL, GetModuleHandleW(NULL), NULL);
+  hOptionsWnd = CreateWindowExW(WS_EX_DLGMODALFRAME, L"OptionsClockClass", L"Opciones del Reloj", WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, 510, 650, parent, NULL, GetModuleHandleW(NULL), NULL);
 }
 
 

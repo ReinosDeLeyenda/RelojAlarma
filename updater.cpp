@@ -184,7 +184,7 @@ void CheckGitHubUpdatesAsync(HWND parentWnd, bool silentIfUpToDate) {
     for (wchar_t c : rawRepo) {
       if (c > 32 && c != L'"' && c != L'\'') cleanRepo += c;
     }
-    size_t gp = cleanRepo.find(L"://github.com");
+    size_t gp = cleanRepo.find(L"github.com");
     if (gp != std::wstring::npos) cleanRepo = cleanRepo.substr(gp + 11);
     size_t rp = cleanRepo.find(L"/releases");
     if (rp != std::wstring::npos) cleanRepo = cleanRepo.substr(0, rp);
@@ -196,11 +196,11 @@ void CheckGitHubUpdatesAsync(HWND parentWnd, bool silentIfUpToDate) {
     std::wstring exeName = curExe.substr(curExe.find_last_of(L"\\/") + 1);
 
     std::wstring rawTag, remoteVer, dlUrl, notes;
-    std::wstring htmlUrl = L"https://://github.com" + cleanRepo + L"/releases";
+    std::wstring htmlUrl = L"https://github.com/" + cleanRepo + L"/releases";
     DWORD code = 0;
 
     // 1. Feed Atom (sin rate-limit de API)
-    std::wstring atomUrl = L"https://://github.com" + cleanRepo + L"/releases.atom";
+    std::wstring atomUrl = L"https://github.com/" + cleanRepo + L"/releases.atom";
     std::string atomXml;
     if (HttpsGetUrl(atomUrl, atomXml, code)) {
       std::string needle = "/" + ToU8Upd(cleanRepo) + "/releases/tag/";
@@ -214,14 +214,14 @@ void CheckGitHubUpdatesAsync(HWND parentWnd, bool silentIfUpToDate) {
           if (!remoteVer.empty() && (remoteVer.front() == L'v' || remoteVer.front() == L'V')) {
             remoteVer.erase(0, 1);
           }
-          htmlUrl = L"https://://github.com" + cleanRepo + L"/releases/tag/" + rawTag;
-          dlUrl = L"https://://github.com" + cleanRepo + L"/releases/download/" + rawTag + L"/" + exeName;
+          htmlUrl = L"https://github.com/" + cleanRepo + L"/releases/tag/" + rawTag;
+          dlUrl = L"https://github.com/" + cleanRepo + L"/releases/download/" + rawTag + L"/" + exeName;
         }
       }
     }
 
     // 2. Respaldo: API de GitHub Releases (URL corregida)
-    std::wstring apiUrl = L"https://api.://github.comrepos/" + cleanRepo + L"/releases/latest";
+    std::wstring apiUrl = L"https://api.github.com/repos/" + cleanRepo + L"/releases/latest";
     std::string json;
     if (HttpsGetUrl(apiUrl, json, code)) {
       std::wstring apiTag = ToWUpd(ExtractJsonStr(json, "tag_name"));

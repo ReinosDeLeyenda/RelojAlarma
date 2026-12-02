@@ -114,7 +114,7 @@ static void RunHttp() {
     }
   }).detach();
 }
-static std::string RunAdb(const std::wstring& adb, const std::wstring& args) {
+static std::string RunAdb(const std::wstring& adb, const std::wstring& args, DWORD timeoutMs = 1800) {
   std::wstring cmd = L"\"" + adb + L"\" " + args;
   std::vector<wchar_t> cb(cmd.begin(),cmd.end()); cb.push_back(0);
   SECURITY_ATTRIBUTES sa={sizeof(sa),0,TRUE}; HANDLE or_=0,ow=0;
@@ -125,7 +125,7 @@ static std::string RunAdb(const std::wstring& adb, const std::wstring& args) {
   PROCESS_INFORMATION pi={}; std::string out;
   if(CreateProcessW(0,cb.data(),0,0,TRUE,CREATE_NO_WINDOW,0,0,&si,&pi)){
     CloseHandle(ow);
-    if(WaitForSingleObject(pi.hProcess,1800)==WAIT_TIMEOUT) TerminateProcess(pi.hProcess,1);
+    if(WaitForSingleObject(pi.hProcess,timeoutMs)==WAIT_TIMEOUT) TerminateProcess(pi.hProcess,1);
     DWORD av=0; if(PeekNamedPipe(or_,0,0,0,&av,0)&&av>0){
       std::vector<char> bf(av+1,0); DWORD n=0;
       if(ReadFile(or_,bf.data(),av,&n,0)&&n>0) out.append(bf.data(),n);
@@ -201,8 +201,8 @@ static void SendToTvByMethod(const std::string& tvIp, int gen) {
   if (m == 3) {
     if (!hasAdb) return;
     std::wstring wIp = ToW(tvIp); g_lastIp = tvIp;
-    std::string cRes = RunAdb(adb, L"connect " + wIp + L":5555");
-    if (cRes.find("connected") == std::string::npos) { RunAdb(adb, L"kill-server"); cRes = RunAdb(adb, L"connect " + wIp + L":5555"); }
+    RunAdb(adb, L"start-server", 10000); std::string cRes = RunAdb(adb, L"connect " + wIp + L":5555", 6000);
+    if (cRes.find("connected") == std::string::npos) { RunAdb(adb, L"kill-server"); RunAdb(adb, L"start-server", 10000); cRes = RunAdb(adb, L"connect " + wIp + L":5555", 6000); }
     CastLog("[ADB] connect -> " + cRes);
     RunAdb(adb, L"-s " + wIp + L":5555 shell input keyevent KEYCODE_WAKEUP");
     std::wstring u = L"http://" + ToW(my) + L":18923/alarm.mp4?t=" + std::to_wstring(gen);
@@ -220,8 +220,8 @@ static void SendToTvByMethod(const std::string& tvIp, int gen) {
   }
   if ((m == 0 || m == 1) && hasAdb) {
     std::wstring wIp = ToW(tvIp); g_lastIp = tvIp;
-    std::string cRes = RunAdb(adb, L"connect " + wIp + L":5555");
-    if (cRes.find("connected") == std::string::npos) { RunAdb(adb, L"kill-server"); cRes = RunAdb(adb, L"connect " + wIp + L":5555"); }
+    RunAdb(adb, L"start-server", 10000); std::string cRes = RunAdb(adb, L"connect " + wIp + L":5555", 6000);
+    if (cRes.find("connected") == std::string::npos) { RunAdb(adb, L"kill-server"); RunAdb(adb, L"start-server", 10000); cRes = RunAdb(adb, L"connect " + wIp + L":5555", 6000); }
     CastLog("[ADB] connect -> " + cRes);
     RunAdb(adb, L"-s " + wIp + L":5555 shell input keyevent KEYCODE_WAKEUP");
     std::string pidBefore = RunAdb(adb, L"-s " + wIp + L":5555 shell pidof com.ionitech.airscreen");

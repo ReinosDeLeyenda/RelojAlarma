@@ -72,24 +72,41 @@ static bool HttpsGetUrl(const std::wstring& fullUrl, std::string& outData, DWORD
   std::vector<wchar_t> h(256, 0), p(2048, 0);
   uc.lpszHostName = h.data(); uc.dwHostNameLength = 255; uc.lpszUrlPath = p.data(); uc.dwUrlPathLength = 2047;
   if (!WinHttpCrackUrl(fullUrl.c_str(), 0, 0, &uc)) return false;
-  HINTERNET s = WinHttpOpen(L"RelojAlarma-Updater/1.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, 0, 0, 0);
+
+  HINTERNET s = WinHttpOpen(L"RelojAlarma-Updater/1.0", 4 /*AUTOMATIC_PROXY*/, 0, 0, 0);
+  if (!s) s = WinHttpOpen(L"RelojAlarma-Updater/1.0", 1 /*NO_PROXY*/, 0, 0, 0);
   if (!s) return false;
-  WinHttpSetTimeouts(s, 5000, 5000, 8000, 8000);
+
+  DWORD tls = 0x00000800 | 0x00002000; // TLS 1.2 + TLS 1.3
+  WinHttpSetOption(s, WINHTTP_OPTION_SECURE_PROTOCOLS, &tls, sizeof(tls));
+  DWORD redir = WINHTTP_OPTION_REDIRECT_POLICY_ALWAYS;
+  WinHttpSetOption(s, WINHTTP_OPTION_REDIRECT_POLICY, &redir, sizeof(redir));
+  WinHttpSetTimeouts(s, 6000, 6000, 10000, 15000);
+
   HINTERNET c = WinHttpConnect(s, h.data(), uc.nPort, 0); bool ok = false;
   if (c) {
     DWORD fl = (uc.nScheme == INTERNET_SCHEME_HTTPS) ? WINHTTP_FLAG_SECURE : 0;
     HINTERNET r = WinHttpOpenRequest(c, L"GET", p.data(), 0, 0, 0, fl);
     if (r) {
-      std::wstring hdr = L"Accept: application/vnd.github+json\r\n";
+      std::wstring hdr = L"Accept: application/vnd.github+json\r\nUser-Agent: RelojAlarma-Updater\r\n";
       if (WinHttpSendRequest(r, hdr.c_str(), (DWORD)hdr.size(), 0, 0, 0, 0) && WinHttpReceiveResponse(r, 0)) {
-        DWORD sz = sizeof(statusCode); WinHttpQueryHeaders(r, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, 0, &statusCode, &sz, 0);
-        DWORD av = 0; while (WinHttpQueryDataAvailable(r, &av) && av > 0) {
+        DWORD sz = sizeof(statusCode);
+        WinHttpQueryHeaders(r, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, 0, &statusCode, &sz, 0);
+        DWORD av = 0;
+        while (WinHttpQueryDataAvailable(r, &av) && av > 0) {
           std::vector<char> bf(av + 1, 0); DWORD rd = 0;
           if (WinHttpReadData(r, bf.data(), av, &rd) && rd > 0) outData.append(bf.data(), rd);
-        } ok = (statusCode >= 200 && statusCode < 300);
-      } WinHttpCloseHandle(r);
-    } WinHttpCloseHandle(c);
-  } WinHttpCloseHandle(s); return ok;
+        }
+        ok = (statusCode >= 200 && statusCode < 300);
+      } else {
+        statusCode = GetLastError();
+      }
+      WinHttpCloseHandle(r);
+    }
+    WinHttpCloseHandle(c);
+  }
+  WinHttpCloseHandle(s);
+  return ok;
 }
 void CheckGitHubUpdatesAsync(HWND parentWnd, bool silentIfUpToDate) {
   std::wstring repo = optGithubRepo;
@@ -141,5 +158,6 @@ void CheckGitHubUpdatesAsync(HWND parentWnd, bool silentIfUpToDate) {
     }
   }).detach();
 }
+
 
 

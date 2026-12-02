@@ -510,25 +510,34 @@ bool TvIsOnByAdb(const std::wstring& tvIp)
 {
     std::wstring adb = FindBinTool(L"adb.exe");
     if (adb.empty()) return false;
-    RunAdb(adb, L"connect " + tvIp + L":5555", 4000);
-    std::string st = RunAdb(adb, L"-s " + tvIp + L":5555 shell dumpsys power", 4000);
+    
+    // 1. Intentar conectar. Si falla, la TV está apagada o ADB desactivado.
+    std::string cRes = RunAdb(adb, L"connect " + tvIp + L":5555", 4000);
+    if (cRes.find("connected") == std::string::npos) {
+        // Si no dice "connected", consideramos que no está accesible
+        return false;
+    }
+
+    // 2. Consultar el estado de energía. Timeout más corto.
+    std::string st = RunAdb(adb, L"-s " + tvIp + L":5555 shell dumpsys power", 3000);
+    
+    // 3. Si no hay respuesta, la TV está en standby profundo o ADB se cayó
     if (st.empty()) return false;
-    // mWakefulness:
-    //   Awake          -> encendida
-    //   Asleep / Doze  -> standby
-    //   Dreaming       -> standby
-    if (st.find("mWakefulness=Awake") != std::string::npos) return true;
-    if (st.find("mWakefulness=Asleep") != std::string::npos) return false;
-    if (st.find("mWakefulness=Doze") != std::string::npos) return false;
-    if (st.find("mWakefulness=Dreaming") != std::string::npos) return false;
-    // Display Power:
-    //   state=OFF      -> apagada / standby
-    //   state=ON       -> encendida
-    //   state=DOZE     -> standby
-    if (st.find("Display Power: state=OFF") != std::string::npos) return false;
-    if (st.find("state=DOZE") != std::string::npos) return false;
-    if (st.find("Display Power: state=ON") != std::string::npos) return true;
-    return true;
+
+    // 4. Comprobar explícitamente si está despierta
+    bool isAwake = false;
+    if (st.find("mWakefulness=Awake") != std::string::npos) isAwake = true;
+    else if (st.find("Display Power: state=ON") != std::string::npos) isAwake = true;
+    
+    // Si encontramos Asleep, Doze, Dreaming u OFF, está apagada/standby
+    if (st.find("mWakefulness=Asleep") != std::string::npos) isAwake = false;
+    else if (st.find("mWakefulness=Doze") != std::string::npos) isAwake = false;
+    else if (st.find("mWakefulness=Dreaming") != std::string::npos) isAwake = false;
+    else if (st.find("Display Power: state=OFF") != std::string::npos) isAwake = false;
+    else if (st.find("state=DOZE") != std::string::npos) isAwake = false;
+
+    // Si no encontramos ninguna pista clara, asumimos apagada (más seguro)
+    return isAwake;
 }
 
 void TvVolumeUpByAdb(const std::wstring& tvIp)

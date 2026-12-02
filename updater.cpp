@@ -179,9 +179,12 @@ static bool HttpsGetUrl(const std::wstring& fullUrl, std::string& outData, DWORD
 void CheckGitHubUpdatesAsync(HWND parentWnd, bool silentIfUpToDate) {
   std::wstring repo = optGithubRepo;
   std::thread([parentWnd, silentIfUpToDate, repo]() {
-    std::wstring cleanRepo = repo;
-    size_t gp = cleanRepo.find(L"://://github.com");
-    if (gp != std::wstring::npos) cleanRepo = cleanRepo.substr(gp + 14);
+    std::wstring cleanRepo;
+    for (wchar_t c : repo) {
+      if (c > 32 && c != L'"' && c != L'\'') cleanRepo += c;
+    }
+    size_t gp = cleanRepo.find(L"://github.com");
+    if (gp != std::wstring::npos) cleanRepo = cleanRepo.substr(gp + 11);
     size_t rp = cleanRepo.find(L"/releases");
     if (rp != std::wstring::npos) cleanRepo = cleanRepo.substr(0, rp);
     while (!cleanRepo.empty() && cleanRepo.back() == L'/') cleanRepo.pop_back();
@@ -240,7 +243,7 @@ void CheckGitHubUpdatesAsync(HWND parentWnd, bool silentIfUpToDate) {
       }
     } else if (remoteVer.empty()) {
       if (!silentIfUpToDate) {
-        std::wstring err = L"No se pudo conectar con GitHub (" + cleanRepo + L").\nHTTP: " + std::to_wstring(code) +
+        std::wstring err = L"No se pudo conectar con GitHub (" + cleanRepo + L").\nURL: " + apiUrl + L"\nHTTP: " + std::to_wstring(code) +
                            L"\n\nComprueba que el repositorio existe y tiene al menos un Release publicado.";
         MessageBoxW(IsWindow(parentWnd) ? parentWnd : NULL, err.c_str(), L"Buscador de Actualizaciones", MB_OK | MB_ICONWARNING);
       }

@@ -146,7 +146,15 @@ static void RunHttp() {
     SOCKET s=socket(AF_INET,SOCK_STREAM,IPPROTO_TCP); int opt=1;
     setsockopt(s,SOL_SOCKET,SO_REUSEADDR,(char*)&opt,sizeof(opt));
     sockaddr_in a={AF_INET,htons(18923)}; a.sin_addr.s_addr=INADDR_ANY;
-    if(bind(s,(sockaddr*)&a,sizeof(a))!=0 || listen(s,16)!=0) return;
+    CastLog("[HTTPDBG] RunHttp ENTER");
+
+if(bind(s,(sockaddr*)&a,sizeof(a))!=0 || listen(s,16)!=0)
+{
+  CastLog("[HTTPDBG] bind/listen FAILED");
+  return;
+}
+
+CastLog("[HTTPDBG] bind/listen OK");
     while(true){
       SOCKET c=accept(s,0,0); if(c==INVALID_SOCKET) continue;
       std::thread([c](){
@@ -374,7 +382,7 @@ static void SendToTvByMethod(const std::string& tvIp, int gen) {
   }
 }
 void StartDlnaCast(int idx, const std::wstring& txt, const std::wstring& tgt) { g_alarmBanner = (idx >= 0 && idx < (int)alarms.size() && alarms.at(idx).type == 1) ? txt : std::wstring();
-  int gen = ++g_castGen; CastLog("=== [BUILD v2.5 - LEANBACK] Nueva ejecucion (metodo=" + std::to_string(optTvMethod) + ") ==="); RunHttp(); std::string tf = ToU8(tgt); if(tf.empty()) return;
+  int gen = ++g_castGen; CastLog("=== [BUILD v2.5 - LEANBACK DEBUGHTTP 20261202-A] Nueva ejecucion (metodo=" + std::to_string(optTvMethod) + ") ==="); RunHttp(); std::string tf = ToU8(tgt); if(tf.empty()) return;
   std::thread([idx, txt, tf, gen]() {
     std::wstring dir = ExeDir();
   CastLog("[ADBDBG] ExeDir = " + ToU8(dir)); std::wstring jpgPath = dir + L"alarm_frame.jpg";
@@ -423,7 +431,7 @@ void StartDlnaCast(int idx, const std::wstring& txt, const std::wstring& tgt) { 
   }).detach();
 }
 void CastCustomImageToTv(const std::wstring& imgPath, const std::wstring&, const std::wstring& tgt) {
-  int gen = ++g_castGen; CastLog("=== [BUILD v2.5 - LEANBACK] Nueva ejecucion (metodo=" + std::to_string(optTvMethod) + ") ==="); RunHttp(); std::string tf = ToU8(tgt); if(tf.empty()) return;
+  int gen = ++g_castGen; CastLog("=== [BUILD v2.5 - LEANBACK DEBUGHTTP 20261202-A] Nueva ejecucion (metodo=" + std::to_string(optTvMethod) + ") ==="); RunHttp(); std::string tf = ToU8(tgt); if(tf.empty()) return;
   std::wstring banner = g_alarmBanner; std::thread([imgPath, tf, gen, banner]() {
     std::wstring dir = ExeDir();
   CastLog("[ADBDBG] ExeDir = " + ToU8(dir)); std::wstring jpgPath = dir + L"alarm_frame.jpg";
@@ -470,4 +478,8 @@ void StopDlnaCast() { g_alarmBanner.clear();
   // Volver a la entrada de television (TDT) dejando AirScreen activo en segundo plano
   RunAdb(adb, L"-s " + wIp + L":5555 shell input keyevent 170");
 }
+
+
+
+
 

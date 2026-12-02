@@ -4,11 +4,28 @@
 #include "pharmacy_finder.h"
 #include "options_window.h"
 #include <shellapi.h>
+
+
+static void BootLog(const char* msg)
+{
+    std::ofstream("startup.log", std::ios::app)
+        << msg << std::endl;
+}
+
 #pragma comment(lib, "shell32.lib")
 #include "group_editor.h"
 #include "map_viewer.h"
 #include <windows.h>
+#include <fstream>
 #include <gdiplus.h>
+
+
+static void BootLog(const char* msg)
+{
+    std::ofstream("startup.log", std::ios::app)
+        << msg << std::endl;
+}
+
 #pragma comment(lib, "gdiplus.lib")
 #include <commdlg.h>
 #include <string>
@@ -16,6 +33,14 @@
 #include <algorithm>
 #include "alarm_manager.h"
 #include "audio_ui.h"
+
+
+static void BootLog(const char* msg)
+{
+    std::ofstream("startup.log", std::ios::app)
+        << msg << std::endl;
+}
+
 
 #pragma comment(lib, "user32.lib")
 #pragma comment(lib, "comdlg32.lib")
@@ -91,6 +116,8 @@ HWND hBtnManage, hBtnPharm, hBtnOptions, hBtnStopBig, hBtnRouteBig;
 #define ID_BTN_PHARM    109
 
 static void ShowEmbeddedCitaMapOnMain(HWND hwnd, int alarmIdx) {
+    BootLog("1 - main entered");
+
     if (alarmIdx < 0 || alarmIdx >= (int)alarms.size()) return;
     const auto& a = alarms[ alarmIdx ];
     if (a.type != 1 || a.destination.empty()) {
@@ -676,6 +703,10 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
 }
 
 int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow) {
+    BootLog("1 - main entered");
+
+    BootLog("1 - WinMain entered");
+
     HANDLE hSingleMutex = CreateMutexW(NULL, TRUE, L"Local\\RelojAlarmaDigital_SingleInstance_Mutex");
     if (hSingleMutex && GetLastError() == ERROR_ALREADY_EXISTS) {
         HWND hExisting = FindWindowW(L"DigitalClockWindowClass", NULL);
@@ -729,6 +760,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow) {
 
     return 0;
 }
+
 
 
 

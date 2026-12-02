@@ -150,7 +150,16 @@ static void RunHttp() {
     while(true){
       SOCKET c=accept(s,0,0); if(c==INVALID_SOCKET) continue;
       std::thread([c](){
-        std::vector<char> b(4096,0); int r=recv(c,b.data(),4095,0);
+        std::vector<char> b(4096,0);
+
+CastLog("[HTTP] conexion aceptada");
+
+int r=recv(c,b.data(),4095,0);
+
+CastLog(
+    "[HTTP] recv=" +
+    std::to_string(r)
+);
         if(r>0){
           std::string req(b.data(),r);
 
@@ -461,3 +470,4 @@ void StopDlnaCast() { g_alarmBanner.clear();
   // Volver a la entrada de television (TDT) dejando AirScreen activo en segundo plano
   RunAdb(adb, L"-s " + wIp + L":5555 shell input keyevent 170");
 }
+

@@ -28,12 +28,39 @@ static std::atomic<int> g_castGen{0};
 static std::wstring ExeDir() { wchar_t b[MAX_PATH]=L""; GetModuleFileNameW(0,b,MAX_PATH); std::wstring p(b); size_t i=p.find_last_of(L"\\/"); return (i!=std::wstring::npos)?p.substr(0,i+1):L""; }
 static std::wstring FindBinTool(const wchar_t* exeName) {
   std::wstring dir = ExeDir();
+
+  CastLog("[ADBDBG] Buscando herramienta");
+  CastLog("[ADBDBG] ExeDir=" + ToU8(dir));
+
   std::wstring inBin = dir + L"bin\\" + exeName;
-  if (GetFileAttributesW(inBin.c_str()) != INVALID_FILE_ATTRIBUTES) return inBin;
+  CastLog("[ADBDBG] Probe bin=" + ToU8(inBin));
+
+  DWORD a1 = GetFileAttributesW(inBin.c_str());
+  CastLog(std::string("[ADBDBG] bin exists=") + ((a1 != INVALID_FILE_ATTRIBUTES) ? "YES" : "NO"));
+
+  if (a1 != INVALID_FILE_ATTRIBUTES) {
+    CastLog("[ADBDBG] Encontrado en bin");
+    return inBin;
+  }
+
   std::wstring inRoot = dir + exeName;
-  if (GetFileAttributesW(inRoot.c_str()) != INVALID_FILE_ATTRIBUTES) return inRoot;
+  CastLog("[ADBDBG] Probe root=" + ToU8(inRoot));
+
+  DWORD a2 = GetFileAttributesW(inRoot.c_str());
+  CastLog(std::string("[ADBDBG] root exists=") + ((a2 != INVALID_FILE_ATTRIBUTES) ? "YES" : "NO"));
+
+  if (a2 != INVALID_FILE_ATTRIBUTES) {
+    CastLog("[ADBDBG] Encontrado en root");
+    return inRoot;
+  }
+
   wchar_t pBuf[MAX_PATH] = L"";
-  if (SearchPathW(NULL, exeName, NULL, MAX_PATH, pBuf, NULL) > 0) return pBuf;
+  if (SearchPathW(NULL, exeName, NULL, MAX_PATH, pBuf, NULL) > 0) {
+    CastLog("[ADBDBG] Encontrado en PATH=" + ToU8(pBuf));
+    return pBuf;
+  }
+
+  CastLog("[ADBDBG] NO ENCONTRADO");
   return L"";
 }
 static std::string ToU8(const std::wstring& w) { if (w.empty()) return ""; int n=WideCharToMultiByte(CP_UTF8,0,w.c_str(),-1,0,0,0,0); std::vector<char> b(n,0); WideCharToMultiByte(CP_UTF8,0,w.c_str(),-1,b.data(),n,0,0); return std::string(b.data()); }
@@ -320,6 +347,7 @@ void StopDlnaCast() {
   // Volver a la entrada de television (TDT) dejando AirScreen activo en segundo plano
   RunAdb(adb, L"-s " + wIp + L":5555 shell input keyevent 170");
 }
+
 
 
 

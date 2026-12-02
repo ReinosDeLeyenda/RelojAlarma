@@ -30,6 +30,7 @@
 #define ID_OPT_TVCASTSTOP 821
 #define ID_OPT_UPDCHECK   822
 #define ID_OPT_UPDREPO    823
+#define ID_OPT_TVOFF      824
 #define WM_TV_SCAN_DONE  (WM_USER + 77)
 bool optStartMinimized = false;
 bool optMinimizeToTray = true;
@@ -107,12 +108,13 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     mk(L"BUTTON", L"Buscar SmartTVs", 0, 331, 346, 144, 28, ID_OPT_TVSCAN);
     hBtnCastTest = mk(L"BUTTON", L"Probar Enviar a TV", BS_OWNERDRAW, 20, 382, 220, 28, ID_OPT_TVCASTTEST);
     hBtnCastStop = mk(L"BUTTON", L"Detener Prueba TV", BS_OWNERDRAW, 255, 382, 220, 28, ID_OPT_TVCASTSTOP);
-    mk(L"BUTTON", L"Exportar JSON...", 0, 20, 418, 220, 28, ID_OPT_EXPORT);
-    mk(L"BUTTON", L"Importar JSON...", 0, 255, 418, 220, 28, ID_OPT_IMPORT);
-    mk(L"STATIC", (L"v" + GetCurrentExeVersion() + L" GitHub:").c_str(), 0, 20, 458, 110, 22, 0);
-    hEditUpdRepo = mk(L"EDIT", optGithubRepo.c_str(), WS_BORDER|ES_AUTOHSCROLL, 134, 455, 205, 24, ID_OPT_UPDREPO);
-    mk(L"BUTTON", L"\u21BB Buscar", 0, 347, 454, 128, 26, ID_OPT_UPDCHECK);
-    mk(L"BUTTON", L"Guardar Opciones", BS_DEFPUSHBUTTON, 155, 492, 185, 32, ID_OPT_SAVE);
+    mk(L"BUTTON", L"Apagar TV (ADB)", 0, 20, 418, 455, 28, ID_OPT_TVOFF);
+    mk(L"BUTTON", L"Exportar JSON...", 0, 20, 454, 220, 28, ID_OPT_EXPORT);
+    mk(L"BUTTON", L"Importar JSON...", 0, 255, 454, 220, 28, ID_OPT_IMPORT);
+    mk(L"STATIC", (L"v" + GetCurrentExeVersion() + L" GitHub:").c_str(), 0, 20, 494, 110, 22, 0);
+    hEditUpdRepo = mk(L"EDIT", optGithubRepo.c_str(), WS_BORDER|ES_AUTOHSCROLL, 134, 491, 205, 24, ID_OPT_UPDREPO);
+    mk(L"BUTTON", L"\u21BB Buscar", 0, 347, 490, 128, 26, ID_OPT_UPDCHECK);
+    mk(L"BUTTON", L"Guardar Opciones", BS_DEFPUSHBUTTON, 155, 528, 185, 32, ID_OPT_SAVE);
     return 0;
   }
   case WM_COMMAND: {
@@ -223,7 +225,7 @@ void RegisterOptionsClass(HINSTANCE hInst) {
 void OpenOptionsWindow(HWND parent) {
   hMainParent = parent; if (hOptionsWnd && IsWindow(hOptionsWnd)) { SetForegroundWindow(hOptionsWnd); return; }
   RegisterOptionsClass(GetModuleHandleW(NULL));
-  hOptionsWnd = CreateWindowExW(WS_EX_DLGMODALFRAME, L"OptionsClockClass", L"Opciones del Reloj", WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, 510, 574, parent, NULL, GetModuleHandleW(NULL), NULL);
+  hOptionsWnd = CreateWindowExW(WS_EX_DLGMODALFRAME, L"OptionsClockClass", L"Opciones del Reloj", WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, 510, 610, parent, NULL, GetModuleHandleW(NULL), NULL);
 }
 
 

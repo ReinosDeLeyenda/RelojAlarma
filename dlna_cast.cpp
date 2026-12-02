@@ -74,6 +74,10 @@ static std::string Low(std::string s) { for (auto& c : s) c=(char)tolower((unsig
 static void CastLog(const std::string& msg) { if (!optDebugLogs) return; std::lock_guard<std::mutex> lk(g_logMtx); SYSTEMTIME st; GetLocalTime(&st); std::vector<wchar_t> ts(64,0); swprintf(ts.data(),64,L"[%04d-%02d-%02d %02d:%02d:%02d.%03d] ",st.wYear,st.wMonth,st.wDay,st.wHour,st.wMinute,st.wSecond,st.wMilliseconds); FILE* fp=nullptr; if(_wfopen_s(&fp,(ExeDir()+L"startup.log").c_str(),L"a, ccs=UTF-8")==0 && fp){ fwprintf(fp,L"%s[v%s] %s\n",ts.data(), GetCurrentExeVersion().c_str(), ToW(msg).c_str()); fclose(fp); } }
 static std::string LocalIp(const std::string& dst) { SOCKET s=socket(AF_INET,SOCK_DGRAM,0); sockaddr_in d={AF_INET,htons(5555)}; d.sin_addr.s_addr=inet_addr(dst.c_str()); if(connect(s,(sockaddr*)&d,sizeof(d))!=0){closesocket(s);return "";} sockaddr_in l={}; int ln=sizeof(l); getsockname(s,(sockaddr*)&l,&ln); closesocket(s); return inet_ntoa(l.sin_addr); }
 static void SendBinHttp(SOCKET c, const std::string& req, const std::vector<char>& dat, const std::string& mime) {
+  // Timeout de 5 segundos para send/recv (evita CLOSE_WAIT eterno)
+  DWORD timeoutMs = 5000;
+  setsockopt(c, SOL_SOCKET, SO_SNDTIMEO, (const char*)&timeoutMs, sizeof(timeoutMs));
+  setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, (const char*)&timeoutMs, sizeof(timeoutMs));
   if (dat.empty()) { CastLog("[HTTP] contenido vacio, respondo 404"); std::string e404 = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"; send(c,e404.c_str(),(int)e404.size(),0); return; } std::string low = Low(req); bool isHead = (req.rfind("HEAD ",0)==0);
   size_t total=dat.size(), start=0, end=total-1; bool hasRange=false; size_t rp=low.find("range: bytes=");
   if(rp!=std::string::npos){ hasRange=true; rp+=13; size_t dash=low.find("-",rp); if(dash!=std::string::npos){ start=(size_t)_atoi64(low.substr(rp,dash-rp).c_str()); size_t eol=low.find("\r\n",dash); std::string es=low.substr(dash+1,(eol==std::string::npos?low.size():eol)-(dash+1)); if(!es.empty()) end=(size_t)_atoi64(es.c_str()); if(end>=total) end=total-1; } }
@@ -118,6 +122,7 @@ if(!isHead && len>0)
     }
 
     totalSent += (size_t)sent;
+    CastLog("[HTTP] Enviados " + std::to_string(totalSent) + "/" + std::to_string(len) + " bytes");
   }
     shutdown(c, SD_SEND);
 

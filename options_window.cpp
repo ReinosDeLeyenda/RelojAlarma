@@ -97,8 +97,8 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     SendMessageW(hChkDebug, BM_SETCHECK, optDebugLogs ? BST_CHECKED : BST_UNCHECKED, 0);
 
     hChkDebug = mk(L"BUTTON", L"Guardar Debug Logs", BS_AUTOCHECKBOX, 20, 106, 200, 22, ID_OPT_DEBUG);
-    hLblFont = mk(L"STATIC", (L"Fuente: " + currentFontName).c_str(), 0, 230, 106, 70, 22, 0);
-    mk(L"BUTTON", L"Fuente...", 0, 20, 130, 280, 26, ID_OPT_FONT);
+    hLblFont = mk(L"STATIC", (L"Fuente: " + currentFontName).c_str(), 0, 20, 134, 150, 22, 0);
+    mk(L"BUTTON", L"Fuente...", 0, 175, 132, 125, 26, ID_OPT_FONT);
 
     hChkTvEn   = mk(L"BUTTON", L"Encender TVs (Wake-on-LAN) y enviar alarmas", BS_AUTOCHECKBOX, 20, 172, 280, 22, ID_OPT_TVEN);
     hChkTvMaps = mk(L"BUTTON", L"Enviar mapas (Rutas/Farmacias)", BS_AUTOCHECKBOX, 20, 200, 280, 22, ID_OPT_TVMAPS);
@@ -113,8 +113,8 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     mk(L"STATIC", L"", SS_ETCHEDHORZ, 20, 326, 280, 1, 0);
 
     mk(L"STATIC", (L"v" + GetCurrentExeVersion() + L" GitHub:").c_str(), 0, 20, 330, 280, 22, 0);
-    hEditUpdRepo = mk(L"EDIT", optGithubRepo.c_str(), WS_BORDER|ES_AUTOHSCROLL, 20, 352, 280, 24, ID_OPT_UPDREPO);
-    mk(L"BUTTON", L"\u21BB Buscar", 0, 20, 372, 280, 28, ID_OPT_UPDCHECK);
+    mk(L"STATIC", optGithubRepo.c_str(), SS_LEFT, 20, 354, 280, 20, 0);
+    mk(L"BUTTON", L"\u21BB Buscar", 0, 20, 387, 280, 28, ID_OPT_UPDCHECK);
 
     // ==================== COLUMNA DERECHA (x=320..700) ====================
     mk(L"STATIC", L"IP / TV:", 0, 320, 14, 50, 20, 0);
@@ -160,7 +160,7 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     mk(L"BUTTON", L"Apagar TV (ADB)", 0, 495, 282, 165, 28, ID_OPT_TVOFF);
 
     // ==================== PIE: Guardar centrado ====================
-    mk(L"BUTTON", L"Guardar Opciones", BS_DEFPUSHBUTTON, 320, 420, 340, 32, ID_OPT_SAVE);
+    mk(L"BUTTON", L"Guardar Opciones", BS_DEFPUSHBUTTON, 320, 387, 340, 28, ID_OPT_SAVE);
 
     // Consulta inicial del estado de la TV
     if (!optTvName.empty()) {
@@ -317,5 +317,5 @@ void RegisterOptionsClass(HINSTANCE hInst) {
 void OpenOptionsWindow(HWND parent) {
   hMainParent = parent; if (hOptionsWnd && IsWindow(hOptionsWnd)) { SetForegroundWindow(hOptionsWnd); return; }
   RegisterOptionsClass(GetModuleHandleW(NULL));
-  hOptionsWnd = CreateWindowExW(WS_EX_DLGMODALFRAME, L"OptionsClockClass", L"Opciones del Reloj", WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, 680, 470, parent, NULL, GetModuleHandleW(NULL), NULL);
+  hOptionsWnd = CreateWindowExW(WS_EX_DLGMODALFRAME, L"OptionsClockClass", L"Opciones del Reloj", WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, 680, 480, parent, NULL, GetModuleHandleW(NULL), NULL);
 }

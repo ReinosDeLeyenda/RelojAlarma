@@ -80,7 +80,65 @@ static void SendBinHttp(SOCKET c, const std::string& req, const std::vector<char
   std::string h = (hasRange ? "HTTP/1.1 206 Partial Content\r\n" : "HTTP/1.1 200 OK\r\n") + std::string("Content-Type: ") + mime + "\r\nAccept-Ranges: bytes\r\n";
   if(hasRange) h += "Content-Range: bytes " + std::to_string(start) + "-" + std::to_string(end) + "/" + std::to_string(total) + "\r\n";
   h += "Content-Length: " + std::to_string(len) + "\r\nConnection: close\r\n\r\n";
-  send(c,h.c_str(),(int)h.size(),0); if(!isHead && len>0) send(c,dat.data()+start,(int)len,0);
+  send(c,h.c_str(),(int)h.size(),0);
+
+CastLog(
+  "[HTTP] RANGE start=" +
+  std::to_string(start) +
+  " end=" +
+  std::to_string(end) +
+  " len=" +
+  std::to_string(len)
+);
+
+if(!isHead && len>0)
+{
+  auto t0 = std::chrono::steady_clock::now();
+
+  size_t totalSent = 0;
+
+  while(totalSent < len)
+  {
+    int chunk = (int)std::min<size_t>(
+      65536,
+      len - totalSent
+    );
+
+    int sent = send(
+      c,
+      dat.data() + start + totalSent,
+      chunk,
+      0
+    );
+
+    if(sent <= 0)
+    {
+      CastLog(
+        "[HTTP] SEND FAILED sent=" +
+        std::to_string(sent) +
+        " totalSent=" +
+        std::to_string(totalSent)
+      );
+      break;
+    }
+
+    totalSent += (size_t)sent;
+  }
+
+  auto ms =
+    std::chrono::duration_cast<std::chrono::milliseconds>(
+      std::chrono::steady_clock::now() - t0
+    ).count();
+
+  CastLog(
+    "[HTTP] COMPLETE totalSent=" +
+    std::to_string(totalSent) +
+    " expected=" +
+    std::to_string(len) +
+    " timeMs=" +
+    std::to_string(ms)
+  );
+}
 }
 static void RunHttp() {
   if (g_srv) return; g_srv = true;
@@ -94,7 +152,13 @@ static void RunHttp() {
       std::thread([c](){
         std::vector<char> b(4096,0); int r=recv(c,b.data(),4095,0);
         if(r>0){
-          std::string req(b.data(),r); CastLog("[HTTP] " + req.substr(0, req.find("\r\n")));
+          std::string req(b.data(),r);
+
+CastLog("[HTTP] REQUEST BEGIN");
+CastLog(req);
+CastLog("[HTTP] REQUEST END");
+
+CastLog("[HTTP] " + req.substr(0, req.find("\r\n")));
           std::vector<char> jpg, mp4, mp3;
           { std::lock_guard<std::mutex> lk(g_mtx); jpg=g_jpgBytes; mp4=g_mp4Bytes; mp3=g_mp3Bytes; }
           if(req.find("/alarm.mp3")!=std::string::npos){ CastLog("[HTTP] Sirviendo alarm.mp3 a TV"); SendBinHttp(c,req,mp3,"audio/mpeg"); } else if(req.find("/alarm.mp4")!=std::string::npos){ CastLog("[HTTP] Sirviendo alarm.mp4 a TV"); SendBinHttp(c,req,mp4,"video/mp4"); }

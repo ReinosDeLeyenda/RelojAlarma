@@ -6,3 +6,5 @@ void StopDlnaCast();
 void CastCustomImageToTv(const std::wstring& imgPath, const std::wstring& titleText, const std::wstring& target);
 int GetAdbWarnState();
 void CheckAdbAuthAsync();
+
+void TvStandbyByAdb(const std::wstring& tvIp);

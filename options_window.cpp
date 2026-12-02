@@ -4,6 +4,7 @@
 #include "audio_ui.h"
 #include "config_json.h"
 #include "tv_cast.h"
+#include "dlna_cast.h"
 #include <commdlg.h>
 #include <cstdio>
 #pragma comment(lib, "comdlg32.lib")
@@ -161,6 +162,17 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
         SendMessageW(hComboTvMethod, CB_SETCURSEL, optTvMethod, 0); RefreshTvMacList();
         if (hMainParent) InvalidateRect(hMainParent, NULL, FALSE);
       }
+    } else if (id == ID_OPT_TVOFF) {
+      std::vector<wchar_t> b(128, 0);
+      GetWindowTextW(hEditTvName, b.data(), 127);
+      std::wstring ip = b.data();
+      if (ip.empty()) {
+        MessageBoxW(hwnd, L"Primero indica la IP de la TV.", L"Apagar TV", MB_OK | MB_ICONWARNING);
+        return 0;
+      }
+      optTvName = ip;
+      std::thread([ip]() { TvStandbyByAdb(ip); }).detach();
+      MessageBoxW(hwnd, L"Comando de apagado (standby) enviado por ADB.", L"Apagar TV (ADB)", MB_OK | MB_ICONINFORMATION);
     } else if (id == ID_OPT_SAVE) {
       SetAutoStartEnabled(SendMessageW(hChkStartup, BM_GETCHECK, 0, 0) == BST_CHECKED);
       optStartMinimized = (SendMessageW(hChkMin, BM_GETCHECK, 0, 0) == BST_CHECKED);

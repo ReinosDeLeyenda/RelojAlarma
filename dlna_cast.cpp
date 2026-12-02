@@ -482,15 +482,11 @@ void CastCustomImageToTv(const std::wstring& imgPath, const std::wstring&, const
 
 void TvStandbyByAdb(const std::wstring& tvIp)
 {
-    std::wstring adb = ExeDir() + L"bin\\adb.exe";
-
+    std::wstring adb = FindBinTool(L"adb.exe");
+    if (adb.empty()) { CastLog("[ADB] adb.exe NO ENCONTRADO para Standby"); return; }
     CastLog("[ADB] TV Standby -> " + ToU8(tvIp));
-
-    RunAdb(
-        adb,
-        L"-s " + tvIp + L":5555 shell input keyevent 223",
-        5000
-    );
+    RunAdb(adb, L"connect " + tvIp + L":5555", 6000);
+    RunAdb(adb, L"-s " + tvIp + L":5555 shell input keyevent 223", 5000);
 }
 void StopDlnaCast() { g_alarmBanner.clear();
   ++g_castGen;

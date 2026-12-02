@@ -1,6 +1,8 @@
 ﻿#include "version.h"
 #pragma comment(lib, "version.lib")
 #include "updater.h"
+extern bool optDebugLogs;
+#include "options_window.h"
 #include <winhttp.h>
 #include <shellapi.h>
 #include <thread>

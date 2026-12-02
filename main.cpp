@@ -1,4 +1,4 @@
-﻿#include "updater.h"
+#include "updater.h"
 #include "version.h"
 #include "tv_cast.h"
 #include "dlna_cast.h"
@@ -43,6 +43,7 @@ static void BootLog(const char* msg)
         MultiByteToWideChar(CP_UTF8, 0, msg, -1, wbuf.data(), len);
         BootLog(wbuf.data());
     }
+}
 #pragma comment(lib, "user32.lib")
 #pragma comment(lib, "comdlg32.lib")
 

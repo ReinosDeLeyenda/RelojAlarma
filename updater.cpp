@@ -189,6 +189,7 @@ void CheckGitHubUpdatesAsync(HWND parentWnd, bool silentIfUpToDate) {
     size_t rp = cleanRepo.find(L"/releases");
     if (rp != std::wstring::npos) cleanRepo = cleanRepo.substr(0, rp);
     while (!cleanRepo.empty() && cleanRepo.back() == L'/') cleanRepo.pop_back();
+    if (cleanRepo.empty()) cleanRepo = L"ReinosDeLeyenda/RelojAlarma";
 
     wchar_t exePath[MAX_PATH] = L"";
     GetModuleFileNameW(NULL, exePath, MAX_PATH);

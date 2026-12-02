@@ -79,6 +79,7 @@ void SaveAllToJsonFile(const std::wstring& customPath) {
     f << "  \"homeAddress\": " << JsonEscape(homeAddress) << ",\n";
     f << "  \"options\": {\n";
     f << "    \"startMinimized\": " << (optStartMinimized ? "true" : "false") << ",\n";
+    f << "    \"debugLogs\": " << (optDebugLogs ? "true" : "false") << ",\n";
     f << "    \"minimizeToTray\": " << (optMinimizeToTray ? "true" : "false") << ",\n";
     f << "    \"fontName\": " << JsonEscape(currentFontName) << ",\n";
     f << "    \"tvEnabled\": " << (optTvEnabled ? "true" : "false") << ",\n"; f << "    \"tvCastMaps\": " << (optTvCastMaps ? "true" : "false") << ",\n"; f << "    \"serverMode\": " << (optServerMode ? "true" : "false") << ",\n"; f << "    \"tvMethod\": " << optTvMethod << ",\n";
@@ -306,6 +307,7 @@ bool LoadAllFromJsonFile(const std::wstring& customPath) {
                     SkipWs(s, i);
                     if (i < s.size() && s[ i ] == ':') i++;
                     if (ok == L"startMinimized") optStartMinimized = ParseJsonBool(s, i, false);
+      if (s.compare(i, 12, "\"debugLogs\": ") == 0) { i += 12; optDebugLogs = ParseJsonBool(s, i, false); }
                     else if (ok == L"minimizeToTray") optMinimizeToTray = ParseJsonBool(s, i, true);
                     else if (ok == L"fontName") currentFontName = ParseJsonString(s, i);
                     else if (ok == L"tvEnabled") optTvEnabled = ParseJsonBool(s, i, false); else if (ok == L"tvCastMaps") optTvCastMaps = ParseJsonBool(s, i, true); else if (ok == L"serverMode") optServerMode = ParseJsonBool(s, i, false);

@@ -305,7 +305,7 @@ void OpenPharmacyConfigWindow(HWND parent) {
     if (!hPharmCfgWnd) {
         hPharmCfgWnd = CreateWindowExW(WS_EX_DLGMODALFRAME, L"PharmacyConfigWndClass", L"Configurar Farmacias y Colegios",
             WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_VISIBLE,
-            CW_USEDEFAULT, CW_USEDEFAULT, 475, 225, hMainWnd, NULL, GetModuleHandle(NULL), NULL);
+            CW_USEDEFAULT, CW_USEDEFAULT, 475, 225, parent, NULL, GetModuleHandle(NULL), NULL);
         ShowWindow(hPharmCfgWnd, SW_SHOW);
         UpdateWindow(hPharmCfgWnd);
     } else {

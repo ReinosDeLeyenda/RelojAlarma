@@ -41,6 +41,7 @@
 
 #define WM_TV_SCAN_DONE  (WM_USER + 77)
 bool optStartMinimized = false;
+bool optDebugLogs = false;
 bool optMinimizeToTray = true;
 static HWND hOptionsWnd = NULL, hMainParent = NULL;
 static HWND hChkStartup = NULL, hChkMin = NULL, hChkTray = NULL, hLblFont = NULL;
@@ -91,9 +92,11 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     SendMessageW(hChkStartup, BM_SETCHECK, IsAutoStartEnabled() ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(hChkMin, BM_SETCHECK, optStartMinimized ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(hChkTray, BM_SETCHECK, optMinimizeToTray ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(hChkDebug, BM_SETCHECK, optDebugLogs ? BST_CHECKED : BST_UNCHECKED, 0);
 
-    hLblFont = mk(L"STATIC", (L"Fuente del reloj: " + currentFontName).c_str(), 0, 20, 106, 280, 22, 0);
-    mk(L"BUTTON", L"Cambiar Fuente...", 0, 20, 130, 150, 26, ID_OPT_FONT);
+    hChkDebug = mk(L"BUTTON", L"Guardar Debug Logs", BS_AUTOCHECKBOX, 20, 106, 200, 22, ID_OPT_DEBUG);
+    hLblFont = mk(L"STATIC", (L"Fuente: " + currentFontName).c_str(), 0, 230, 106, 70, 22, 0);
+    mk(L"BUTTON", L"Fuente...", 0, 20, 130, 280, 26, ID_OPT_FONT);
 
     hChkTvEn   = mk(L"BUTTON", L"Encender TVs (Wake-on-LAN) y enviar alarmas", BS_AUTOCHECKBOX, 20, 172, 280, 22, ID_OPT_TVEN);
     hChkTvMaps = mk(L"BUTTON", L"Enviar mapas (Rutas/Farmacias)", BS_AUTOCHECKBOX, 20, 200, 280, 22, ID_OPT_TVMAPS);
@@ -155,7 +158,7 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     mk(L"BUTTON", L"Apagar TV (ADB)", 0, 495, 282, 165, 28, ID_OPT_TVOFF);
 
     // ==================== PIE: Guardar centrado ====================
-    mk(L"BUTTON", L"Guardar Opciones", BS_DEFPUSHBUTTON, 320, 405, 340, 32, ID_OPT_SAVE);
+    mk(L"BUTTON", L"Guardar Opciones", BS_DEFPUSHBUTTON, 320, 420, 340, 32, ID_OPT_SAVE);
 
     // Consulta inicial del estado de la TV
     if (!optTvName.empty()) {
@@ -246,6 +249,7 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
       optTvEnabled = (SendMessageW(hChkTvEn, BM_GETCHECK, 0, 0) == BST_CHECKED);
       optTvCastMaps = (SendMessageW(hChkTvMaps, BM_GETCHECK, 0, 0) == BST_CHECKED);
       optServerMode = (SendMessageW(hChkSrvMode, BM_GETCHECK, 0, 0) == BST_CHECKED);
+      optDebugLogs = (SendMessageW(hChkDebug, BM_GETCHECK, 0, 0) == BST_CHECKED);
       std::vector<wchar_t> bn(128, 0), bp(32, 0); GetWindowTextW(hEditTvName, bn.data(), 127); GetWindowTextW(hEditTvPin, bp.data(), 31);
       optTvName = bn.data(); optTvPin = bp.data();
       optTvMethod = (int)SendMessageW(hComboTvMethod, CB_GETCURSEL, 0, 0); if (optTvMethod < 0) optTvMethod = 0;
@@ -300,7 +304,7 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     break;
   }
   case WM_CLOSE: DestroyWindow(hwnd); return 0;
-  case WM_DESTROY: hOptionsWnd = NULL; hChkStartup = hChkMin = hChkTray = hLblFont = hChkTvEn = hChkTvMaps = hChkSrvMode = hEditTvName = hEditTvPin = hComboTvMethod = hEditTvMac = hListTvMacs = hEditUpdRepo = hBtnCastTest = hBtnCastStop = hLblTvState = hBtnVolUp = hBtnVolDown = hBtnChUp = hBtnChDown = NULL; g_tvTestActive = false; return 0;
+  case WM_DESTROY: hOptionsWnd = NULL; hChkStartup = hChkMin = hChkTray = hLblFont = hChkTvEn = hChkTvMaps = hChkSrvMode = hEditTvName = hEditTvPin = hComboTvMethod = hEditTvMac = hListTvMacs = hEditUpdRepo = hBtnCastTest = hBtnCastStop = hLblTvState = hBtnVolUp = hBtnVolDown = hBtnChUp = hBtnChDown = hChkDebug = NULL; g_tvTestActive = false; return 0;
   }
   return DefWindowProcW(hwnd, msg, wParam, lParam);
 }
@@ -311,5 +315,5 @@ void RegisterOptionsClass(HINSTANCE hInst) {
 void OpenOptionsWindow(HWND parent) {
   hMainParent = parent; if (hOptionsWnd && IsWindow(hOptionsWnd)) { SetForegroundWindow(hOptionsWnd); return; }
   RegisterOptionsClass(GetModuleHandleW(NULL));
-  hOptionsWnd = CreateWindowExW(WS_EX_DLGMODALFRAME, L"OptionsClockClass", L"Opciones del Reloj", WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, 680, 460, parent, NULL, GetModuleHandleW(NULL), NULL);
+  hOptionsWnd = CreateWindowExW(WS_EX_DLGMODALFRAME, L"OptionsClockClass", L"Opciones del Reloj", WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, 680, 470, parent, NULL, GetModuleHandleW(NULL), NULL);
 }

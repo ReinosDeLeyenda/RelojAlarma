@@ -2,6 +2,7 @@
 #include <windows.h>
 
 extern bool optStartMinimized;
+extern bool optDebugLogs;
 extern bool optMinimizeToTray;
 
 void LoadOptionsFromFile();

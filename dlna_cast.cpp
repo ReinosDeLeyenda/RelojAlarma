@@ -211,25 +211,60 @@ CastLog("[HTTP] " + req.substr(0, req.find("\r\n")));
 }
 static std::wstring g_alarmBanner;
 static std::string RunAdb(const std::wstring& adb, const std::wstring& args, DWORD timeoutMs = 1800) {
-  std::wstring cmd = L"\"" + adb + L"\" " + args;
-  std::vector<wchar_t> cb(cmd.begin(),cmd.end()); cb.push_back(0);
-  SECURITY_ATTRIBUTES sa={sizeof(sa),0,TRUE}; HANDLE or_=0,ow=0;
-  if(!CreatePipe(&or_,&ow,&sa,0)) return "";
-  SetHandleInformation(or_,HANDLE_FLAG_INHERIT,0);
-  STARTUPINFOW si={sizeof(si)}; si.dwFlags=STARTF_USESTDHANDLES|STARTF_USESHOWWINDOW;
-  si.wShowWindow=SW_HIDE; si.hStdOutput=ow; si.hStdError=ow;
-  PROCESS_INFORMATION pi={}; std::string out;
-  if(CreateProcessW(0,cb.data(),0,0,TRUE,CREATE_NO_WINDOW,0,0,&si,&pi)){
-    CloseHandle(ow);
-    if(WaitForSingleObject(pi.hProcess,timeoutMs)==WAIT_TIMEOUT) TerminateProcess(pi.hProcess,1);
-    DWORD av=0; if(PeekNamedPipe(or_,0,0,0,&av,0)&&av>0){
-      std::vector<char> bf(av+1,0); DWORD n=0;
-      if(ReadFile(or_,bf.data(),av,&n,0)&&n>0) out.append(bf.data(),n);
-    } CloseHandle(pi.hProcess); CloseHandle(pi.hThread);
-  } else CloseHandle(ow);
-  CloseHandle(or_);
-  while(!out.empty()&&(out.back()=='\r'||out.back()=='\n'||out.back()==' ')) out.pop_back();
-  return out;
+    std::wstring cmd = L"\"" + adb + L"\" " + args;
+    std::vector<wchar_t> cb(cmd.begin(), cmd.end()); cb.push_back(0);
+    SECURITY_ATTRIBUTES sa = { sizeof(sa), 0, TRUE };
+    HANDLE or_ = 0, ow = 0;
+    if (!CreatePipe(&or_, &ow, &sa, 0)) return "";
+    SetHandleInformation(or_, HANDLE_FLAG_INHERIT, 0);
+    STARTUPINFOW si = { sizeof(si) }; si.dwFlags = STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW;
+    si.wShowWindow = SW_HIDE; si.hStdOutput = ow; si.hStdError = ow;
+    PROCESS_INFORMATION pi = {};
+    std::string out;
+    
+    if (CreateProcessW(0, cb.data(), 0, 0, TRUE, CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB, 0, 0, &si, &pi)) {
+        CloseHandle(ow);
+        DWORD startTime = GetTickCount();
+        char buf[4096];
+        DWORD dwRead;
+        
+        // Leer en tiempo real en lugar de esperar al proceso
+        while (true) {
+            DWORD waitRes = WaitForSingleObject(or_, 50); // Esperar máximo 50ms por datos
+            if (waitRes == WAIT_OBJECT_0) {
+                if (ReadFile(or_, buf, sizeof(buf), &dwRead, NULL) && dwRead > 0) {
+                    out.append(buf, dwRead);
+                } else {
+                    break; // Fin del pipe (proceso cerrado)
+                }
+            }
+            
+            // Si el proceso ha terminado y no quedan datos, salir
+            DWORD exitCode;
+            if (GetExitCodeProcess(pi.hProcess, &exitCode) && exitCode != STILL_ACTIVE) {
+                // Leer lo que quede en el buffer
+                while (PeekNamedPipe(or_, 0, 0, 0, &dwRead, 0) && dwRead > 0) {
+                    if (ReadFile(or_, buf, sizeof(buf), &dwRead, NULL) && dwRead > 0) {
+                        out.append(buf, dwRead);
+                    }
+                }
+                break;
+            }
+            
+            if (GetTickCount() - startTime > timeoutMs) {
+                TerminateProcess(pi.hProcess, 1);
+                break;
+            }
+        }
+        CloseHandle(pi.hProcess);
+        CloseHandle(pi.hThread);
+    } else {
+        CloseHandle(ow);
+    }
+    CloseHandle(or_);
+    
+    while (!out.empty() && (out.back() == '\r' || out.back() == '\n' || out.back() == ' ')) out.pop_back();
+    return out;
 }
 static std::atomic<int> g_adbWarn{0};   // 0 = ok, 1 = sin autorizar, 2 = ADB no responde
 int GetAdbWarnState() { return g_adbWarn.load(); }

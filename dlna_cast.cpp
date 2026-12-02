@@ -375,14 +375,22 @@ static void SendToTvByMethod(const std::string& tvIp, int gen) {
     CastLog("[ADB] connect -> " + cRes); UpdateAdbState(adb, wIp, cRes);
     RunAdb(adb, L"-s " + wIp + L":5555 shell input keyevent KEYCODE_WAKEUP");
     std::wstring u = L"http://" + ToW(my) + L":" + std::to_wstring(optHttpPort) + L"/alarm.mp4?t=" + std::to_wstring(gen);
-    std::string r = RunAdb(adb, L"-s " + wIp + L":5555 shell am start -a android.intent.action.VIEW -d \"" + u + L"\" -t \"video/mp4\" -p com.amazon.cloud9");
+    std::wstring cmd = L"-s " + wIp + L":5555 shell am start -n com.amazon.cloud9/.browsing.BrowserActivity -a android.intent.action.VIEW -d \"" + u + L"\" -t \"video/mp4\"";
+    std::string r = RunAdb(adb, cmd);
+    CastLog("[SILK] Abriendo video en Silk -> " + ToU8(u) + " | " + r);
+    Sleep(2000);
+    RunAdb(adb, L"-s " + wIp + L":5555 shell input keyevent 126"); // KEYCODE_MEDIA_PLAY
+    Sleep(200);
+    RunAdb(adb, L"-s " + wIp + L":5555 shell input keyevent 126");
     CastLog("[SILK MP4] Abriendo video directo en TV -> " + ToU8(u) + " | " + r);
     std::thread([adb, wIp, my, gen]() {
       while (g_castGen.load() == gen) {
         for (int w = 0; w < 55 && g_castGen.load() == gen; ++w) Sleep(1000);
         if (g_castGen.load() != gen) break;
         std::wstring uLoop = L"http://" + ToW(my) + L":" + std::to_wstring(optHttpPort) + L"/alarm.mp4?t=" + std::to_wstring(gen) + L"&r=" + std::to_wstring(GetTickCount64());
-        RunAdb(adb, L"-s " + wIp + L":5555 shell am start -a android.intent.action.VIEW -d \"" + uLoop + L"\" -t \"video/mp4\" -p com.amazon.cloud9");
+        RunAdb(adb, L"-s " + wIp + L":5555 shell am start -n com.amazon.cloud9/.browsing.BrowserActivity -a android.intent.action.VIEW -d \"" + uLoop + L"\" -t \"video/mp4\"");
+            Sleep(2000);
+            RunAdb(adb, L"-s " + wIp + L":5555 shell input keyevent 126");
       }
     }).detach();
     return;

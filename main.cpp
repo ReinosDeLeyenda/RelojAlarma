@@ -710,6 +710,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
         StopCustomAudio(); StopTvAlarmCast(); StopTvAlarmCast();
         KillTimer(hwnd, 1);
         PostQuitMessage(0);
+        ExitProcess(0); // Forzar cierre total (hilos detach)
         return 0;
     }
     return DefWindowProcW(hwnd, uMsg, wParam, lParam);

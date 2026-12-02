@@ -327,7 +327,7 @@ bool LoadAllFromJsonFile(const std::wstring& customPath) {
                               if (ck == L"keywords") ce.keywords = ParseJsonString(s, i);
                               else if (ck == L"name") ce.name = ParseJsonString(s, i);
                               else if (ck == L"url") ce.url = ParseJsonString(s, i);
-                              else SkipJsonValue(s, i);
+                              else ParseJsonString(s, i);
                               SkipWs(s, i); if (i < s.size() && s.at(i) == L',') ++i;
                             }
                             if (!ce.url.empty()) cofList.push_back(ce);
@@ -375,6 +375,7 @@ bool LoadAllFromJsonFile(const std::wstring& customPath) {
     }
     return true;
 }
+
 
 
 

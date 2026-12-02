@@ -25,6 +25,7 @@ static std::vector<char> g_jpgBytes, g_mp4Bytes, g_mp3Bytes;
 static std::mutex g_mtx, g_logMtx;
 static bool g_srv = false; static std::string g_lastIp;
 static std::atomic<int> g_castGen{0};
+static std::wstring ExeDir() { wchar_t b[MAX_PATH]=L""; GetModuleFileNameW(0,b,MAX_PATH); std::wstring p(b); size_t i=p.find_last_of(L"\\/"); return (i!=std::wstring::npos)?p.substr(0,i+1):L""; }
 static std::wstring FindBinTool(const wchar_t* exeName) {
   std::wstring dir = ExeDir();
   std::wstring inBin = dir + L"bin\\" + exeName;
@@ -35,7 +36,6 @@ static std::wstring FindBinTool(const wchar_t* exeName) {
   if (SearchPathW(NULL, exeName, NULL, MAX_PATH, pBuf, NULL) > 0) return pBuf;
   return L"";
 }
-static std::wstring ExeDir() { wchar_t b[MAX_PATH]=L""; GetModuleFileNameW(0,b,MAX_PATH); std::wstring p(b); size_t i=p.find_last_of(L"\\/"); return (i!=std::wstring::npos)?p.substr(0,i+1):L""; }
 static std::string ToU8(const std::wstring& w) { if (w.empty()) return ""; int n=WideCharToMultiByte(CP_UTF8,0,w.c_str(),-1,0,0,0,0); std::vector<char> b(n,0); WideCharToMultiByte(CP_UTF8,0,w.c_str(),-1,b.data(),n,0,0); return std::string(b.data()); }
 static std::wstring ToW(const std::string& s) { if (s.empty()) return L""; int n=MultiByteToWideChar(CP_UTF8,0,s.c_str(),-1,0,0); std::vector<wchar_t> b(n,0); MultiByteToWideChar(CP_UTF8,0,s.c_str(),-1,b.data(),n); return std::wstring(b.data()); }
 static std::string Low(std::string s) { for (auto& c : s) c=(char)tolower((unsigned char)c); return s; }
@@ -320,6 +320,7 @@ void StopDlnaCast() {
   // Volver a la entrada de television (TDT) dejando AirScreen activo en segundo plano
   RunAdb(adb, L"-s " + wIp + L":5555 shell input keyevent 170");
 }
+
 
 
 

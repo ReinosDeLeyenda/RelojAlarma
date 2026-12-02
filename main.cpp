@@ -34,6 +34,18 @@ static void BootLog(const wchar_t* msg)
     }
 }
 
+static void BootLog(const char* msg)
+{
+    if (!msg) return;
+    int len = MultiByteToWideChar(CP_UTF8, 0, msg, -1, NULL, 0);
+    if (len > 0) {
+        std::vector<wchar_t> wbuf(len, 0);
+        MultiByteToWideChar(CP_UTF8, 0, msg, -1, wbuf.data(), len);
+        BootLog(wbuf.data());
+    }
+}
+}
+
 
 
 #pragma comment(lib, "user32.lib")

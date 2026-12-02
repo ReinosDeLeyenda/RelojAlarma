@@ -26,6 +26,9 @@ static std::mutex g_mtx, g_logMtx;
 static bool g_srv = false; static std::string g_lastIp;
 static std::atomic<int> g_castGen{0};
 static std::wstring ExeDir() { wchar_t b[MAX_PATH]=L""; GetModuleFileNameW(0,b,MAX_PATH); std::wstring p(b); size_t i=p.find_last_of(L"\\/"); return (i!=std::wstring::npos)?p.substr(0,i+1):L""; }
+static std::string ToU8(const std::wstring& w);
+static void CastLog(const std::string& msg);
+
 static std::wstring FindBinTool(const wchar_t* exeName) {
   std::wstring dir = ExeDir();
 
@@ -347,6 +350,7 @@ void StopDlnaCast() {
   // Volver a la entrada de television (TDT) dejando AirScreen activo en segundo plano
   RunAdb(adb, L"-s " + wIp + L":5555 shell input keyevent 170");
 }
+
 
 
 

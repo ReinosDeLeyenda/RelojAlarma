@@ -1,4 +1,4 @@
-#include "config_json.h"
+﻿#include "config_json.h"
 #include "pharmacy_finder.h"
 #include "alarm_manager.h"
 #include "map_viewer.h"
@@ -82,12 +82,12 @@ static std::wstring GetExeFilePharm(const std::wstring& fname) {
     size_t pos = p.find_last_of(L"\\/");
     return (pos != std::wstring::npos) ? (p.substr(0, pos + 1) + fname) : fname;
 }
-void LoadCofList() {
+void LoadCofList() { if (!cofList.empty()) return;
     cofList.clear();
     std::wstring fPath = GetExeFilePharm(L"colegios_farmacia.txt");
     std::ifstream f(fPath, std::ios::binary);
     if (!f.is_open()) {
-        std::ofstream out(fPath, std::ios::binary);
+        if (false) { std::ofstream out(fPath, std::ios::binary);
         if (out.is_open()) {
             out << "01,alava,araba,vitoria,gasteiz,llodio,amurrio|COF Álava|https://cofalava.org\n";
             out << "48,bizkaia,vizcaya,bilbao,barakaldo,getxo|COF Bizkaia|https://cofbizkaia.eus\n";
@@ -297,7 +297,7 @@ static LRESULT CALLBACK PharmCfgProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM
             hPharmCfgWnd = NULL;
         } else if (id == 1304) {
             LoadCofList();
-            ShellExecuteW(NULL, L"open", GetExeFilePharm(L"colegios_farmacia.txt").c_str(), NULL, NULL, SW_SHOWNORMAL);
+            SaveAllToJsonFile(); ShellExecuteW(NULL, L"open", GetDefaultJsonPath().c_str(), NULL, NULL, SW_SHOWNORMAL);
         }
         break;
     }

@@ -83,6 +83,12 @@ void SaveAllToJsonFile(const std::wstring& customPath) {
     f << "    \"fontName\": " << JsonEscape(currentFontName) << ",\n";
     f << "    \"tvEnabled\": " << (optTvEnabled ? "true" : "false") << ",\n"; f << "    \"tvCastMaps\": " << (optTvCastMaps ? "true" : "false") << ",\n"; f << "    \"serverMode\": " << (optServerMode ? "true" : "false") << ",\n"; f << "    \"tvMethod\": " << optTvMethod << ",\n";
     f << "    \"tvName\": " << JsonEscape(optTvName) << ",\n"; f << "    \"tvPin\": " << JsonEscape(optTvPin) << ",\n"; f << "    \"tvPin\": " << JsonEscape(optTvPin) << ",\n";
+    if (cofList.empty()) LoadCofList();
+    f << "    \"colegiosFarmacia\": [\n";
+    for (size_t ci = 0; ci < cofList.size(); ++ci) {
+      f << "      { \"keywords\": " << JsonEscape(cofList.at(ci).keywords) << ", \"name\": " << JsonEscape(cofList.at(ci).name) << ", \"url\": " << JsonEscape(cofList.at(ci).url) << " }" << (ci + 1 < cofList.size() ? "," : "") << "\n";
+    }
+    f << "    ],\n";
     f << "    \"tvMacs\": [";
     for (size_t m = 0; m < optTvMacs.size(); ++m) {
         if (m > 0) f << ", ";
@@ -304,6 +310,32 @@ bool LoadAllFromJsonFile(const std::wstring& customPath) {
                     else if (ok == L"fontName") currentFontName = ParseJsonString(s, i);
                     else if (ok == L"tvEnabled") optTvEnabled = ParseJsonBool(s, i, false); else if (ok == L"tvCastMaps") optTvCastMaps = ParseJsonBool(s, i, true); else if (ok == L"serverMode") optServerMode = ParseJsonBool(s, i, false);
                     else if (ok == L"tvName") optTvName = ParseJsonString(s, i); else if (ok == L"tvPin") optTvPin = ParseJsonString(s, i); else if (ok == L"tvMethod") optTvMethod = ParseJsonInt(s, i, 0); else if (ok == L"githubRepo") optGithubRepo = ParseJsonString(s, i); else if (ok == L"tvPin") optTvPin = ParseJsonString(s, i); else if (ok == L"tvMethod") optTvMethod = ParseJsonInt(s, i, 0); else if (ok == L"githubRepo") optGithubRepo = ParseJsonString(s, i);
+                    else if (ok == L"colegiosFarmacia") {
+                      cofList.clear();
+                      if (i < s.size() && s.at(i) == L'[') {
+                        ++i;
+                        while (i < s.size()) {
+                          SkipWs(s, i);
+                          if (i < s.size() && s.at(i) == L']') { ++i; break; }
+                          if (i < s.size() && s.at(i) == L'{') {
+                            ++i; CofEntry ce;
+                            while (i < s.size()) {
+                              SkipWs(s, i);
+                              if (i < s.size() && s.at(i) == L'}') { ++i; break; }
+                              std::wstring ck = ParseJsonString(s, i);
+                              SkipWs(s, i); if (i < s.size() && s.at(i) == L':') ++i;
+                              if (ck == L"keywords") ce.keywords = ParseJsonString(s, i);
+                              else if (ck == L"name") ce.name = ParseJsonString(s, i);
+                              else if (ck == L"url") ce.url = ParseJsonString(s, i);
+                              else SkipJsonValue(s, i);
+                              SkipWs(s, i); if (i < s.size() && s.at(i) == L',') ++i;
+                            }
+                            if (!ce.url.empty()) cofList.push_back(ce);
+                          } else ++i;
+                          SkipWs(s, i); if (i < s.size() && s.at(i) == L',') ++i;
+                        }
+                      }
+                    }
                     else if (ok == L"tvMacs") optTvMacs = ParseStringArray(s, i);
                     else if (ok == L"tvMac") { std::wstring single = ParseJsonString(s, i); if (!single.empty()) optTvMacs.push_back(single); }
                 }
@@ -343,6 +375,7 @@ bool LoadAllFromJsonFile(const std::wstring& customPath) {
     }
     return true;
 }
+
 
 
 

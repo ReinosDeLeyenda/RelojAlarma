@@ -25,6 +25,16 @@ static std::vector<char> g_jpgBytes, g_mp4Bytes, g_mp3Bytes;
 static std::mutex g_mtx, g_logMtx;
 static bool g_srv = false; static std::string g_lastIp;
 static std::atomic<int> g_castGen{0};
+static std::wstring FindBinTool(const wchar_t* exeName) {
+  std::wstring dir = ExeDir();
+  std::wstring inBin = dir + L"bin\\" + exeName;
+  if (GetFileAttributesW(inBin.c_str()) != INVALID_FILE_ATTRIBUTES) return inBin;
+  std::wstring inRoot = dir + exeName;
+  if (GetFileAttributesW(inRoot.c_str()) != INVALID_FILE_ATTRIBUTES) return inRoot;
+  wchar_t pBuf[MAX_PATH] = L"";
+  if (SearchPathW(NULL, exeName, NULL, MAX_PATH, pBuf, NULL) > 0) return pBuf;
+  return L"";
+}
 static std::wstring ExeDir() { wchar_t b[MAX_PATH]=L""; GetModuleFileNameW(0,b,MAX_PATH); std::wstring p(b); size_t i=p.find_last_of(L"\\/"); return (i!=std::wstring::npos)?p.substr(0,i+1):L""; }
 static std::string ToU8(const std::wstring& w) { if (w.empty()) return ""; int n=WideCharToMultiByte(CP_UTF8,0,w.c_str(),-1,0,0,0,0); std::vector<char> b(n,0); WideCharToMultiByte(CP_UTF8,0,w.c_str(),-1,b.data(),n,0,0); return std::string(b.data()); }
 static std::wstring ToW(const std::string& s) { if (s.empty()) return L""; int n=MultiByteToWideChar(CP_UTF8,0,s.c_str(),-1,0,0); std::vector<wchar_t> b(n,0); MultiByteToWideChar(CP_UTF8,0,s.c_str(),-1,b.data(),n); return std::wstring(b.data()); }
@@ -96,7 +106,7 @@ static std::string RunAdb(const std::wstring& adb, const std::wstring& args) {
 }
 static void EncodeMp4AndLoad(const std::wstring& jpgPath, const std::wstring& sndPath) {
   std::wstring dir = ExeDir(); std::wstring mp4Path = dir + L"alarm_cast.mp4"; DeleteFileW(mp4Path.c_str());
-  std::wstring ffExe = (GetFileAttributesW((dir+L"ffmpeg.exe").c_str())!=INVALID_FILE_ATTRIBUTES) ? (dir+L"ffmpeg.exe") : L"ffmpeg.exe";
+  std::wstring ffFound = FindBinTool(L"ffmpeg.exe"); std::wstring ffExe = ffFound.empty() ? L"ffmpeg.exe" : ffFound;
   std::wstring cmd = L"\"" + ffExe + L"\" -y -loop 1 -framerate 2 -i \"" + jpgPath + L"\" ";
   if (!sndPath.empty() && GetFileAttributesW(sndPath.c_str())!=INVALID_FILE_ATTRIBUTES) cmd += L"-stream_loop -1 -i \"" + sndPath + L"\" ";
   else cmd += L"-f lavfi -i \"sine=frequency=880:beep_factor=4:duration=60\" ";
@@ -153,8 +163,8 @@ static std::string g_dlnaCtrlUrl;
 static std::string g_cachedCtrl, g_cachedCtrlIp;
 static void SendToTvByMethod(const std::string& tvIp, int gen) {
   std::string my = LocalIp(tvIp); if (my.empty()) return;
-  std::wstring adb = ExeDir() + L"adb.exe";
-  bool hasAdb = (GetFileAttributesW(adb.c_str()) != INVALID_FILE_ATTRIBUTES);
+  std::wstring adb = FindBinTool(L"adb.exe");
+  bool hasAdb = !adb.empty();
   int m = optTvMethod;
   if (m == 3) {
     if (!hasAdb) return;
@@ -302,7 +312,7 @@ void StopDlnaCast() {
     g_dlnaCtrlUrl.clear();
   }
   std::string ip = g_lastIp; g_lastIp.clear(); if(ip.empty()) return;
-  std::wstring adb = ExeDir() + L"adb.exe"; if(GetFileAttributesW(adb.c_str())==INVALID_FILE_ATTRIBUTES) return;
+  std::wstring adb = FindBinTool(L"adb.exe"); if(adb.empty()) return;
   std::wstring wIp = ToW(ip);
   if (optTvMethod == 3) {
     RunAdb(adb, L"-s " + wIp + L":5555 shell am force-stop com.amazon.cloud9");
@@ -310,6 +320,7 @@ void StopDlnaCast() {
   // Volver a la entrada de television (TDT) dejando AirScreen activo en segundo plano
   RunAdb(adb, L"-s " + wIp + L":5555 shell input keyevent 170");
 }
+
 
 
 

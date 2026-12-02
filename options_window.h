@@ -3,6 +3,7 @@
 
 extern bool optStartMinimized;
 extern bool optDebugLogs;
+extern int optHttpPort;
 extern bool optMuteSounds;
 extern int optDebugLevel;
 extern bool optMinimizeToTray;

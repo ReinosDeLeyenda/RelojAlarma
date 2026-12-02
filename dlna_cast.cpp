@@ -147,7 +147,7 @@ static void RunHttp() {
     SOCKET s=socket(AF_INET,SOCK_STREAM,IPPROTO_TCP);
     int nodelay = 1; setsockopt(s, IPPROTO_TCP, TCP_NODELAY, (const char*)&nodelay, sizeof(nodelay)); int opt=1;
     setsockopt(s,SOL_SOCKET,SO_REUSEADDR,(char*)&opt,sizeof(opt));
-    sockaddr_in a={AF_INET,htons(18923)}; a.sin_addr.s_addr=INADDR_ANY;
+    sockaddr_in a={AF_INET,htons(optHttpPort)}; a.sin_addr.s_addr=INADDR_ANY;
     CastLog("[HTTPDBG] RunHttp ENTER");
 
 if(bind(s,(sockaddr*)&a,sizeof(a))!=0 || listen(s,16)!=0)
@@ -373,14 +373,14 @@ static void SendToTvByMethod(const std::string& tvIp, int gen) {
     if (cRes.find("connected") == std::string::npos) { RunAdb(adb, L"kill-server"); RunAdb(adb, L"start-server", 10000); cRes = RunAdb(adb, L"connect " + wIp + L":5555", 6000); }
     CastLog("[ADB] connect -> " + cRes); UpdateAdbState(adb, wIp, cRes);
     RunAdb(adb, L"-s " + wIp + L":5555 shell input keyevent KEYCODE_WAKEUP");
-    std::wstring u = L"http://" + ToW(my) + L":18923/alarm.mp4?t=" + std::to_wstring(gen);
+    std::wstring u = L"http://" + ToW(my) + L":" + std::to_string(optHttpPort) + "/alarm.mp4?t=" + std::to_wstring(gen);
     std::string r = RunAdb(adb, L"-s " + wIp + L":5555 shell am start -a android.intent.action.VIEW -d \"" + u + L"\" -t \"video/mp4\" -p com.amazon.cloud9");
     CastLog("[SILK MP4] Abriendo video directo en TV -> " + ToU8(u) + " | " + r);
     std::thread([adb, wIp, my, gen]() {
       while (g_castGen.load() == gen) {
         for (int w = 0; w < 55 && g_castGen.load() == gen; ++w) Sleep(1000);
         if (g_castGen.load() != gen) break;
-        std::wstring uLoop = L"http://" + ToW(my) + L":18923/alarm.mp4?t=" + std::to_wstring(gen) + L"&r=" + std::to_wstring(GetTickCount64());
+        std::wstring uLoop = L"http://" + ToW(my) + L":" + std::to_string(optHttpPort) + "/alarm.mp4?t=" + std::to_wstring(gen) + L"&r=" + std::to_wstring(GetTickCount64());
         RunAdb(adb, L"-s " + wIp + L":5555 shell am start -a android.intent.action.VIEW -d \"" + uLoop + L"\" -t \"video/mp4\" -p com.amazon.cloud9");
       }
     }).detach();
@@ -398,7 +398,7 @@ static void SendToTvByMethod(const std::string& tvIp, int gen) {
     CastLog("[ADB] AirScreen launch: " + lRes);
     Sleep(800);
   }
-  std::string mu = "http://" + my + ":18923/alarm.mp4";  CastLog("[DLNA] Buscando receptor AVTransport en " + tvIp + " (metodo=" + std::to_string(m) + ")");
+  std::string mu = "http://" + my + ":" + std::to_string(optHttpPort) + "/alarm.mp4";  CastLog("[DLNA] Buscando receptor AVTransport en " + tvIp + " (metodo=" + std::to_string(m) + ")");
   for (int tryN = 0; tryN < 6 && g_castGen.load() == gen; ++tryN) {
     if (tryN > 0) Sleep(2500);
     SOCKET u = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP); if (u == INVALID_SOCKET) continue;

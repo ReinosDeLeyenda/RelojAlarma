@@ -45,6 +45,7 @@ bool optStartMinimized = false;
 bool optDebugLogs = true;
 bool optMuteSounds = true;
 int optDebugLevel = 0;
+int optHttpPort = 18923;
 static HWND hChkDebug = NULL;
 bool optMinimizeToTray = true;
 static HWND hOptionsWnd = NULL, hMainParent = NULL;

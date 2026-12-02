@@ -4,6 +4,7 @@
 #include <ws2tcpip.h>
 #include <iphlpapi.h>
 #include "tv_cast.h"
+extern bool g_tvWasOffBeforeAlarm;
 extern bool optDebugLogs;
 #include "dlna_cast.h"
 #include <vector>

@@ -14,6 +14,7 @@
 #pragma comment(lib, "gdiplus.lib")
 #include <commdlg.h>
 #include <string>
+#include <thread>
 #include <cstdio>
 #include <algorithm>
 #include "alarm_manager.h"

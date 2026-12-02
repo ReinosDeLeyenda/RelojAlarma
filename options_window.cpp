@@ -43,6 +43,7 @@
 #define WM_TV_SCAN_DONE  (WM_USER + 77)
 bool optStartMinimized = false;
 bool optDebugLogs = true;
+bool g_tvWasOffBeforeAlarm = false;
 bool optMuteSounds = true;
 int optDebugLevel = 0;
 int optHttpPort = 18923;

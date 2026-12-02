@@ -54,7 +54,7 @@ static void RunHttp() {
         std::vector<char> b(4096,0); int r=recv(c,b.data(),4095,0);
         if(r>0){
           std::string req(b.data(),r);
-          std::vector<char> jpg, mp4;
+          std::vector<char> jpg, mp4, mp3;
           { std::lock_guard<std::mutex> lk(g_mtx); jpg=g_jpgBytes; mp4=g_mp4Bytes; }
           if(req.find("/alarm.mp3")!=std::string::npos){ CastLog("[HTTP] Sirviendo alarm.mp3 a TV"); SendBinHttp(c,req,mp3,"audio/mpeg"); } else if(req.find("/alarm.mp4")!=std::string::npos){ CastLog("[HTTP] Sirviendo alarm.mp4 a TV"); SendBinHttp(c,req,mp4,"video/mp4"); }
           else if(req.find("/alarm.jpg")!=std::string::npos){ SendBinHttp(c,req,jpg,"image/jpeg"); }
@@ -310,6 +310,9 @@ void StopDlnaCast() {
   // Volver a la entrada de television (TDT) dejando AirScreen activo en segundo plano
   RunAdb(adb, L"-s " + wIp + L":5555 shell input keyevent 170");
 }
+
+
+
 
 
 

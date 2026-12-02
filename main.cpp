@@ -43,11 +43,6 @@ static void BootLog(const char* msg)
         MultiByteToWideChar(CP_UTF8, 0, msg, -1, wbuf.data(), len);
         BootLog(wbuf.data());
     }
-}
-}
-
-
-
 #pragma comment(lib, "user32.lib")
 #pragma comment(lib, "comdlg32.lib")
 
@@ -279,10 +274,10 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
     switch (uMsg) {
     case WM_CREATE: {
         SetTimer(hwnd, 1, 500, NULL);
-        BootLog(L"WM_CREATE: bandeja, luego cargando alarmas");
+        BootLog("WM_CREATE: bandeja, luego cargando alarmas");
         AddTrayIcon(hwnd);
         LoadConfigAndAlarms();
-        BootLog(L"WM_CREATE: alarmas cargadas"); CheckAdbAuthAsync(); SetTimer(hwnd, 909, 300000, NULL);
+        BootLog("WM_CREATE: alarmas cargadas"); CheckAdbAuthAsync(); SetTimer(hwnd, 909, 300000, NULL);
 
         hBtnManage = CreateWindowW(L"BUTTON", L"Alarmas...",
             WS_VISIBLE | WS_CHILD, 20, 360, 120, 28, hwnd, (HMENU)ID_BTN_MANAGE, NULL, NULL);
@@ -721,16 +716,16 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
 }
 
 int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow) {
-    BootLog(L"==========================================");
-    BootLog(L"Version del programa iniciada: " APP_GIT_VERSION);
-    BootLog(L"==========================================");
-    BootLog(L"1 - main entered");
+    BootLog("==========================================");
+    BootLog("Version del programa iniciada: " APP_GIT_VERSION);
+    BootLog("==========================================");
+    BootLog("1 - main entered");
 
-    BootLog(L"1 - WinMain entered");
+    BootLog("1 - WinMain entered");
 
     HANDLE hSingleMutex = CreateMutexW(NULL, TRUE, L"Local\\RelojAlarmaDigital_SingleInstance_Mutex");
     if (hSingleMutex && GetLastError() == ERROR_ALREADY_EXISTS) {
-        BootLog(L"2 - YA HAY OTRA INSTANCIA, saliendo");
+        BootLog("2 - YA HAY OTRA INSTANCIA, saliendo");
         HWND hExisting = FindWindowW(L"DigitalClockWindowClass", NULL);
         if (hExisting) {
             ShowWindow(hExisting, SW_SHOW);
@@ -740,12 +735,12 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow) {
         CloseHandle(hSingleMutex);
         return 0;
     }
-    BootLog(L"3 - mutex OK");
+    BootLog("3 - mutex OK");
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     Gdiplus::GdiplusStartupInput gdiplusStartupInput;
     ULONG_PTR gdiplusToken;
     Gdiplus::GdiplusStartup(&gdiplusToken, &gdiplusStartupInput, NULL);
-    BootLog(L"4 - gdiplus OK");
+    BootLog("4 - gdiplus OK");
     WNDCLASSW wc = {};
     wc.lpfnWndProc = WindowProc;
     wc.hInstance = hInstance;
@@ -755,16 +750,16 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow) {
     RegisterClassW(&wc);
 
     
-    BootLog(L"5 - registrando clases");
+    BootLog("5 - registrando clases");
     RegisterAlarmManagerClass(hInstance);
     RegisterGroupEditorClass(hInstance);
     RegisterOptionsClass(hInstance);
     RegisterPharmacyConfigClass(hInstance);
-    BootLog(L"6 - cargando opciones");
+    BootLog("6 - cargando opciones");
     LoadOptionsFromFile();
-    BootLog(L"6b - opciones cargadas");
+    BootLog("6b - opciones cargadas");
     RegisterMapViewerClass(hInstance);
-    BootLog(L"7 - clases OK, creando ventana");
+    BootLog("7 - clases OK, creando ventana");
 
     DWORD style = WS_OVERLAPPEDWINDOW;
     RECT wr = { 0, 0, 740, 430 };

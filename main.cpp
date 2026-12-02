@@ -1,6 +1,7 @@
 ﻿#include "updater.h"
 #include "version.h"
 #include "tv_cast.h"
+#include "dlna_cast.h"
 #include "pharmacy_finder.h"
 #include "options_window.h"
 #include <shellapi.h>
@@ -264,7 +265,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
         BootLog("WM_CREATE: bandeja, luego cargando alarmas");
         AddTrayIcon(hwnd);
         LoadConfigAndAlarms();
-        BootLog("WM_CREATE: alarmas cargadas");
+        BootLog("WM_CREATE: alarmas cargadas"); CheckAdbAuthAsync(); SetTimer(hwnd, 909, 300000, NULL);
 
         hBtnManage = CreateWindowW(L"BUTTON", L"Alarmas...",
             WS_VISIBLE | WS_CHILD, 20, 360, 120, 28, hwnd, (HMENU)ID_BTN_MANAGE, NULL, NULL);
@@ -378,7 +379,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
     }
 
     case WM_TIMER: {
-        if (wParam == 808) { KillTimer(hwnd, 808); CheckGitHubUpdatesAsync(hwnd, true); break; }
+        if (wParam == 909) { CheckAdbAuthAsync(); break; } if (wParam == 808) { KillTimer(hwnd, 808); CheckGitHubUpdatesAsync(hwnd, true); break; }
         if (wParam == 707) { KillTimer(hwnd, 707); CaptureEmbeddedRouteToTv(); break; }
         SYSTEMTIME st;
         GetLocalTime(&st);
@@ -664,6 +665,17 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             DrawCenteredText(memDC, rectStatus, statusText, 16, activeCount > 0 ? RGB(80, 220, 120) : RGB(140, 140, 140));
         }
 
+        {
+            int adbWarn = GetAdbWarnState();
+            if (adbWarn != 0) {
+                bool blink = ((GetTickCount64() / 600) % 2) == 0;
+                RECT rWarn = { 0, 0, W, 22 };
+                DrawBox(memDC, rWarn, blink ? RGB(200, 30, 30) : RGB(120, 15, 15), RGB(255, 220, 80));
+                DrawCenteredText(memDC, rWarn, adbWarn == 1
+                    ? L"ADB SIN AUTORIZAR: acepta la ventana en la TV (Permitir siempre)"
+                    : L"ADB NO RESPONDE: activa la depuraci\u00F3n ADB en la TV", 14, RGB(255, 255, 255), false);
+            }
+        }
         BitBlt(hdc, 0, 0, W, H, memDC, 0, 0, SRCCOPY);
 
         SelectObject(memDC, oldBitmap);

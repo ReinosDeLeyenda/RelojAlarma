@@ -136,6 +136,38 @@ static std::string RunAdb(const std::wstring& adb, const std::wstring& args, DWO
   while(!out.empty()&&(out.back()=='\r'||out.back()=='\n'||out.back()==' ')) out.pop_back();
   return out;
 }
+static std::atomic<int> g_adbWarn{0};   // 0 = ok, 1 = sin autorizar, 2 = ADB no responde
+int GetAdbWarnState() { return g_adbWarn.load(); }
+static void UpdateAdbState(const std::wstring& adb, const std::wstring& wIp, const std::string& cRes) {
+  std::string devs = RunAdb(adb, L"devices", 4000);
+  std::string key = ToU8(wIp) + ":5555";
+  int st = -1;
+  size_t p = devs.find(key);
+  if (p != std::string::npos) {
+    size_t e = devs.find('\n', p);
+    std::string line = devs.substr(p, e == std::string::npos ? std::string::npos : e - p);
+    if (line.find("unauthorized") != std::string::npos) st = 1;
+    else if (line.find("offline") != std::string::npos) st = 2;
+    else st = 0;
+  } else if (cRes.find("cannot connect") != std::string::npos || cRes.find("10061") != std::string::npos || cRes.find("failed to connect") != std::string::npos) {
+    st = 2;
+  }
+  if (st >= 0) {
+    if (st != g_adbWarn.load()) CastLog(st == 1 ? "[ADB] AVISO: TV sin autorizar" : (st == 2 ? "[ADB] AVISO: ADB no responde en la TV" : "[ADB] TV autorizada"));
+    g_adbWarn = st;
+  }
+}
+void CheckAdbAuthAsync() {
+  if ((!optTvEnabled && !optServerMode) || optTvName.empty()) return;
+  if (!(optTvMethod == 0 || optTvMethod == 1 || optTvMethod == 3)) return;
+  std::wstring tv = optTvName;
+  std::thread([tv]() {
+    std::wstring adb = FindBinTool(L"adb.exe"); if (adb.empty()) return;
+    RunAdb(adb, L"start-server", 10000);
+    std::string c = RunAdb(adb, L"connect " + tv + L":5555", 6000);
+    UpdateAdbState(adb, tv, c);
+  }).detach();
+}
 static void EncodeMp4AndLoad(const std::wstring& jpgPath, const std::wstring& sndPath) {
   std::wstring dir = ExeDir();
   CastLog("[ADBDBG] ExeDir = " + ToU8(dir)); std::wstring mp4Path = dir + L"alarm_cast.mp4"; DeleteFileW(mp4Path.c_str());
@@ -204,7 +236,7 @@ static void SendToTvByMethod(const std::string& tvIp, int gen) {
     std::wstring wIp = ToW(tvIp); g_lastIp = tvIp;
     RunAdb(adb, L"start-server", 10000); std::string cRes = RunAdb(adb, L"connect " + wIp + L":5555", 6000);
     if (cRes.find("connected") == std::string::npos) { RunAdb(adb, L"kill-server"); RunAdb(adb, L"start-server", 10000); cRes = RunAdb(adb, L"connect " + wIp + L":5555", 6000); }
-    CastLog("[ADB] connect -> " + cRes);
+    CastLog("[ADB] connect -> " + cRes); UpdateAdbState(adb, wIp, cRes);
     RunAdb(adb, L"-s " + wIp + L":5555 shell input keyevent KEYCODE_WAKEUP");
     std::wstring u = L"http://" + ToW(my) + L":18923/alarm.mp4?t=" + std::to_wstring(gen);
     std::string r = RunAdb(adb, L"-s " + wIp + L":5555 shell am start -a android.intent.action.VIEW -d \"" + u + L"\" -t \"video/mp4\" -p com.amazon.cloud9");
@@ -223,7 +255,7 @@ static void SendToTvByMethod(const std::string& tvIp, int gen) {
     std::wstring wIp = ToW(tvIp); g_lastIp = tvIp;
     RunAdb(adb, L"start-server", 10000); std::string cRes = RunAdb(adb, L"connect " + wIp + L":5555", 6000);
     if (cRes.find("connected") == std::string::npos) { RunAdb(adb, L"kill-server"); RunAdb(adb, L"start-server", 10000); cRes = RunAdb(adb, L"connect " + wIp + L":5555", 6000); }
-    CastLog("[ADB] connect -> " + cRes);
+    CastLog("[ADB] connect -> " + cRes); UpdateAdbState(adb, wIp, cRes);
     RunAdb(adb, L"-s " + wIp + L":5555 shell input keyevent KEYCODE_WAKEUP");
     std::string pidBefore = RunAdb(adb, L"-s " + wIp + L":5555 shell pidof com.ionitech.airscreen");
     std::string lRes = RunAdb(adb, L"-s " + wIp + L":5555 shell am start -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER -p com.ionitech.airscreen");

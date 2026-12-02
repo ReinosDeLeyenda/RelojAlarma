@@ -32,6 +32,7 @@
 #define ID_OPT_UPDCHECK   822
 #define ID_OPT_UPDREPO    823
 #define ID_OPT_TVOFF      824
+#define ID_OPT_DEBUG      830
 #define ID_OPT_TVSTATUS   825
 #define ID_OPT_TVVOLUP    826
 #define ID_OPT_TVVOLDN    827
@@ -42,6 +43,7 @@
 #define WM_TV_SCAN_DONE  (WM_USER + 77)
 bool optStartMinimized = false;
 bool optDebugLogs = false;
+static HWND hChkDebug = NULL;
 bool optMinimizeToTray = true;
 static HWND hOptionsWnd = NULL, hMainParent = NULL;
 static HWND hChkStartup = NULL, hChkMin = NULL, hChkTray = NULL, hLblFont = NULL;

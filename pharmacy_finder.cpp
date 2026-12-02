@@ -82,55 +82,30 @@ static std::wstring GetExeFilePharm(const std::wstring& fname) {
     size_t pos = p.find_last_of(L"\\/");
     return (pos != std::wstring::npos) ? (p.substr(0, pos + 1) + fname) : fname;
 }
-void LoadCofList() { if (!cofList.empty()) return;
-    cofList.clear();
+void LoadCofList() {
+    if (!cofList.empty()) return;
     std::wstring fPath = GetExeFilePharm(L"colegios_farmacia.txt");
     std::ifstream f(fPath, std::ios::binary);
-    if (!f.is_open()) {
-        if (false) { std::ofstream out(fPath, std::ios::binary);
-        if (out.is_open()) {
-            out << "01,alava,araba,vitoria,gasteiz,llodio,amurrio|COF Álava|https://cofalava.org\n";
-            out << "48,bizkaia,vizcaya,bilbao,barakaldo,getxo|COF Bizkaia|https://cofbizkaia.eus\n";
-            out << "20,gipuzkoa,guipuzcoa,donostia,san sebastian,irun|COF Gipuzkoa|https://cofgipuzkoa.com\n";
-            out << "31,navarra,nafarroa,pamplona,iruna,tudela|COF Navarra|https://cofnavarra.com\n";
-            out << "28,madrid,alcala,mostoles,getafe|COF Madrid|https://cofm.es\n";
-            out << "08,barcelona,hospitalet,badalona,terrassa,sabadell|COF Barcelona|https://cofb.org\n";
-            out << "46,valencia,gandia,torrent,paterna|COF Valencia|https://micof.es\n";
-            out << "41,sevilla,dos hermanas,alcala de guadaira|COF Sevilla|https://farmaceuticosdesevilla.es\n";
-            out << "50,zaragoza,calatayud|COF Zaragoza|https://cofzaragoza.org\n";
-            out << "39,cantabria,santander,torrelavega|COF Cantabria|https://cofcantabria.org\n";
-            out << "33,asturias,oviedo,gijon,aviles|COF Asturias|https://farmasturias.org\n";
-            out << "26,rioja,logrono,calahorra|COF La Rioja|https://coflarioja.org\n";
-            out << "09,burgos,miranda de ebro,aranda|COF Burgos|https://cofburgos.com\n";
-            out << "47,valladolid|COF Valladolid|https://cofvalladolid.com\n";
-            out << "29,malaga,marbella,fuengirola|COF Málaga|https://icofma.es\n";
-            out << "03,alicante,elche,benidorm|COF Alicante|https://cofalicante.com\n";
-            out << "30,murcia,cartagena,lorca|COF Murcia|https://cofrm.com\n";
-            out << "15,coruna,santiago,ferrol|COF A Coruña|https://cofc.es\n";
-            out << "36,pontevedra,vigo|COF Pontevedra|https://cofpo.org\n";
-            out << "35,las palmas|COF Las Palmas|https://coflp.org\n";
-            out << "38,tenerife|COF S.C. Tenerife|https://coftenerife.org\n";
-            out << "07,baleares,balears,palma,ibiza|COF Illes Balears|https://cofib.es\n";
-        }
-        f.open(fPath, std::ios::binary);
-    }
-
-    std::string line;
-    while (std::getline(f, line)) {
-        if (!line.empty() && line.back() == '\r') line.pop_back();
-        size_t s1 = line.find('|');
-        size_t s2 = (s1 != std::string::npos) ? line.find('|', s1 + 1) : std::string::npos;
-        if (s1 != std::string::npos && s2 != std::string::npos) {
-            std::wstring kw = NormalizeLower(TrimPharm(Utf8ToWidePharm(line.substr(0, s1))));
-            std::wstring name = TrimPharm(Utf8ToWidePharm(line.substr(s1 + 1, s2 - s1 - 1)));
-            std::wstring url = TrimPharm(Utf8ToWidePharm(line.substr(s2 + 1)));
-            if (!name.empty() && !url.empty()) {
-                cofList.push_back({ kw, name, url });
+    if (f.is_open()) {
+        std::string line;
+        while (std::getline(f, line)) {
+            std::wstring wl = TrimPharm(Utf8ToWidePharm(line));
+            if (wl.empty() || wl.front() == L'#') continue;
+            size_t p1 = wl.find(L'|'), p2 = (p1 != std::wstring::npos) ? wl.find(L'|', p1 + 1) : std::wstring::npos;
+            if (p1 != std::wstring::npos && p2 != std::wstring::npos) {
+                cofList.push_back({ TrimPharm(wl.substr(0, p1)), TrimPharm(wl.substr(p1 + 1, p2 - p1 - 1)), TrimPharm(wl.substr(p2 + 1)) });
             }
         }
+        f.close();
+        DeleteFileW(fPath.c_str());
+    }
+    if (cofList.empty()) {
+        cofList.push_back({ L"01,alava,araba,vitoria,gasteiz,llodio,amurrio", L"COF Álava", L"https://cofalava.org" });
+        cofList.push_back({ L"48,bizkaia,vizcaya,bilbao,barakaldo,getxo", L"COF Bizkaia", L"https://cofbizkaia.eus" });
+        cofList.push_back({ L"20,gipuzkoa,guipuzcoa,donostia,san sebastian,irun", L"COF Gipuzkoa", L"https://cofgipuzkoa.com" });
+        cofList.push_back({ L"31,navarra,nafarroa,pamplona,iruna,tudela", L"COF Navarra", L"https://cofnavarra.com" });
     }
 }
-
 static int DetectCofIndexFromAddress(const std::wstring& addr) {
     if (cofList.empty()) LoadCofList();
     if (cofList.empty()) return -1;
@@ -339,4 +314,5 @@ void OpenPharmacyConfigWindow(HWND parent) {
         SetForegroundWindow(hPharmCfgWnd);
     }
 }
+
 

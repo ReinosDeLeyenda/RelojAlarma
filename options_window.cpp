@@ -1,4 +1,5 @@
-﻿#include <thread>
+﻿#include "updater.h"
+#include <thread>
 #include "options_window.h"
 #include "audio_ui.h"
 #include "config_json.h"
@@ -27,6 +28,8 @@
 #define ID_OPT_SRVMODE   819
 #define ID_OPT_TVCASTTEST 820
 #define ID_OPT_TVCASTSTOP 821
+#define ID_OPT_UPDCHECK   822
+#define ID_OPT_UPDREPO    823
 #define WM_TV_SCAN_DONE  (WM_USER + 77)
 bool optStartMinimized = false;
 bool optMinimizeToTray = true;
@@ -34,7 +37,7 @@ static HWND hOptionsWnd = NULL, hMainParent = NULL;
 static HWND hChkStartup = NULL, hChkMin = NULL, hChkTray = NULL, hLblFont = NULL;
 static HWND hChkTvEn = NULL, hChkTvMaps = NULL, hChkSrvMode = NULL;
 static HWND hEditTvName = NULL, hEditTvPin = NULL, hComboTvMethod = NULL;
-static HWND hEditTvMac = NULL, hListTvMacs = NULL;
+static HWND hEditTvMac = NULL, hListTvMacs = NULL, hEditUpdRepo = NULL;
 static std::vector<SmartTvDevice> lastScannedTvs;
 bool IsAutoStartEnabled() {
   HKEY hk = NULL;
@@ -104,7 +107,10 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     mk(L"BUTTON", L"Detener Prueba TV", 0, 255, 382, 220, 28, ID_OPT_TVCASTSTOP);
     mk(L"BUTTON", L"Exportar JSON...", 0, 20, 418, 220, 28, ID_OPT_EXPORT);
     mk(L"BUTTON", L"Importar JSON...", 0, 255, 418, 220, 28, ID_OPT_IMPORT);
-    mk(L"BUTTON", L"Guardar Opciones", BS_DEFPUSHBUTTON, 155, 456, 185, 32, ID_OPT_SAVE);
+    mk(L"STATIC", L"v" APP_VERSION L" GitHub:", 0, 20, 458, 110, 22, 0);
+    hEditUpdRepo = mk(L"EDIT", optGithubRepo.c_str(), WS_BORDER|ES_AUTOHSCROLL, 134, 455, 205, 24, ID_OPT_UPDREPO);
+    mk(L"BUTTON", L"\u21BB Buscar", 0, 347, 454, 128, 26, ID_OPT_UPDCHECK);
+    mk(L"BUTTON", L"Guardar Opciones", BS_DEFPUSHBUTTON, 155, 492, 185, 32, ID_OPT_SAVE);
     return 0;
   }
   case WM_COMMAND: {
@@ -125,7 +131,7 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
       bool prevEn = optTvEnabled; optTvEnabled = true;
       TriggerTvAlarmCast(-1, L"PRUEBA DE ALARMA EN TV");
       optTvEnabled = prevEn;
-    } else if (id == ID_OPT_TVCASTSTOP) {
+    } else if (id == ID_OPT_UPDCHECK) { std::vector<wchar_t> ur(128, 0); GetWindowTextW(hEditUpdRepo, ur.data(), 127); optGithubRepo = ur.data(); CheckGitHubUpdatesAsync(hwnd, false); } else if (id == ID_OPT_TVCASTSTOP) {
       StopTvAlarmCast();
     } else if (id == ID_OPT_TVTEST) {
       std::vector<wchar_t> b(128, 0); GetWindowTextW(hEditTvName, b.data(), 127); optTvName = b.data();
@@ -161,7 +167,7 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
       std::vector<wchar_t> bn(128, 0), bp(32, 0); GetWindowTextW(hEditTvName, bn.data(), 127); GetWindowTextW(hEditTvPin, bp.data(), 31);
       optTvName = bn.data(); optTvPin = bp.data();
       optTvMethod = (int)SendMessageW(hComboTvMethod, CB_GETCURSEL, 0, 0); if (optTvMethod < 0) optTvMethod = 0;
-      SaveAllToJsonFile(); DestroyWindow(hwnd);
+      std::vector<wchar_t> ur(128, 0); GetWindowTextW(hEditUpdRepo, ur.data(), 127); optGithubRepo = ur.data(); SaveAllToJsonFile(); DestroyWindow(hwnd);
     }
     return 0;
   }
@@ -194,7 +200,8 @@ void RegisterOptionsClass(HINSTANCE hInst) {
 void OpenOptionsWindow(HWND parent) {
   hMainParent = parent; if (hOptionsWnd && IsWindow(hOptionsWnd)) { SetForegroundWindow(hOptionsWnd); return; }
   RegisterOptionsClass(GetModuleHandleW(NULL));
-  hOptionsWnd = CreateWindowExW(WS_EX_DLGMODALFRAME, L"OptionsClockClass", L"Opciones del Reloj", WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, 510, 538, parent, NULL, GetModuleHandleW(NULL), NULL);
+  hOptionsWnd = CreateWindowExW(WS_EX_DLGMODALFRAME, L"OptionsClockClass", L"Opciones del Reloj", WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, 510, 574, parent, NULL, GetModuleHandleW(NULL), NULL);
 }
+
 
 

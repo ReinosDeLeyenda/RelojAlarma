@@ -383,7 +383,12 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
       optMinimizeToTray = (SendMessageW(hChkTray, BM_GETCHECK, 0, 0) == BST_CHECKED);
       optTvEnabled = (SendMessageW(hChkTvEn, BM_GETCHECK, 0, 0) == BST_CHECKED);
       optTvCastMaps = (SendMessageW(hChkTvMaps, BM_GETCHECK, 0, 0) == BST_CHECKED);
+      bool prevServerMode = optServerMode;
       optServerMode = (SendMessageW(hChkSrvMode, BM_GETCHECK, 0, 0) == BST_CHECKED);
+      if (prevServerMode && !optServerMode && hMainParent) {
+          ShowWindow(hMainParent, SW_SHOW);
+          SetForegroundWindow(hMainParent);
+      }
       optDebugLogs = (SendMessageW(hChkDebug, BM_GETCHECK, 0, 0) == BST_CHECKED);
       if (!optDebugLogs) optDebugLevel = 0;
       else if (optDebugLevel == 0) optDebugLevel = 1;

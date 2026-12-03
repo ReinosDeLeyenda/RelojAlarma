@@ -68,6 +68,7 @@ HWND hMainWnd = NULL;
 #define ID_TRAY_OPEN    1002
 #define ID_TRAY_EXIT    1003
 #define ID_TRAY_OPTIONS 1004
+#define ID_TRAY_STOP    1005
 
 NOTIFYICONDATAW nid = {};
 bool trayAdded = false;
@@ -159,11 +160,13 @@ void TriggerTestAlarm(int alarmIndex) {
     ringTicks = 0;
     alarmStartTime = GetTickCount64();
 
-    BringAlarmToFrontMaximized(hMainWnd);
     TriggerTvAlarmCast(alarmIndex, activeAlertText);
-    ShowWindow(hBtnStopBig, SW_SHOW);
-    if (alarms[ alarmIndex ].type == 1) ShowEmbeddedCitaMapOnMain(hMainWnd, alarmIndex);
-    if (alarms[ alarmIndex ].soundMode == 2 && !alarms[ alarmIndex ].soundPath.empty()) StartCustomAudioFile(alarms[ alarmIndex ].soundPath);
+    if (!optServerMode) {
+        BringAlarmToFrontMaximized(hMainWnd);
+        ShowWindow(hBtnStopBig, SW_SHOW);
+        if (alarms[ alarmIndex ].type == 1) ShowEmbeddedCitaMapOnMain(hMainWnd, alarmIndex);
+        if (alarms[ alarmIndex ].soundMode == 2 && !alarms[ alarmIndex ].soundPath.empty()) StartCustomAudioFile(alarms[ alarmIndex ].soundPath);
+    }
     InvalidateRect(hMainWnd, NULL, FALSE);
 }
 static void DrawNextCitaWarningsTopBar(HDC memDC, int W, int margin, int topBarH, const SYSTEMTIME& st) {
@@ -335,6 +338,10 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             POINT pt;
             GetCursorPos(&pt);
             HMENU hMenu = CreatePopupMenu();
+            if (activeRingingIndex >= 0) {
+                AppendMenuW(hMenu, MF_STRING | MF_BOLD, ID_TRAY_STOP, L"\u23F9 Detener alarma");
+                AppendMenuW(hMenu, MF_SEPARATOR, 0, NULL);
+            }
             AppendMenuW(hMenu, MF_STRING, ID_TRAY_OPEN, L"Abrir Reloj");
             AppendMenuW(hMenu, MF_STRING, ID_TRAY_OPTIONS, L"Opciones...");
             AppendMenuW(hMenu, MF_SEPARATOR, 0, NULL);
@@ -342,8 +349,27 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             if (!optServerMode) SetForegroundWindow(hwnd);
             int cmd = TrackPopupMenu(hMenu, TPM_RETURNCMD | TPM_NONOTIFY, pt.x, pt.y, 0, hwnd, NULL);
             DestroyMenu(hMenu);
-            if (cmd == ID_TRAY_OPEN) {
-                BringAlarmToFrontMaximized(hwnd);
+            if (cmd == ID_TRAY_STOP) {
+                if (activeRingingIndex >= 0) {
+                    if (g_tvWasOffBeforeAlarm && optTurnOffTvAfterAlarm) {
+                        alarmTvOffTimer = GetTickCount64() + 300000;
+                        g_tvWasOffBeforeAlarm = false;
+                    }
+                    activeRingingIndex = -1;
+                    ringTicks = 0;
+                    StopCustomAudio(); StopTvAlarmCast();
+                    ShowWindow(hBtnStopBig, SW_HIDE);
+                    ClearAlarmTopMost(hwnd);
+                    HideEmbeddedRouteMap();
+                    if (optServerMode) ShowWindow(hwnd, SW_HIDE);
+                    InvalidateRect(hwnd, NULL, FALSE);
+                }
+            } else if (cmd == ID_TRAY_OPEN) {
+                if (optServerMode) {
+                    MessageBoxW(hwnd, L"Est\u00E1s en Modo Servidor (la ventana del reloj est\u00E1 oculta).\n\nDesactiva 'Modo Servidor (solo TV)' en Opciones para volver a ver el reloj.", L"Modo Servidor", MB_OK | MB_ICONINFORMATION);
+                } else {
+                    BringAlarmToFrontMaximized(hwnd);
+                }
             } else if (cmd == ID_TRAY_OPTIONS) {
                 RestoreFromTray(hwnd);
                 OpenOptionsWindow(hwnd);
@@ -375,11 +401,11 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             }
             activeRingingIndex = -1;
             ringTicks = 0;
-            StopCustomAudio(); StopTvAlarmCast(); StopTvAlarmCast();
+            StopCustomAudio(); StopTvAlarmCast();
             ShowWindow(hBtnStopBig, SW_HIDE);
-            
             ClearAlarmTopMost(hwnd);
             HideEmbeddedRouteMap();
+            if (optServerMode) ShowWindow(hwnd, SW_HIDE);
         }
         else if (id == ID_BTN_ROUTEBIG) {
             if (activeRingingIndex >= 0 && activeRingingIndex < (int)alarms.size()) {
@@ -457,11 +483,13 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                         alarmStartTime = GetTickCount64();
                         lastTriggeredHour = st.wHour;
                         lastTriggeredMinute = st.wMinute;
-                        BringAlarmToFrontMaximized(hwnd);
                         TriggerTvAlarmCast((int)i, activeAlertText);
-                        ShowWindow(hBtnStopBig, SW_SHOW);
-                        if (alarms[ i ].type == 1) {  ShowEmbeddedCitaMapOnMain(hwnd, (int)i); }
-                        if (alarms[ i ].soundMode == 2 && !alarms[ i ].soundPath.empty()) StartCustomAudioFile(alarms[ i ].soundPath);
+                        if (!optServerMode) {
+                            BringAlarmToFrontMaximized(hwnd);
+                            ShowWindow(hBtnStopBig, SW_SHOW);
+                            if (alarms[ i ].type == 1) {  ShowEmbeddedCitaMapOnMain(hwnd, (int)i); }
+                            if (alarms[ i ].soundMode == 2 && !alarms[ i ].soundPath.empty()) StartCustomAudioFile(alarms[ i ].soundPath);
+                        }
                         break;
                     }
                 }
@@ -475,14 +503,14 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             }
             activeRingingIndex = -1;
             ringTicks = 0;
-            StopCustomAudio(); StopTvAlarmCast(); StopTvAlarmCast();
+            StopCustomAudio(); StopTvAlarmCast();
             ShowWindow(hBtnStopBig, SW_HIDE);
-            
             ClearAlarmTopMost(hwnd);
             HideEmbeddedRouteMap();
+            if (optServerMode) ShowWindow(hwnd, SW_HIDE);
         }
 
-        if (activeRingingIndex >= 0 && activeRingingIndex < (int)alarms.size()) {
+        if (!optServerMode && activeRingingIndex >= 0 && activeRingingIndex < (int)alarms.size()) {
             PlayAlarmStepMode(ringTicks++, alarms[ activeRingingIndex ].soundMode, alarms[ activeRingingIndex ].soundPath);
         }
 
@@ -797,7 +825,11 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow) {
     if (hMainWnd == NULL) return 0;
 
     BootLog(optStartMinimized ? "10 - arranque OCULTO (optStartMinimized)" : "10 - mostrando ventana");
-    ShowWindow(hMainWnd, optStartMinimized ? SW_HIDE : nCmdShow);
+    if (optServerMode) {
+        ShowWindow(hMainWnd, SW_HIDE);
+    } else {
+        ShowWindow(hMainWnd, optStartMinimized ? SW_HIDE : nCmdShow);
+    }
 
     MSG msg = {};
     while (GetMessage(&msg, NULL, 0, 0) > 0) {

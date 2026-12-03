@@ -95,7 +95,6 @@ void SetAutoStartEnabled(bool enable) {
 }
 void LoadOptionsFromFile() { LoadAllFromJsonFile(); }
 
-// ---- Pestañas estilo Edge ----
 static void PaintTabButton(LPDRAWITEMSTRUCT dis, bool active) {
   RECT r = dis->rcItem;
   HDC hdc = dis->hDC;
@@ -136,75 +135,60 @@ static void RefreshTvMacList() {
 }
 LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
   switch (msg) {
-  case WM_CREATE: {
-    HFONT hf = CreateFontW(16,0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
-    // ===== Barra de pestañas =====
+    // ==================== BARRA DE PESTAÑAS ====================
     hBtnTabGeneral = CreateWindowW(L"BUTTON", L"General",
-      WS_CHILD | WS_VISIBLE | BS_OWNERDRAW,
-      20, 12, 120, 32, hwnd, (HMENU)ID_TAB_GENERAL, 0, 0);
+      WS_CHILD | WS_VISIBLE | BS_OWNERDRAW | BS_PUSHBUTTON,
+      20, 12, 120, 34, hwnd, (HMENU)ID_TAB_GENERAL, 0, 0);
     SendMessageW(hBtnTabGeneral, WM_SETFONT, (WPARAM)hf, TRUE);
-    hBtnTabTv = CreateWindowW(L"BUTTON", L"Televisiones",
-      WS_CHILD | WS_VISIBLE | BS_OWNERDRAW,
-      148, 12, 140, 32, hwnd, (HMENU)ID_TAB_TV, 0, 0);
-    SendMessageW(hBtnTabTv, WM_SETFONT, (WPARAM)hf, TRUE);
-    hBtnTabTg = CreateWindowW(L"BUTTON", L"Telegram",
-      WS_CHILD | WS_VISIBLE | BS_OWNERDRAW,
-      296, 12, 120, 32, hwnd, (HMENU)ID_TAB_TG, 0, 0);
-    SendMessageW(hBtnTabTg, WM_SETFONT, (WPARAM)hf, TRUE);
-    auto mk = [&](std::vector<HWND>& group, const wchar_t* cls, const wchar_t* txt, DWORD st, int x, int y, int w, int h, int id) {
-      HWND c = CreateWindowW(cls, txt, WS_VISIBLE|WS_CHILD|st, x, y, w, h, hwnd, (HMENU)(INT_PTR)id, 0, 0);
-      SendMessageW(c, WM_SETFONT, (WPARAM)hf, TRUE); group.push_back(c); return c;
-    };
 
-    // ==================== COLUMNA IZQUIERDA (x=20..300) ====================
-    hChkStartup = mk(g_generalCtrls, L"BUTTON", L"Iniciar autom\u00E1ticamente con Windows", BS_AUTOCHECKBOX, 20, 14, 280, 22, ID_OPT_STARTUP);
-    hChkMin     = mk(g_generalCtrls, L"BUTTON", L"Iniciar minimizado en la bandeja (Tray)", BS_AUTOCHECKBOX, 20, 42, 280, 22, ID_OPT_MINIMIZED);
-    hChkTray    = mk(g_generalCtrls, L"BUTTON", L"Minimizar y cerrar (X) hacia la bandeja (Tray)", BS_AUTOCHECKBOX, 20, 70, 280, 22, ID_OPT_TRAY);
+    hBtnTabTv = CreateWindowW(L"BUTTON", L"Televisiones",
+      WS_CHILD | WS_VISIBLE | BS_OWNERDRAW | BS_PUSHBUTTON,
+      145, 12, 130, 34, hwnd, (HMENU)ID_TAB_TV, 0, 0);
+    SendMessageW(hBtnTabTv, WM_SETFONT, (WPARAM)hf, TRUE);
+
+    hBtnTabTg = CreateWindowW(L"BUTTON", L"Telegram",
+      WS_CHILD | WS_VISIBLE | BS_OWNERDRAW | BS_PUSHBUTTON,
+      280, 12, 120, 34, hwnd, (HMENU)ID_TAB_TG, 0, 0);
+    SendMessageW(hBtnTabTg, WM_SETFONT, (WPARAM)hf, TRUE);
+
+    // ==================== PESTAÑA GENERAL ====================
+    hChkStartup = mk(g_generalCtrls, L"BUTTON", L"Iniciar autom\u00E1ticamente con Windows", BS_AUTOCHECKBOX, 20, 60, 400, 22, ID_OPT_STARTUP);
     SendMessageW(hChkStartup, BM_SETCHECK, IsAutoStartEnabled() ? BST_CHECKED : BST_UNCHECKED, 0);
+
+    hChkMin = mk(g_generalCtrls, L"BUTTON", L"Iniciar minimizado en la bandeja (Tray)", BS_AUTOCHECKBOX, 20, 88, 400, 22, ID_OPT_MINIMIZED);
     SendMessageW(hChkMin, BM_SETCHECK, optStartMinimized ? BST_CHECKED : BST_UNCHECKED, 0);
+
+    hChkTray = mk(g_generalCtrls, L"BUTTON", L"Minimizar y cerrar (X) hacia la bandeja (Tray)", BS_AUTOCHECKBOX, 20, 116, 400, 22, ID_OPT_TRAY);
     SendMessageW(hChkTray, BM_SETCHECK, optMinimizeToTray ? BST_CHECKED : BST_UNCHECKED, 0);
+
+    hChkDebug = mk(g_generalCtrls, L"BUTTON", L"Guardar Debug Logs", BS_AUTOCHECKBOX, 20, 150, 200, 22, ID_OPT_DEBUG);
     SendMessageW(hChkDebug, BM_SETCHECK, optDebugLogs ? BST_CHECKED : BST_UNCHECKED, 0);
 
-    hChkDebug = mk(g_generalCtrls, L"BUTTON", L"Guardar Debug Logs", BS_AUTOCHECKBOX, 20, 106, 200, 22, ID_OPT_DEBUG);
-    hLblFont = mk(g_generalCtrls, L"STATIC", (L"Fuente: " + currentFontName).c_str(), 0, 20, 134, 150, 22, 0);
-    mk(g_generalCtrls, L"BUTTON", L"Fuente...", 0, 175, 132, 125, 26, ID_OPT_FONT);
+    hLblFont = mk(g_generalCtrls, L"STATIC", (L"Fuente: " + currentFontName).c_str(), 0, 20, 180, 200, 22, 0);
+    mk(g_generalCtrls, L"BUTTON", L"Fuente...", 0, 230, 178, 100, 26, ID_OPT_FONT);
 
-    hChkTvEn   = mk(g_tvCtrls, L"BUTTON", L"Encender TVs (Wake-on-LAN) y enviar alarmas", BS_AUTOCHECKBOX, 20, 172, 280, 22, ID_OPT_TVEN);
-    hChkTvMaps = mk(g_tvCtrls, L"BUTTON", L"Enviar mapas (Rutas/Farmacias)", BS_AUTOCHECKBOX, 20, 200, 280, 22, ID_OPT_TVMAPS);
-    hChkSrvMode= mk(g_tvCtrls, L"BUTTON", L"Modo Servidor (solo TV)", BS_AUTOCHECKBOX, 20, 228, 280, 22, ID_OPT_SRVMODE);
+    mk(g_generalCtrls, L"STATIC", L"", SS_ETCHEDHORZ, 20, 218, 620, 1, 0);
+    mk(g_generalCtrls, L"BUTTON", L"Exportar JSON...", 0, 20, 232, 300, 28, ID_OPT_EXPORT);
+    mk(g_generalCtrls, L"BUTTON", L"Importar JSON...", 0, 20, 266, 300, 28, ID_OPT_IMPORT);
+    mk(g_generalCtrls, L"STATIC", L"", SS_ETCHEDHORZ, 20, 308, 620, 1, 0);
+
+    mk(g_generalCtrls, L"STATIC", (L"Versi\u00F3n: v" + GetCurrentExeVersion()).c_str(), 0, 20, 318, 300, 22, 0);
+    mk(g_generalCtrls, L"STATIC", (L"GitHub: " + optGithubRepo).c_str(), 0, 20, 342, 620, 22, 0);
+    mk(g_generalCtrls, L"BUTTON", L"\u21BB Buscar actualizaciones", 0, 20, 372, 300, 28, ID_OPT_UPDCHECK);
+
+    // ==================== PESTAÑA TELEVISIONES ====================
+    hChkTvEn = mk(g_tvCtrls, L"BUTTON", L"Encender TVs (Wake-on-LAN) y enviar alarmas", BS_AUTOCHECKBOX, 20, 56, 560, 22, ID_OPT_TVEN);
     SendMessageW(hChkTvEn, BM_SETCHECK, optTvEnabled ? BST_CHECKED : BST_UNCHECKED, 0);
+    hChkTvMaps = mk(g_tvCtrls, L"BUTTON", L"Enviar mapas (Rutas/Farmacias)", BS_AUTOCHECKBOX, 20, 84, 560, 22, ID_OPT_TVMAPS);
     SendMessageW(hChkTvMaps, BM_SETCHECK, optTvCastMaps ? BST_CHECKED : BST_UNCHECKED, 0);
+    hChkSrvMode = mk(g_tvCtrls, L"BUTTON", L"Modo Servidor (solo TV)", BS_AUTOCHECKBOX, 20, 112, 560, 22, ID_OPT_SRVMODE);
     SendMessageW(hChkSrvMode, BM_SETCHECK, optServerMode ? BST_CHECKED : BST_UNCHECKED, 0);
 
-    // --- Telegram ---
-    hChkTgEn = mk(g_tgCtrls, L"BUTTON", L"Enviar avisos de alarma por Telegram", BS_AUTOCHECKBOX,
-                  20, 340, 280, 22, ID_OPT_TG_EN);
-    mk(g_tgCtrls, L"STATIC", L"Bot Token:", 0, 20, 368, 90, 20, 0);
-    hEditTgToken = mk(g_tgCtrls, L"EDIT", optTelegramBotToken.c_str(), WS_BORDER|ES_AUTOHSCROLL,
-                      115, 366, 185, 24, ID_OPT_TG_TOKEN);
-    mk(g_tgCtrls, L"STATIC", L"Chat ID:", 0, 20, 396, 90, 20, 0);
-    hEditTgChat = mk(g_tgCtrls, L"EDIT", optTelegramChatId.c_str(), WS_BORDER|ES_AUTOHSCROLL,
-                     115, 394, 185, 24, ID_OPT_TG_CHATID);
-    hChkTgMaps = mk(g_tgCtrls, L"BUTTON", L"A\u00F1adir enlace al mapa", BS_AUTOCHECKBOX,
-                    20, 422, 280, 22, ID_OPT_TG_MAPS);
-    SendMessageW(hChkTgEn,   BM_SETCHECK, optTelegramEnabled  ? BST_CHECKED : BST_UNCHECKED, 0);
-    SendMessageW(hChkTgMaps, BM_SETCHECK, optTelegramSendMaps ? BST_CHECKED : BST_UNCHECKED, 0);
-    mk(g_tgCtrls, L"BUTTON", L"Probar conexi\u00F3n Telegram", 0, 20, 448, 280, 28, ID_OPT_TG_TEST);
-    mk(g_generalCtrls, L"BUTTON", L"Exportar JSON...", 0, 20, 260, 280, 28, ID_OPT_EXPORT);
-    mk(g_generalCtrls, L"BUTTON", L"Importar JSON...", 0, 20, 296, 280, 28, ID_OPT_IMPORT);
+    mk(g_tvCtrls, L"STATIC", L"IP / TV:", 0, 20, 150, 50, 20, 0);
+    hEditTvName = mk(g_tvCtrls, L"EDIT", optTvName.c_str(), WS_BORDER|ES_AUTOHSCROLL, 75, 148, 280, 24, ID_OPT_TVNAME);
 
-    mk(g_generalCtrls, L"STATIC", L"", SS_ETCHEDHORZ, 20, 326, 280, 1, 0);
-
-    mk(g_generalCtrls, L"STATIC", (L"v" + GetCurrentExeVersion() + L" GitHub:").c_str(), 0, 20, 330, 280, 22, 0);
-    mk(g_generalCtrls, L"STATIC", optGithubRepo.c_str(), SS_LEFT, 20, 354, 280, 20, 0);
-    mk(g_generalCtrls, L"BUTTON", L"\u21BB Buscar", 0, 20, 387, 280, 28, ID_OPT_UPDCHECK);
-
-    // ==================== COLUMNA DERECHA (x=320..700) ====================
-    mk(g_generalCtrls, L"STATIC", L"IP / TV:", 0, 320, 14, 50, 20, 0);
-    hEditTvName = mk(g_tvCtrls, L"EDIT", optTvName.c_str(), WS_BORDER|ES_AUTOHSCROLL, 375, 12, 285, 24, ID_OPT_TVNAME);
-
-    mk(g_tvCtrls, L"STATIC", L"M\u00E9todo:", 0, 320, 46, 50, 20, 0);
-    hComboTvMethod = mk(g_tvCtrls, L"COMBOBOX", L"", CBS_DROPDOWNLIST|WS_VSCROLL, 375, 44, 285, 160, ID_OPT_TVMETHOD);
+    mk(g_tvCtrls, L"STATIC", L"M\u00E9todo:", 0, 370, 150, 55, 20, 0);
+    hComboTvMethod = mk(g_tvCtrls, L"COMBOBOX", L"", CBS_DROPDOWNLIST|WS_VSCROLL, 430, 148, 200, 160, ID_OPT_TVMETHOD);
     SendMessageW(hComboTvMethod, CB_ADDSTRING, 0, (LPARAM)L"Auto (ADB + DLNA)");
     SendMessageW(hComboTvMethod, CB_ADDSTRING, 0, (LPARAM)L"ADB + AirScreen");
     SendMessageW(hComboTvMethod, CB_ADDSTRING, 0, (LPARAM)L"DLNA / UPnP puro");
@@ -212,38 +196,55 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     SendMessageW(hComboTvMethod, CB_ADDSTRING, 0, (LPARAM)L"AirPlay");
     SendMessageW(hComboTvMethod, CB_SETCURSEL, optTvMethod, 0);
 
-    mk(g_tvCtrls, L"STATIC", L"MAC TV:", 0, 320, 78, 55, 20, 0);
-    hEditTvMac = mk(g_tvCtrls, L"EDIT", L"", WS_BORDER|ES_AUTOHSCROLL, 375, 76, 100, 24, ID_OPT_TVMAC);
-    mk(g_tvCtrls, L"STATIC", L"PIN:", 0, 485, 78, 30, 20, 0);
-    hEditTvPin = mk(g_tvCtrls, L"EDIT", optTvPin.c_str(), WS_BORDER|ES_AUTOHSCROLL, 515, 76, 55, 24, ID_OPT_TVPIN);
-    mk(g_tvCtrls, L"BUTTON", L"+ A\u00F1adir MAC", 0, 575, 76, 85, 24, ID_OPT_TVADD);
+    mk(g_tvCtrls, L"STATIC", L"MAC TV:", 0, 20, 182, 50, 20, 0);
+    hEditTvMac = mk(g_tvCtrls, L"EDIT", L"", WS_BORDER|ES_AUTOHSCROLL, 75, 180, 100, 24, ID_OPT_TVMAC);
+    mk(g_tvCtrls, L"STATIC", L"PIN:", 0, 185, 182, 30, 20, 0);
+    hEditTvPin = mk(g_tvCtrls, L"EDIT", optTvPin.c_str(), WS_BORDER|ES_AUTOHSCROLL, 215, 180, 55, 24, ID_OPT_TVPIN);
+    mk(g_tvCtrls, L"BUTTON", L"+ A\u00F1adir MAC", 0, 280, 180, 95, 24, ID_OPT_TVADD);
 
-    // -------- Bloque de 2 sub-columnas: Lista TVs | Estado/Vol/Canal --------
-    hListTvMacs = mk(g_tvCtrls, L"LISTBOX", L"", WS_BORDER|WS_VSCROLL|LBS_NOTIFY, 320, 108, 150, 135, ID_OPT_TVLIST);
+    hListTvMacs = mk(g_tvCtrls, L"LISTBOX", L"", WS_BORDER|WS_VSCROLL|LBS_NOTIFY, 20, 212, 180, 130, ID_OPT_TVLIST);
     RefreshTvMacList();
 
-    mk(g_tvCtrls, L"STATIC", L"Estado:", 0, 480, 112, 50, 20, 0);
-    hLblTvState = mk(g_tvCtrls, L"STATIC", L"---", SS_LEFT|SS_NOTIFY, 480, 134, 130, 20, ID_OPT_TVSTATUS);
-    mk(g_tvCtrls, L"BUTTON", L"\u21BB", 0, 616, 132, 44, 24, ID_OPT_TVSTATUS + 1000);
+    mk(g_tvCtrls, L"STATIC", L"Estado:", 0, 215, 218, 50, 20, 0);
+    hLblTvState = mk(g_tvCtrls, L"STATIC", L"---", SS_LEFT|SS_NOTIFY, 215, 240, 160, 20, ID_OPT_TVSTATUS);
+    mk(g_tvCtrls, L"BUTTON", L"\u21BB", 0, 380, 238, 44, 24, ID_OPT_TVSTATUS + 1000);
 
-    mk(g_tvCtrls, L"STATIC", L"Vol:", 0, 480, 166, 35, 20, 0);
-    hBtnVolDown = mk(g_tvCtrls, L"BUTTON", L"\u2212", 0, 556, 164, 50, 26, ID_OPT_TVVOLDN);
-    hBtnVolUp   = mk(g_tvCtrls, L"BUTTON", L"+",     0, 610, 164, 50, 26, ID_OPT_TVVOLUP);
+    mk(g_tvCtrls, L"STATIC", L"Vol:", 0, 215, 266, 35, 20, 0);
+    hBtnVolDown = mk(g_tvCtrls, L"BUTTON", L"\u2212", 0, 250, 264, 50, 26, ID_OPT_TVVOLDN);
+    hBtnVolUp   = mk(g_tvCtrls, L"BUTTON", L"+",     0, 305, 264, 50, 26, ID_OPT_TVVOLUP);
 
-    mk(g_tvCtrls, L"STATIC", L"Canal:", 0, 480, 198, 45, 20, 0);
-    hBtnChDown = mk(g_tvCtrls, L"BUTTON", L"\u2212", 0, 556, 196, 50, 26, ID_OPT_TVCHDN);
-    hBtnChUp   = mk(g_tvCtrls, L"BUTTON", L"+",     0, 610, 196, 50, 26, ID_OPT_TVCHUP);
+    mk(g_tvCtrls, L"STATIC", L"Canal:", 0, 215, 296, 45, 20, 0);
+    hBtnChDown = mk(g_tvCtrls, L"BUTTON", L"\u2212", 0, 250, 294, 50, 26, ID_OPT_TVCHDN);
+    hBtnChUp   = mk(g_tvCtrls, L"BUTTON", L"+",     0, 305, 294, 50, 26, ID_OPT_TVCHUP);
 
-    // -------- Botones inferiores columna derecha --------
-    mk(g_tvCtrls, L"BUTTON", L"Quitar MAC", 0, 320, 250, 340, 28, ID_OPT_TVDEL);
-    mk(g_tvCtrls, L"BUTTON", L"Encender TV (WOL)", 0, 320, 282, 165, 28, ID_OPT_TVTEST);
-    mk(g_tvCtrls, L"BUTTON", L"Buscar SmartTVs", 0, 320, 314, 340, 28, ID_OPT_TVSCAN);
-    hBtnCastTest = mk(g_tvCtrls, L"BUTTON", L"Probar Enviar a TV", BS_OWNERDRAW, 320, 346, 165, 28, ID_OPT_TVCASTTEST);
-    hBtnCastStop = mk(g_tvCtrls, L"BUTTON", L"Detener Prueba TV", BS_OWNERDRAW, 495, 346, 165, 28, ID_OPT_TVCASTSTOP);
-    mk(g_tvCtrls, L"BUTTON", L"Apagar TV (ADB)", 0, 495, 282, 165, 28, ID_OPT_TVOFF);
+    mk(g_tvCtrls, L"BUTTON", L"Quitar MAC", 0, 20, 350, 180, 28, ID_OPT_TVDEL);
+    mk(g_tvCtrls, L"BUTTON", L"Encender TV (WOL)", 0, 20, 384, 180, 28, ID_OPT_TVTEST);
+    mk(g_tvCtrls, L"BUTTON", L"Buscar SmartTVs", 0, 20, 418, 180, 28, ID_OPT_TVSCAN);
+
+    hBtnCastTest = mk(g_tvCtrls, L"BUTTON", L"Probar Enviar a TV", BS_OWNERDRAW, 210, 350, 205, 28, ID_OPT_TVCASTTEST);
+    hBtnCastStop = mk(g_tvCtrls, L"BUTTON", L"Detener Prueba TV", BS_OWNERDRAW, 210, 384, 205, 28, ID_OPT_TVCASTSTOP);
+    mk(g_tvCtrls, L"BUTTON", L"Apagar TV (ADB)", 0, 210, 418, 205, 28, ID_OPT_TVOFF);
+
+    // ==================== PESTAÑA TELEGRAM ====================
+    hChkTgEn = mk(g_tgCtrls, L"BUTTON", L"Enviar avisos de alarma por Telegram", BS_AUTOCHECKBOX, 20, 56, 560, 22, ID_OPT_TG_EN);
+    SendMessageW(hChkTgEn, BM_SETCHECK, optTelegramEnabled ? BST_CHECKED : BST_UNCHECKED, 0);
+
+    mk(g_tgCtrls, L"STATIC", L"Bot Token (de @BotFather):", 0, 20, 96, 400, 20, 0);
+    hEditTgToken = mk(g_tgCtrls, L"EDIT", optTelegramBotToken.c_str(), WS_BORDER|ES_AUTOHSCROLL, 20, 118, 620, 26, ID_OPT_TG_TOKEN);
+
+    mk(g_tgCtrls, L"STATIC", L"Chat ID (tu ID num\u00E9rico o -100... de grupo):", 0, 20, 156, 560, 20, 0);
+    hEditTgChat = mk(g_tgCtrls, L"EDIT", optTelegramChatId.c_str(), WS_BORDER|ES_AUTOHSCROLL, 20, 178, 620, 26, ID_OPT_TG_CHATID);
+
+    hChkTgMaps = mk(g_tgCtrls, L"BUTTON", L"A\u00F1adir enlace al mapa en el mensaje", BS_AUTOCHECKBOX, 20, 218, 560, 22, ID_OPT_TG_MAPS);
+    SendMessageW(hChkTgMaps, BM_SETCHECK, optTelegramSendMaps ? BST_CHECKED : BST_UNCHECKED, 0);
+
+    mk(g_tgCtrls, L"BUTTON", L"Probar conexi\u00F3n Telegram", 0, 20, 252, 280, 30, ID_OPT_TG_TEST);
+
+    mk(g_tgCtrls, L"STATIC", L"", SS_ETCHEDHORZ, 20, 300, 620, 1, 0);
+    mk(g_tgCtrls, L"STATIC", L"C\u00F3mo obtenerlos: abre Telegram, busca @BotFather, /newbot, copia el token.\nLuego env\u00EDa un mensaje al bot y visita https://api.telegram.org/bot<TU_TOKEN>/getUpdates\npara ver tu Chat ID.", 0, 20, 310, 620, 60, 0);
 
     // ==================== PIE: Guardar centrado ====================
-    mk(g_alwaysVisible, L"BUTTON", L"Guardar Opciones", BS_DEFPUSHBUTTON, 320, 387, 340, 28, ID_OPT_SAVE);
+    mk(g_alwaysVisible, L"BUTTON", L"Guardar Opciones", BS_DEFPUSHBUTTON, 220, 440, 240, 32, ID_OPT_SAVE);
 
     // Consulta inicial del estado de la TV
     if (!optTvName.empty()) {
@@ -253,11 +254,9 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     }
     SwitchOptionsTab(0);
     return 0;
+  }
   }  case WM_COMMAND: {
     int id = LOWORD(wParam);
-    if (id == ID_TAB_GENERAL) { SwitchOptionsTab(0); return 0; }
-    if (id == ID_TAB_TV)      { SwitchOptionsTab(1); return 0; }
-    if (id == ID_TAB_TG)      { SwitchOptionsTab(2); return 0; }
     int code = HIWORD(wParam);
     if (id == ID_OPT_FONT) {
       LOGFONTW lf = {}; wcscpy_s(lf.lfFaceName, currentFontName.c_str());
@@ -380,7 +379,6 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
   case WM_TV_SCAN_DONE: {
     SetWindowTextW(hwnd, L"Opciones del Reloj"); auto* pl = (std::vector<SmartTvDevice>*)lParam;
     if (pl) { lastScannedTvs = std::move(*pl); delete pl; }
-    if (lastScannedTvs.empty()) { MessageBoxW(hwnd, L"No se detectaron SmartTVs en red.", L"Buscar SmartTVs", MB_OK|MB_ICONINFORMATION); return 0; }
     HMENU hp = CreatePopupMenu();
     for (size_t i = 0; i < lastScannedTvs.size(); ++i) {
       const auto& d = lastScannedTvs.at(i);

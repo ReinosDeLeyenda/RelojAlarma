@@ -339,7 +339,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             GetCursorPos(&pt);
             HMENU hMenu = CreatePopupMenu();
             if (activeRingingIndex >= 0) {
-                AppendMenuW(hMenu, MF_STRING | MF_BOLD, ID_TRAY_STOP, L"\u23F9 Detener alarma");
+                AppendMenuW(hMenu, MF_STRING, ID_TRAY_STOP, L"\u23F9 Detener alarma");
                 AppendMenuW(hMenu, MF_SEPARATOR, 0, NULL);
             }
             AppendMenuW(hMenu, MF_STRING, ID_TRAY_OPEN, L"Abrir Reloj");

@@ -39,12 +39,8 @@ jobs:
           $numVer = "0.0.0"
           if ($msg -match '(\d+\.\d+\.\d+)') {
             $numVer = $matches[1]
-            $ver = "v$numVer-$hash"
-          } else {
-            $tag = (git describe --tags --abbrev=0 2>$null)
-            if ($tag -match '(\d+\.\d+\.\d+)') { $numVer = $matches[1] }
-            $ver = "$numVer-$hash"
           }
+          $ver = "v$numVer-$hash"
           "#pragma once`n#define APP_GIT_VERSION L`"$ver`"" | Set-Content -Path version.h -Encoding UTF8
           $p = $numVer.Split('.')
           $commaVer = "$($p[0]),$($p[1]),$($p[2]),0"

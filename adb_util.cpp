@@ -1,6 +1,7 @@
 #include "adb_util.h"
 #include "paths.h"
 #include "applog.h"
+#include "strutil.h"
 #include <vector>
 
 std::wstring FindBinTool(const wchar_t* exeName) {

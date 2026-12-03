@@ -44,9 +44,6 @@
 #define ID_OPT_TG_CHATID   842
 #define ID_OPT_TG_TEST     843
 #define ID_OPT_TG_MAPS     844
-#define ID_TAB_GENERAL     900
-#define ID_TAB_TV          901
-#define ID_TAB_TG          902
 #define WM_TV_STATE_DONE  (WM_APP + 10)
 
 #define WM_TV_SCAN_DONE  (WM_USER + 77)
@@ -71,10 +68,6 @@ static HWND hLblTvState = NULL;
 static HWND hBtnVolUp = NULL, hBtnVolDown = NULL;
 static HWND hBtnChUp = NULL, hBtnChDown = NULL;
 static HWND hChkTgEn = NULL, hChkTgMaps = NULL, hEditTgToken = NULL, hEditTgChat = NULL;
-static HWND hBtnTabGeneral = NULL, hBtnTabTv = NULL, hBtnTabTg = NULL;
-static int  g_currentTab = 0;
-static std::vector<HWND> g_generalCtrls, g_tvCtrls, g_tgCtrls;
-static std::vector<HWND> g_alwaysVisible;
 static bool g_tvTestActive = false;
 static std::vector<SmartTvDevice> lastScannedTvs;
 bool IsAutoStartEnabled() {
@@ -94,40 +87,6 @@ void SetAutoStartEnabled(bool enable) {
   RegCloseKey(hk);
 }
 void LoadOptionsFromFile() { LoadAllFromJsonFile(); }
-
-static void PaintTabButton(LPDRAWITEMSTRUCT dis, bool active) {
-  RECT r = dis->rcItem;
-  HDC hdc = dis->hDC;
-  COLORREF bg = active ? RGB(255,255,255) : RGB(235,235,235);
-  COLORREF fg = active ? RGB(0,102,204)   : RGB(80,80,80);
-  HBRUSH br = CreateSolidBrush(bg);
-  HPEN   pn = CreatePen(PS_SOLID, 1, active ? RGB(0,102,204) : RGB(210,210,210));
-  HGDIOBJ ob = SelectObject(hdc, br);
-  HGDIOBJ op = SelectObject(hdc, pn);
-  RoundRect(hdc, r.left, r.top, r.right, r.bottom, 10, 10);
-  SelectObject(hdc, ob); SelectObject(hdc, op);
-  DeleteObject(br); DeleteObject(pn);
-  wchar_t txt[64] = L"";
-  GetWindowTextW(dis->hwndItem, txt, 63);
-  SetBkMode(hdc, TRANSPARENT);
-  SetTextColor(hdc, fg);
-  HFONT hf = CreateFontW(15, 0, 0, 0, active ? FW_BOLD : FW_NORMAL, 0, 0, 0,
-                        DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
-  HGDIOBJ of = SelectObject(hdc, hf);
-  DrawTextW(hdc, txt, -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-  SelectObject(hdc, of);
-  DeleteObject(hf);
-}
-
-static void SwitchOptionsTab(int tab) {
-  g_currentTab = tab;
-  for (HWND h : g_generalCtrls) ShowWindow(h, tab == 0 ? SW_SHOW : SW_HIDE);
-  for (HWND h : g_tvCtrls)      ShowWindow(h, tab == 1 ? SW_SHOW : SW_HIDE);
-  for (HWND h : g_tgCtrls)      ShowWindow(h, tab == 2 ? SW_SHOW : SW_HIDE);
-  if (hBtnTabGeneral) InvalidateRect(hBtnTabGeneral, NULL, TRUE);
-  if (hBtnTabTv)      InvalidateRect(hBtnTabTv,      NULL, TRUE);
-  if (hBtnTabTg)      InvalidateRect(hBtnTabTg,      NULL, TRUE);
-}
 static void RefreshTvMacList() {
   if (!hListTvMacs) return;
   SendMessageW(hListTvMacs, LB_RESETCONTENT, 0, 0);
@@ -135,32 +94,30 @@ static void RefreshTvMacList() {
 }
 LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
   switch (msg) {
+  case WM_CREATE: {
+    HFONT hf = CreateFontW(15, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
+    auto mk = [&](std::vector<HWND>& group, const wchar_t* cls, const wchar_t* txt, DWORD st, int x, int y, int w, int h, int id) -> HWND {
+      HWND c = CreateWindowW(cls, txt, WS_CHILD | WS_VISIBLE | st, x, y, w, h, hwnd, (HMENU)(INT_PTR)id, 0, 0);
+      SendMessageW(c, WM_SETFONT, (WPARAM)hf, TRUE);
+      group.push_back(c);
+      return c;
+    };
+
     // ==================== BARRA DE PESTAÑAS ====================
-    hBtnTabGeneral = CreateWindowW(L"BUTTON", L"General",
-      WS_CHILD | WS_VISIBLE | BS_OWNERDRAW | BS_PUSHBUTTON,
-      20, 12, 120, 34, hwnd, (HMENU)ID_TAB_GENERAL, 0, 0);
+    hBtnTabGeneral = CreateWindowW(L"BUTTON", L"General", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW | BS_PUSHBUTTON, 20, 12, 120, 34, hwnd, (HMENU)ID_TAB_GENERAL, 0, 0);
     SendMessageW(hBtnTabGeneral, WM_SETFONT, (WPARAM)hf, TRUE);
-
-    hBtnTabTv = CreateWindowW(L"BUTTON", L"Televisiones",
-      WS_CHILD | WS_VISIBLE | BS_OWNERDRAW | BS_PUSHBUTTON,
-      145, 12, 130, 34, hwnd, (HMENU)ID_TAB_TV, 0, 0);
+    hBtnTabTv = CreateWindowW(L"BUTTON", L"Televisiones", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW | BS_PUSHBUTTON, 145, 12, 130, 34, hwnd, (HMENU)ID_TAB_TV, 0, 0);
     SendMessageW(hBtnTabTv, WM_SETFONT, (WPARAM)hf, TRUE);
-
-    hBtnTabTg = CreateWindowW(L"BUTTON", L"Telegram",
-      WS_CHILD | WS_VISIBLE | BS_OWNERDRAW | BS_PUSHBUTTON,
-      280, 12, 120, 34, hwnd, (HMENU)ID_TAB_TG, 0, 0);
+    hBtnTabTg = CreateWindowW(L"BUTTON", L"Telegram", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW | BS_PUSHBUTTON, 280, 12, 120, 34, hwnd, (HMENU)ID_TAB_TG, 0, 0);
     SendMessageW(hBtnTabTg, WM_SETFONT, (WPARAM)hf, TRUE);
 
     // ==================== PESTAÑA GENERAL ====================
     hChkStartup = mk(g_generalCtrls, L"BUTTON", L"Iniciar autom\u00E1ticamente con Windows", BS_AUTOCHECKBOX, 20, 60, 400, 22, ID_OPT_STARTUP);
     SendMessageW(hChkStartup, BM_SETCHECK, IsAutoStartEnabled() ? BST_CHECKED : BST_UNCHECKED, 0);
-
     hChkMin = mk(g_generalCtrls, L"BUTTON", L"Iniciar minimizado en la bandeja (Tray)", BS_AUTOCHECKBOX, 20, 88, 400, 22, ID_OPT_MINIMIZED);
     SendMessageW(hChkMin, BM_SETCHECK, optStartMinimized ? BST_CHECKED : BST_UNCHECKED, 0);
-
     hChkTray = mk(g_generalCtrls, L"BUTTON", L"Minimizar y cerrar (X) hacia la bandeja (Tray)", BS_AUTOCHECKBOX, 20, 116, 400, 22, ID_OPT_TRAY);
     SendMessageW(hChkTray, BM_SETCHECK, optMinimizeToTray ? BST_CHECKED : BST_UNCHECKED, 0);
-
     hChkDebug = mk(g_generalCtrls, L"BUTTON", L"Guardar Debug Logs", BS_AUTOCHECKBOX, 20, 150, 200, 22, ID_OPT_DEBUG);
     SendMessageW(hChkDebug, BM_SETCHECK, optDebugLogs ? BST_CHECKED : BST_UNCHECKED, 0);
 
@@ -171,7 +128,6 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     mk(g_generalCtrls, L"BUTTON", L"Exportar JSON...", 0, 20, 232, 300, 28, ID_OPT_EXPORT);
     mk(g_generalCtrls, L"BUTTON", L"Importar JSON...", 0, 20, 266, 300, 28, ID_OPT_IMPORT);
     mk(g_generalCtrls, L"STATIC", L"", SS_ETCHEDHORZ, 20, 308, 620, 1, 0);
-
     mk(g_generalCtrls, L"STATIC", (L"Versi\u00F3n: v" + GetCurrentExeVersion()).c_str(), 0, 20, 318, 300, 22, 0);
     mk(g_generalCtrls, L"STATIC", (L"GitHub: " + optGithubRepo).c_str(), 0, 20, 342, 620, 22, 0);
     mk(g_generalCtrls, L"BUTTON", L"\u21BB Buscar actualizaciones", 0, 20, 372, 300, 28, ID_OPT_UPDCHECK);
@@ -186,7 +142,6 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
 
     mk(g_tvCtrls, L"STATIC", L"IP / TV:", 0, 20, 150, 50, 20, 0);
     hEditTvName = mk(g_tvCtrls, L"EDIT", optTvName.c_str(), WS_BORDER|ES_AUTOHSCROLL, 75, 148, 280, 24, ID_OPT_TVNAME);
-
     mk(g_tvCtrls, L"STATIC", L"M\u00E9todo:", 0, 370, 150, 55, 20, 0);
     hComboTvMethod = mk(g_tvCtrls, L"COMBOBOX", L"", CBS_DROPDOWNLIST|WS_VSCROLL, 430, 148, 200, 160, ID_OPT_TVMETHOD);
     SendMessageW(hComboTvMethod, CB_ADDSTRING, 0, (LPARAM)L"Auto (ADB + DLNA)");
@@ -208,11 +163,9 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     mk(g_tvCtrls, L"STATIC", L"Estado:", 0, 215, 218, 50, 20, 0);
     hLblTvState = mk(g_tvCtrls, L"STATIC", L"---", SS_LEFT|SS_NOTIFY, 215, 240, 160, 20, ID_OPT_TVSTATUS);
     mk(g_tvCtrls, L"BUTTON", L"\u21BB", 0, 380, 238, 44, 24, ID_OPT_TVSTATUS + 1000);
-
     mk(g_tvCtrls, L"STATIC", L"Vol:", 0, 215, 266, 35, 20, 0);
     hBtnVolDown = mk(g_tvCtrls, L"BUTTON", L"\u2212", 0, 250, 264, 50, 26, ID_OPT_TVVOLDN);
     hBtnVolUp   = mk(g_tvCtrls, L"BUTTON", L"+",     0, 305, 264, 50, 26, ID_OPT_TVVOLUP);
-
     mk(g_tvCtrls, L"STATIC", L"Canal:", 0, 215, 296, 45, 20, 0);
     hBtnChDown = mk(g_tvCtrls, L"BUTTON", L"\u2212", 0, 250, 294, 50, 26, ID_OPT_TVCHDN);
     hBtnChUp   = mk(g_tvCtrls, L"BUTTON", L"+",     0, 305, 294, 50, 26, ID_OPT_TVCHUP);
@@ -220,7 +173,6 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     mk(g_tvCtrls, L"BUTTON", L"Quitar MAC", 0, 20, 350, 180, 28, ID_OPT_TVDEL);
     mk(g_tvCtrls, L"BUTTON", L"Encender TV (WOL)", 0, 20, 384, 180, 28, ID_OPT_TVTEST);
     mk(g_tvCtrls, L"BUTTON", L"Buscar SmartTVs", 0, 20, 418, 180, 28, ID_OPT_TVSCAN);
-
     hBtnCastTest = mk(g_tvCtrls, L"BUTTON", L"Probar Enviar a TV", BS_OWNERDRAW, 210, 350, 205, 28, ID_OPT_TVCASTTEST);
     hBtnCastStop = mk(g_tvCtrls, L"BUTTON", L"Detener Prueba TV", BS_OWNERDRAW, 210, 384, 205, 28, ID_OPT_TVCASTSTOP);
     mk(g_tvCtrls, L"BUTTON", L"Apagar TV (ADB)", 0, 210, 418, 205, 28, ID_OPT_TVOFF);
@@ -231,22 +183,17 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
 
     mk(g_tgCtrls, L"STATIC", L"Bot Token (de @BotFather):", 0, 20, 96, 400, 20, 0);
     hEditTgToken = mk(g_tgCtrls, L"EDIT", optTelegramBotToken.c_str(), WS_BORDER|ES_AUTOHSCROLL, 20, 118, 620, 26, ID_OPT_TG_TOKEN);
-
     mk(g_tgCtrls, L"STATIC", L"Chat ID (tu ID num\u00E9rico o -100... de grupo):", 0, 20, 156, 560, 20, 0);
     hEditTgChat = mk(g_tgCtrls, L"EDIT", optTelegramChatId.c_str(), WS_BORDER|ES_AUTOHSCROLL, 20, 178, 620, 26, ID_OPT_TG_CHATID);
-
     hChkTgMaps = mk(g_tgCtrls, L"BUTTON", L"A\u00F1adir enlace al mapa en el mensaje", BS_AUTOCHECKBOX, 20, 218, 560, 22, ID_OPT_TG_MAPS);
     SendMessageW(hChkTgMaps, BM_SETCHECK, optTelegramSendMaps ? BST_CHECKED : BST_UNCHECKED, 0);
-
     mk(g_tgCtrls, L"BUTTON", L"Probar conexi\u00F3n Telegram", 0, 20, 252, 280, 30, ID_OPT_TG_TEST);
-
     mk(g_tgCtrls, L"STATIC", L"", SS_ETCHEDHORZ, 20, 300, 620, 1, 0);
     mk(g_tgCtrls, L"STATIC", L"C\u00F3mo obtenerlos: abre Telegram, busca @BotFather, /newbot, copia el token.\nLuego env\u00EDa un mensaje al bot y visita https://api.telegram.org/bot<TU_TOKEN>/getUpdates\npara ver tu Chat ID.", 0, 20, 310, 620, 60, 0);
 
     // ==================== PIE: Guardar centrado ====================
     mk(g_alwaysVisible, L"BUTTON", L"Guardar Opciones", BS_DEFPUSHBUTTON, 220, 440, 240, 32, ID_OPT_SAVE);
 
-    // Consulta inicial del estado de la TV
     if (!optTvName.empty()) {
       std::wstring ip0 = optTvName;
       if (hLblTvState) SetWindowTextW(hLblTvState, L"Consultando...");
@@ -379,6 +326,7 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
   case WM_TV_SCAN_DONE: {
     SetWindowTextW(hwnd, L"Opciones del Reloj"); auto* pl = (std::vector<SmartTvDevice>*)lParam;
     if (pl) { lastScannedTvs = std::move(*pl); delete pl; }
+    if (lastScannedTvs.empty()) { MessageBoxW(hwnd, L"No se detectaron SmartTVs en red.", L"Buscar SmartTVs", MB_OK|MB_ICONINFORMATION); return 0; }
     HMENU hp = CreatePopupMenu();
     for (size_t i = 0; i < lastScannedTvs.size(); ++i) {
       const auto& d = lastScannedTvs.at(i);
@@ -401,12 +349,6 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     return 0;
   }
   case WM_DRAWITEM: {
-    {
-      LPDRAWITEMSTRUCT dis = (LPDRAWITEMSTRUCT)lParam;
-      if (dis->CtlID == ID_TAB_GENERAL) { PaintTabButton(dis, g_currentTab == 0); return TRUE; }
-      if (dis->CtlID == ID_TAB_TV)      { PaintTabButton(dis, g_currentTab == 1); return TRUE; }
-      if (dis->CtlID == ID_TAB_TG)      { PaintTabButton(dis, g_currentTab == 2); return TRUE; }
-    }
     LPDRAWITEMSTRUCT dis = (LPDRAWITEMSTRUCT)lParam;
     if (dis->CtlID == ID_OPT_TVCASTTEST || dis->CtlID == ID_OPT_TVCASTSTOP) {
       COLORREF bg = RGB(58, 66, 78);
@@ -439,5 +381,5 @@ void RegisterOptionsClass(HINSTANCE hInst) {
 void OpenOptionsWindow(HWND parent) {
   hMainParent = parent; if (hOptionsWnd && IsWindow(hOptionsWnd)) { SetForegroundWindow(hOptionsWnd); return; }
   RegisterOptionsClass(GetModuleHandleW(NULL));
-  hOptionsWnd = CreateWindowExW(WS_EX_DLGMODALFRAME, L"OptionsClockClass", L"Opciones del Reloj", WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, 680, 560, parent, NULL, GetModuleHandleW(NULL), NULL);
+  hOptionsWnd = CreateWindowExW(WS_EX_DLGMODALFRAME, L"OptionsClockClass", L"Opciones del Reloj", WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, 680, 580, parent, NULL, GetModuleHandleW(NULL), NULL);
 }

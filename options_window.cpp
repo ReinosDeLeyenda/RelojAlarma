@@ -202,7 +202,7 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     hEditTvPin = mk(g_tvCtrls, L"EDIT", optTvPin.c_str(), WS_BORDER|ES_AUTOHSCROLL, 215, 212, 55, 24, ID_OPT_TVPIN);
     mk(g_tvCtrls, L"BUTTON", L"+ A\u00F1adir", 0, 280, 212, 140, 24, ID_OPT_TVADD);
 
-    hListTvMacs = mk(g_tvCtrls, L"LISTBOX", L"", WS_BORDER|WS_VSCROLL|LBS_NOTIFY, 20, 244, 180, 80, ID_OPT_TVLIST);
+    hListTvMacs = mk(g_tvCtrls, L"LISTBOX", L"", WS_BORDER|WS_VSCROLL|LBS_NOTIFY, 20, 244, 180, 100, ID_OPT_TVLIST);
     RefreshTvMacList();
 
     mk(g_tvCtrls, L"STATIC", L"Estado:", 0, 215, 250, 45, 20, 0);
@@ -423,14 +423,14 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     if (dis->CtlID == ID_OPT_TVCASTTEST || dis->CtlID == ID_OPT_TVCASTSTOP) {
       COLORREF bg = RGB(58, 66, 78);
       if (dis->CtlID == ID_OPT_TVCASTTEST) bg = g_tvTestActive ? RGB(34, 165, 72) : RGB(58, 66, 78);
-      else bg = g_tvTestActive ? RGB(210, 42, 42) : RGB(58, 66, 78);
+      else bg = g_tvTestActive ? RGB(210, 42, 42) : RGB(225, 225, 225);
       if (dis->itemState & ODS_SELECTED) bg = RGB(GetRValue(bg) * 3 / 4, GetGValue(bg) * 3 / 4, GetBValue(bg) * 3 / 4);
       HBRUSH br = CreateSolidBrush(bg); HPEN pn = CreatePen(PS_SOLID, 1, RGB(220, 220, 220));
       HGDIOBJ ob = SelectObject(dis->hDC, br); HGDIOBJ op = SelectObject(dis->hDC, pn);
       RoundRect(dis->hDC, dis->rcItem.left, dis->rcItem.top, dis->rcItem.right, dis->rcItem.bottom, 6, 6);
       SelectObject(dis->hDC, ob); SelectObject(dis->hDC, op); DeleteObject(br); DeleteObject(pn);
       wchar_t txt[64] = L""; GetWindowTextW(dis->hwndItem, txt, 63);
-      SetBkMode(dis->hDC, TRANSPARENT); SetTextColor(dis->hDC, RGB(255, 255, 255));
+      SetBkMode(dis->hDC, TRANSPARENT); SetTextColor(dis->hDC, (g_tvTestActive || dis->CtlID == ID_OPT_TVCASTTEST) ? RGB(255, 255, 255) : RGB(0, 0, 0));
       HFONT hf = CreateFontW(15, 0, 0, 0, FW_BOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
       HGDIOBJ of = SelectObject(dis->hDC, hf);
       DrawTextW(dis->hDC, txt, -1, &dis->rcItem, DT_CENTER | DT_VCENTER | DT_SINGLELINE);

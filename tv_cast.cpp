@@ -174,15 +174,7 @@ std::vector<SmartTvDevice> DiscoverSmartTvs(int timeoutMs) {
       ULONG lip = inet_addr(p->IpAddressList.IpAddress.String);
       if (lip != INADDR_NONE && lip != 0) {
         setsockopt(ssdp, IPPROTO_IP, IP_MULTICAST_IF, (char*)&lip, sizeof(lip));
-        ULONG bl2=15000; std::vector<BYTE> bf2(bl2); auto pA2=(PIP_ADAPTER_INFO)bf2.data();
-    if (GetAdaptersInfo(pA2,&bl2)==ERROR_BUFFER_OVERFLOW) { bf2.resize(bl2); pA2=(PIP_ADAPTER_INFO)bf2.data(); }
-    if (GetAdaptersInfo(pA2,&bl2)==NO_ERROR) for (auto p=pA2;p;p=p->Next) {
-      ULONG lip = inet_addr(p->IpAddressList.IpAddress.String);
-      if (lip != INADDR_NONE && lip != 0) {
-        setsockopt(ssdp, IPPROTO_IP, IP_MULTICAST_IF, (char*)&lip, sizeof(lip));
         sendto(ssdp, q, (int)strlen(q), 0, (sockaddr*)&d, sizeof(d));
-      }
-    }
       }
     }
     std::vector<char> buf(2048, 0); sockaddr_in src = {}; int sl = sizeof(src);

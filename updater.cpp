@@ -107,6 +107,15 @@ static bool HttpsGetUrl(const std::wstring& fullUrl, std::string& outData, DWORD
   if (GetFileAttributesW(curlExe.c_str()) == INVALID_FILE_ATTRIBUTES) {
     curlExe = L"curl.exe";
   }
+  // Verificar que curl existe; si no, devolver error claro
+  {
+    wchar_t testPath[MAX_PATH] = L"";
+    if (SearchPathW(NULL, curlExe.c_str(), NULL, MAX_PATH, testPath, NULL) == 0) {
+      AppLog(L"UPD", L"ERROR: curl.exe no encontrado. Windows 10+ requerido.");
+      statusCode = 10001;
+      return false;
+    }
+  }
 
   SECURITY_ATTRIBUTES sa = { sizeof(sa), NULL, TRUE };
   HANDLE hRead = NULL, hWrite = NULL;

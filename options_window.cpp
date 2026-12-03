@@ -101,30 +101,28 @@ static void RefreshTvMacList() {
 }
 
 static void PaintTabButton(LPDRAWITEMSTRUCT dis, bool active) {
-  RECT r = dis->rcItem;
   HDC hdc = dis->hDC;
+  RECT r = dis->rcItem;
   
-  // Fondo transparente (el color de la ventana) para que parezca pestaña
-  HBRUSH brBg = CreateSolidBrush(RGB(240, 240, 240));
-  FillRect(hdc, &r, brBg);
-  DeleteObject(brBg);
+  // Rellenar con el color de fondo de la ventana para borrar el relieve del botón
+  FillRect(hdc, &r, (HBRUSH)(COLOR_BTNFACE + 1));
 
-  // Texto
+  // Dibujar texto
   wchar_t txt[64] = L"";
   GetWindowTextW(dis->hwndItem, txt, 63);
   SetBkMode(hdc, TRANSPARENT);
-  SetTextColor(hdc, active ? RGB(0, 102, 204) : RGB(80, 80, 80));
+  SetTextColor(hdc, active ? RGB(0, 102, 204) : RGB(90, 90, 90));
   HFONT hf = CreateFontW(15, 0, 0, 0, active ? FW_BOLD : FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
   HGDIOBJ of = SelectObject(hdc, hf);
   DrawTextW(hdc, txt, -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
   SelectObject(hdc, of); DeleteObject(hf);
 
-  // Línea azul inferior si está activo
+  // Línea inferior azul si está activo
   if (active) {
     HPEN pn = CreatePen(PS_SOLID, 3, RGB(0, 102, 204));
     HGDIOBJ op = SelectObject(hdc, pn);
-    MoveToEx(hdc, r.left + 10, r.bottom - 2, NULL);
-    LineTo(hdc, r.right - 10, r.bottom - 2);
+    MoveToEx(hdc, r.left + 4, r.bottom - 2, NULL);
+    LineTo(hdc, r.right - 4, r.bottom - 2);
     SelectObject(hdc, op); DeleteObject(pn);
   }
 }
@@ -151,11 +149,11 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     };
 
     // ==================== BARRA DE PESTAÑAS ====================
-    hBtnTabGeneral = CreateWindowW(L"BUTTON", L"General", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW | BS_PUSHBUTTON, 20, 12, 130, 34, hwnd, (HMENU)ID_TAB_GENERAL, 0, 0);
+    hBtnTabGeneral = CreateWindowW(L"BUTTON", L"General", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW, 20, 12, 130, 34, hwnd, (HMENU)ID_TAB_GENERAL, 0, 0);
     SendMessageW(hBtnTabGeneral, WM_SETFONT, (WPARAM)hf, TRUE);
-    hBtnTabTv = CreateWindowW(L"BUTTON", L"Televisiones", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW | BS_PUSHBUTTON, 155, 12, 130, 34, hwnd, (HMENU)ID_TAB_TV, 0, 0);
+    hBtnTabTv = CreateWindowW(L"BUTTON", L"Televisiones", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW, 155, 12, 130, 34, hwnd, (HMENU)ID_TAB_TV, 0, 0);
     SendMessageW(hBtnTabTv, WM_SETFONT, (WPARAM)hf, TRUE);
-    hBtnTabTg = CreateWindowW(L"BUTTON", L"Telegram", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW | BS_PUSHBUTTON, 290, 12, 130, 34, hwnd, (HMENU)ID_TAB_TG, 0, 0);
+    hBtnTabTg = CreateWindowW(L"BUTTON", L"Telegram", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW, 290, 12, 130, 34, hwnd, (HMENU)ID_TAB_TG, 0, 0);
     SendMessageW(hBtnTabTg, WM_SETFONT, (WPARAM)hf, TRUE);
 
     // ==================== PESTAÑA GENERAL ====================

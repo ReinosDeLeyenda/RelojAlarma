@@ -1,4 +1,5 @@
 ﻿#include "audio_ui.h"
+#include "sound_editor.h"
 #include <mmsystem.h>
 #include <sapi.h>
 #include <vector>
@@ -98,15 +99,15 @@ static void PlayToneSweepAsync(double fMin, double fMax, int durationMs, double 
 }
 
 static void PlaySeniorAlertPulseAsync() {
-    PlayToneSweepAsync(450.0, 950.0, 380, 0.95);
+    PlayToneSweepAsync((double)g_customSound.freqStart, (double)g_customSound.freqEnd, g_customSound.pulseMs, 0.95);
     InterruptibleSleep(60);
-    PlayToneSweepAsync(950.0, 500.0, 380, 0.95);
+    PlayToneSweepAsync((double)g_customSound.freqEnd, (double)g_customSound.freqStart, g_customSound.pulseMs, 0.95);
 }
 
 static void SpeakTextNativeSapi(ISpVoice* pVoice, const std::wstring& text) {
     if (!pVoice || text.empty() || !g_alarmThreadRunning.load()) return;
 
-    std::wstring xmlText = L"<xml><lang langid='C0A'><rate absspeed='-2'>" + text + L"</rate></lang></xml>";
+    std::wstring xmlText = L"<xml><lang langid='C0A'><rate absspeed='"+std::to_wstring(g_customSound.voiceRate)+L"'>" + text + L"</rate></lang></xml>";
     pVoice->Speak(xmlText.c_str(), SPF_ASYNC | SPF_IS_XML | SPF_PURGEBEFORESPEAK, NULL);
 
     while (g_alarmThreadRunning.load()) {
@@ -220,7 +221,7 @@ void StartAlarmSoundAsync(int mode, const std::wstring& path, const std::wstring
             } else if (mode == 3) {
                 for (int p = 0; p < 3 && g_alarmThreadRunning.load(); ++p) {
                     PlaySeniorAlertPulseAsync();
-                    InterruptibleSleep(180);
+                    InterruptibleSleep(g_customSound.pauseMs);
                 }
                 if (g_alarmThreadRunning.load()) {
                     std::wstring msg = voiceText.empty() ? L"Atenci\u00F3n, alarma activada" : (L"Atenci\u00F3n. " + voiceText);

@@ -1,6 +1,7 @@
 ﻿#include "config_json.h"
 #include "alarm_manager.h"
 #include "audio_ui.h"
+#include "sound_editor.h"
 #include "strutil.h"
 #include "window_util.h"
 #include "paths.h"
@@ -378,7 +379,7 @@ static void LoadAlarmIntoForm(int idx) {
     pendingGroups = a.medGroups;
     pendingSoundPath = a.soundPath;
     if (hMgrComboSnd) SendMessageW(hMgrComboSnd, CB_SETCURSEL, a.soundMode, 0);
-    if (hMgrBtnSndFile) EnableWindow(hMgrBtnSndFile, a.soundMode == 2);
+    if (hMgrBtnSndFile) EnableWindow(hMgrBtnSndFile, TRUE);
 
     wchar_t editStatus[128] = {};
     swprintf(editStatus, 128, L"EDITANDO #%d (%02d:%02d) - Modifica arriba y pulsa Guardar", idx + 1, a.hour, a.minute);
@@ -485,19 +486,14 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
         CreateWindowW(L"STATIC", L"Sonido alarma:", WS_VISIBLE | WS_CHILD,
             15, 208, 100, 20, hwnd, NULL, NULL, NULL);
 
-        hMgrComboSnd = CreateWindowW(L"COMBOBOX", L"",
-            WS_VISIBLE | WS_CHILD | CBS_DROPDOWNLIST,
-            120, 205, 250, 150, hwnd, (HMENU)ID_MGR_SNDMODE, NULL, NULL);
+        hMgrComboSnd = CreateWindowW(L"COMBOBOX", L"", WS_VISIBLE | WS_CHILD | CBS_DROPDOWNLIST, 120, 205, 335, 150, hwnd, (HMENU)ID_MGR_SNDMODE, NULL, NULL);
         SendMessageW(hMgrComboSnd, CB_ADDSTRING, 0, (LPARAM)L"Progresivo ascendente");
         SendMessageW(hMgrComboSnd, CB_ADDSTRING, 0, (LPARAM)L"Pitido cl\u00E1sico");
         SendMessageW(hMgrComboSnd, CB_ADDSTRING, 0, (LPARAM)L"MP3 / WAV");
         SendMessageW(hMgrComboSnd, CB_ADDSTRING, 0, (LPARAM)L"Mayores (Barrido + Voz)");
         SendMessageW(hMgrComboSnd, CB_SETCURSEL, 0, 0);
 
-        hMgrBtnSndFile = CreateWindowW(L"BUTTON", L"Elegir Audio...", WS_VISIBLE | WS_CHILD,
-            378, 205, 130, 24, hwnd, (HMENU)ID_MGR_SNDFILE, NULL, NULL);
-        EnableWindow(hMgrBtnSndFile, FALSE);
-        hMgrBtnSndTest = CreateWindowW(L"BUTTON", L"Probar", WS_VISIBLE | WS_CHILD, 516, 205, 114, 24, hwnd, (HMENU)ID_MGR_SNDTEST, NULL, NULL);
+        hMgrBtnSndFile = CreateWindowW(L"BUTTON", L"Editar Audio...", WS_VISIBLE | WS_CHILD, 465, 205, 165, 24, hwnd, (HMENU)228, NULL, NULL);
 
         CreateWindowW(L"STATIC", L"Texto del aviso / Medicamento y dosis:", WS_VISIBLE | WS_CHILD,
             15, 238, 615, 20, hwnd, NULL, NULL, NULL);
@@ -554,10 +550,10 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
         }
         if (id == ID_MGR_SNDMODE && code == CBN_SELCHANGE) {
             int sm = (int)SendMessageW(hMgrComboSnd, CB_GETCURSEL, 0, 0);
-            EnableWindow(hMgrBtnSndFile, sm == 2);
+            EnableWindow(hMgrBtnSndFile, TRUE);
             return 0;
         }
-        if (id == ID_MGR_SNDFILE) {
+        if (id == 228) { int sm = hMgrComboSnd ? (int)SendMessageW(hMgrComboSnd, CB_GETCURSEL, 0, 0) : 0; OpenSoundEditorWindow(hwnd, sm, &pendingSoundPath, hMgrComboSnd); return 0; } if (id == ID_MGR_SNDFILE) {
             OPENFILENAMEW ofn = { sizeof(OPENFILENAMEW) };
             wchar_t fName[MAX_PATH] = L"";
             ofn.hwndOwner = hwnd;

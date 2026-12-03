@@ -21,6 +21,7 @@
 #include "paths.h"
 #include "applog.h"
 #include "audio_ui.h"
+#include "sound_editor.h"
 
 
 #pragma comment(lib, "user32.lib")
@@ -774,6 +775,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow) {
     
     AppLog(L"BOOT", "5 - registrando clases");
     RegisterAlarmManagerClass(hInstance);
+    RegisterSoundEditorClass(hInstance);
     RegisterGroupEditorClass(hInstance);
     RegisterOptionsClass(hInstance);
     RegisterPharmacyConfigClass(hInstance);

@@ -489,7 +489,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
         }
 
         if (!optServerMode && activeRingingIndex >= 0 && activeRingingIndex < (int)alarms.size()) {
-            PlayAlarmStepMode(ringTicks++, alarms[ activeRingingIndex ].soundMode, alarms[ activeRingingIndex ].soundPath);
+            PlayAlarmStepMode(ringTicks++, alarms[ activeRingingIndex ].soundMode, alarms[ activeRingingIndex ].soundPath, alarms[ activeRingingIndex ].message);
         }
 
         InvalidateRect(hwnd, NULL, FALSE);

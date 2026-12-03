@@ -63,7 +63,43 @@ void StartCustomAudioFile(const std::wstring& path) {
   std::wstring openCmd = L"open \"" + customAudioPath + L"\" alias alarm_audio";
   if (mciSendStringW(openCmd.c_str(), NULL, 0, NULL) == 0) mciSendStringW(L"play alarm_audio repeat", NULL, 0, NULL);
 }
-void PlayAlarmStepMode(int tick, int mode, const std::wstring& path) {
+static void PlayToneSweep(double fMin, double fMax, int durationMs, double volume = 0.75) {
+  if (fMin <= 0 || fMax <= fMin || durationMs <= 0) return;
+  const int sampleRate = 44100;
+  int samples = (sampleRate * durationMs) / 1000;
+  std::vector<short> pcm(samples, 0);
+  double phase = 0.0;
+  for (int i = 0; i < samples; ++i) {
+    double t = (double)i / (double)samples;
+    double f = fMin * pow(fMax / fMin, t);
+    phase += 2.0 * 3.14159265358979 * f / sampleRate;
+    double env = (i < 300) ? (i / 300.0) : ((i > samples - 300) ? ((samples - i) / 300.0) : 1.0);
+    pcm[i] = (short)(32767.0 * volume * env * sin(phase));
+  }
+  WAVEFORMATEX wf = { WAVE_FORMAT_PCM, 1, sampleRate, sampleRate * 2, 2, 16, 0 };
+  HWAVEOUT hWo = NULL;
+  if (waveOutOpen(&hWo, WAVE_MAPPER, &wf, 0, 0, CALLBACK_NULL) == MMSYSERR_NOERROR) {
+    WAVEHDR wh = { (LPSTR)pcm.data(), (DWORD)(samples * 2), 0, 0, 0, 0, NULL, 0 };
+    waveOutPrepareHeader(hWo, &wh, sizeof(wh));
+    waveOutWrite(hWo, &wh, sizeof(wh));
+    Sleep(durationMs + 15);
+    waveOutUnprepareHeader(hWo, &wh, sizeof(wh));
+    waveOutClose(hWo);
+  }
+}
+
+static void SpeakAlarmText(const std::wstring& text) {
+  if (text.empty()) return;
+  std::wstring safe = text;
+  for (auto& c : safe) { if (c == L'\'') c = L'"'; if (c == L'\r' || c == L'\n') c = L' '; }
+  std::wstring psCmd = L"Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.SelectVoiceByHints(0,0,0,[cultureinfo]'es-ES'); $s.Rate = -1; $s.Volume = 100; $s.Speak('" + safe + L"');";
+  std::wstring cmdLine = L"powershell.exe -NoProfile -WindowStyle Hidden -Command \"" + psCmd + L"\"";
+  STARTUPINFOW si = { sizeof(si) }; si.dwFlags = STARTF_USESHOWWINDOW; si.wShowWindow = SW_HIDE;
+  PROCESS_INFORMATION pi = {}; std::vector<wchar_t> cb(cmdLine.begin(), cmdLine.end()); cb.push_back(0);
+  if (CreateProcessW(NULL, cb.data(), NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi)) { CloseHandle(pi.hThread); CloseHandle(pi.hProcess); }
+}
+
+void PlayAlarmStepMode(int tick, int mode, const std::wstring& path, const std::wstring& voiceText) {
   soundMode = mode; customAudioPath = path;
   if (soundMode == 0) {
     int cycle = (tick / 24) % 4, step = tick % 24;
@@ -74,5 +110,9 @@ void PlayAlarmStepMode(int tick, int mode, const std::wstring& path) {
     if (cycle == 1 || step > 12) { Sleep(25); PlaySoftTone(freq + 200, dur); }
   } else if (soundMode == 1 || (soundMode == 2 && customAudioPath.empty())) {
     PlaySoftTone(1000, 180);
+  } else if (soundMode == 3) {
+    int phaseTick = tick % 20;
+    if (phaseTick == 0 || phaseTick == 3) PlayToneSweep(250.0, 3500.0, 450, 0.75);
+    else if (phaseTick == 6) SpeakAlarmText(voiceText.empty() ? L"Atenci\u00F3n, alarma activada" : voiceText);
   }
 }

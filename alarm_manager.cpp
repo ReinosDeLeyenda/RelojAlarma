@@ -1,4 +1,4 @@
-#include "config_json.h"
+﻿#include "config_json.h"
 #include "alarm_manager.h"
 #include "strutil.h"
 #include "window_util.h"
@@ -483,10 +483,11 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
 
         hMgrComboSnd = CreateWindowW(L"COMBOBOX", L"",
             WS_VISIBLE | WS_CHILD | CBS_DROPDOWNLIST,
-            120, 205, 335, 120, hwnd, (HMENU)ID_MGR_SNDMODE, NULL, NULL);
+            120, 205, 335, 150, hwnd, (HMENU)ID_MGR_SNDMODE, NULL, NULL);
         SendMessageW(hMgrComboSnd, CB_ADDSTRING, 0, (LPARAM)L"Progresivo ascendente");
         SendMessageW(hMgrComboSnd, CB_ADDSTRING, 0, (LPARAM)L"Pitido cl\u00E1sico");
         SendMessageW(hMgrComboSnd, CB_ADDSTRING, 0, (LPARAM)L"MP3 / WAV");
+        SendMessageW(hMgrComboSnd, CB_ADDSTRING, 0, (LPARAM)L"Mayores (Barrido + Voz)");
         SendMessageW(hMgrComboSnd, CB_SETCURSEL, 0, 0);
 
         hMgrBtnSndFile = CreateWindowW(L"BUTTON", L"Elegir Audio...", WS_VISIBLE | WS_CHILD,

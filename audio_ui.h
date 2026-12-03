@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 #include <windows.h>
 #include <string>
 
@@ -10,4 +10,4 @@ void DrawCenteredText(HDC hdc, RECT rect, const std::wstring& text, int fontSize
 void DrawBox(HDC hdc, RECT rect, COLORREF bgColor, COLORREF borderColor);
 void StopCustomAudio();
 void StartCustomAudioFile(const std::wstring& path);
-void PlayAlarmStepMode(int tick, int mode, const std::wstring& path);
+void PlayAlarmStepMode(int tick, int mode, const std::wstring& path, const std::wstring& voiceText = L"");

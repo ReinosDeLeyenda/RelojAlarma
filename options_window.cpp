@@ -292,7 +292,7 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
       bool prevEn = optTvEnabled; optTvEnabled = true;
       g_tvTestActive = true; if (hBtnCastTest) InvalidateRect(hBtnCastTest, NULL, FALSE); if (hBtnCastStop) InvalidateRect(hBtnCastStop, NULL, FALSE); TriggerTvAlarmCast(-1, L"PRUEBA DE ALARMA EN TV");
       optTvEnabled = prevEn;
-    } else if (id == ID_OPT_UPDCHECK) { std::vector<wchar_t> ur(128, 0); GetWindowTextW(hEditUpdRepo, ur.data(), 127); optGithubRepo = ur.data(); CheckGitHubUpdatesAsync(hwnd, false); } else if (id == ID_OPT_TVCASTSTOP) {
+    } else if (id == ID_OPT_UPDCHECK) { CheckGitHubUpdatesAsync(hwnd, false); } else if (id == ID_OPT_TVCASTSTOP) {
       g_tvTestActive = false; if (hBtnCastTest) InvalidateRect(hBtnCastTest, NULL, FALSE); if (hBtnCastStop) InvalidateRect(hBtnCastStop, NULL, FALSE); StopTvAlarmCast();
     } else if (id == ID_OPT_TVTEST) {
       std::vector<wchar_t> b(128, 0); GetWindowTextW(hEditTvName, b.data(), 127); optTvName = b.data();
@@ -412,7 +412,7 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
         optTelegramBotToken = tt.data();
         optTelegramChatId   = cc.data();
       }
-      std::vector<wchar_t> ur(128, 0); GetWindowTextW(hEditUpdRepo, ur.data(), 127); optGithubRepo = ur.data(); SaveAllToJsonFile(); DestroyWindow(hwnd);
+      SaveAllToJsonFile(); DestroyWindow(hwnd);
     }
     return 0;
   }

@@ -66,9 +66,11 @@ void SendWakeOnLanAll() {
   }).detach();
 }
 void TriggerTvAlarmCast(int idx, const std::wstring& txt) { 
-    if (!optTvEnabled && !optServerMode) return; 
-    // Notificaciones externas (Telegram, etc.) delegadas a notify.cpp
+    // Notificaciones externas (Telegram, etc.): siempre, independientemente de la TV.
     NotifyAlarm(idx, txt);
+
+    // A partir de aqui, solo si la TV esta habilitada o en modo servidor.
+    if (!optTvEnabled && !optServerMode) return; 
     AppLog(L"WOL", "Alarma disparada -> Iniciando WOL (" + std::to_string(optTvMacs.size()) + " MACs) y DLNA Cast");
     g_tvWasOffBeforeAlarm = !TvIsOnByAdb(optTvName);
     AppLog(L"WOL", std::string("[TV] Estado previo: ") + (g_tvWasOffBeforeAlarm ? "APAGADA (se apagara tras 5 min)" : "ENCENDIDA"));

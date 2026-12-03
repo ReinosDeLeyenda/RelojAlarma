@@ -119,7 +119,8 @@ void OpenAutoCofGuardPage() {
     if (idx >= 0 && idx < (int)cofList.size()) {
         ShowMapWebView(hMainWnd, cofList.at(idx).url, -1, true);
     } else {
-        std::wstring url = L"https://google.com" + UrlEncode(L"farmacias de guardia hoy " + homeClean);
+        std::wstring query = L"farmacias de guardia hoy " + homeClean;
+        std::wstring url = L"https://www.google.com/search?q=" + UrlEncode(query);
         ShowMapWebView(hMainWnd, url, -1, true);
     }
 }

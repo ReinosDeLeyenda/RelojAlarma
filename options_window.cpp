@@ -74,6 +74,7 @@ static HWND hChkTgEn = NULL, hChkTgMaps = NULL, hEditTgToken = NULL, hEditTgChat
 static HWND hBtnTabGeneral = NULL, hBtnTabTv = NULL, hBtnTabTg = NULL;
 static int  g_currentTab = 0;
 static std::vector<HWND> g_generalCtrls, g_tvCtrls, g_tgCtrls;
+static std::vector<HWND> g_alwaysVisible;
 static bool g_tvTestActive = false;
 static std::vector<SmartTvDevice> lastScannedTvs;
 bool IsAutoStartEnabled() {
@@ -242,7 +243,7 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     mk(g_tvCtrls, L"BUTTON", L"Apagar TV (ADB)", 0, 495, 282, 165, 28, ID_OPT_TVOFF);
 
     // ==================== PIE: Guardar centrado ====================
-    mk(L"BUTTON", L"Guardar Opciones", BS_DEFPUSHBUTTON, 320, 387, 340, 28, ID_OPT_SAVE);
+    mk(g_alwaysVisible, L"BUTTON", L"Guardar Opciones", BS_DEFPUSHBUTTON, 320, 387, 340, 28, ID_OPT_SAVE);
 
     // Consulta inicial del estado de la TV
     if (!optTvName.empty()) {

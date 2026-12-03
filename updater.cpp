@@ -305,20 +305,33 @@ void CheckGitHubUpdatesAsync(HWND parentWnd, bool silentIfUpToDate) {
           }
           {
             std::ofstream b(batPath);
-            b << "@echo off\r\n" << "cd /d \"%~dp0\"\r\n"
+            b << "@echo off\r\n"
+              << "cd /d \"%~dp0\"\r\n"
               << "chcp 65001 > nul\r\n"
               << "timeout /t 5 /nobreak > nul\r\n"
+              << "if not exist \"" << ToU8Upd(newExe) << "\" goto fail_no_new\r\n"
+              << "for %%A in (\"" << ToU8Upd(newExe) << "\") do if %%~zA LSS 1000 goto fail_no_new\r\n"
               << ":retry\r\n"
               << "move /y \"" << ToU8Upd(curExe) << "\" \"" << ToU8Upd(oldExe) << "\" > nul 2>&1\r\n"
               << "if exist \"" << ToU8Upd(curExe) << "\" (\r\n"
               << "    timeout /t 1 /nobreak > nul\r\n"
               << "    goto retry\r\n"
               << ")\r\n"
-              << "move /y \"" << ToU8Upd(newExe) << "\" \"" << ToU8Upd(curExe) << "\" > nul\r\n"
+              << "move /y \"" << ToU8Upd(newExe) << "\" \"" << ToU8Upd(curExe) << "\" > nul 2>&1\r\n"
+              << "if not exist \"" << ToU8Upd(curExe) << "\" goto fail_restore\r\n"
               << "start \"\" /b \"" << ToU8Upd(curExe) << "\" > nul 2>&1\r\n"
               << "timeout /t 3 /nobreak > nul\r\n"
               << "del /f /q \"" << ToU8Upd(oldExe) << "\" > nul 2>&1\r\n"
-              << "del \"%~f0\"\r\n";
+              << "del \"%~f0\"\r\n"
+              << "exit /b 0\r\n"
+              << ":fail_no_new\r\n"
+              << "if exist \"" << ToU8Upd(oldExe) << "\" move /y \"" << ToU8Upd(oldExe) << "\" \"" << ToU8Upd(curExe) << "\" > nul 2>&1\r\n"
+              << "del \"%~f0\"\r\n"
+              << "exit /b 1\r\n"
+              << ":fail_restore\r\n"
+              << "if exist \"" << ToU8Upd(oldExe) << "\" move /y \"" << ToU8Upd(oldExe) << "\" \"" << ToU8Upd(curExe) << "\" > nul 2>&1\r\n"
+              << "del \"%~f0\"\r\n"
+              << "exit /b 1\r\n";
           }
           ShellExecuteW(0, L"open", batPath.c_str(), 0, 0, SW_HIDE);
           // Cerrar TODAS las ventanas del proceso y luego matar el proceso.

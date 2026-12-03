@@ -1,5 +1,6 @@
 #include "config_json.h"
 #include "alarm_manager.h"
+#include "paths.h"
 #include "map_viewer.h"
 #include "group_editor.h"
 #include <commdlg.h>
@@ -229,13 +230,6 @@ void OpenGoogleMapsTransitRoute(const std::wstring& destination, int arrivalHour
     }
 
     ShowMapWebView(hMainWnd, url, alarmIndex, false);
-}
-static std::wstring GetExeDirFile(const std::wstring& filename) {
-    wchar_t exePath[MAX_PATH] = L"";
-    GetModuleFileNameW(NULL, exePath, MAX_PATH);
-    std::wstring path(exePath);
-    size_t pos = path.find_last_of(L"\\/");
-    return (pos != std::wstring::npos) ? (path.substr(0, pos + 1) + filename) : filename;
 }
 
 

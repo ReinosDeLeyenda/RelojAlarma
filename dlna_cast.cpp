@@ -1,4 +1,4 @@
-﻿#define WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
 #define _WINSOCK_DEPRECATED_NO_WARNINGS
 #include <winsock2.h>
 #include <ws2tcpip.h>
@@ -8,6 +8,7 @@
 #include <ole2.h>
 #include <gdiplus.h>
 #include "dlna_cast.h"
+#include "paths.h"
 #include "tv_cast.h"
 #include "alarm_manager.h"
 #include <vector>
@@ -27,12 +28,12 @@ static std::vector<char> g_jpgBytes, g_mp4Bytes, g_mp3Bytes;
 static std::mutex g_mtx, g_logMtx;
 static bool g_srv = false; static std::string g_lastIp;
 static std::atomic<int> g_castGen{0};
-static std::wstring ExeDir() { wchar_t b[MAX_PATH]=L""; GetModuleFileNameW(0,b,MAX_PATH); std::wstring p(b); size_t i=p.find_last_of(L"\\/"); return (i!=std::wstring::npos)?p.substr(0,i+1):L""; }
+
 static std::string ToU8(const std::wstring& w);
 static void CastLog(const std::string& msg);
 
 static std::wstring FindBinTool(const wchar_t* exeName) {
-  std::wstring dir = ExeDir();
+  std::wstring dir = GetExeDir();
   CastLog("[ADBDBG] ExeDir = " + ToU8(dir));
 
   CastLog("[ADBDBG] Buscando herramienta");
@@ -72,7 +73,7 @@ static std::wstring FindBinTool(const wchar_t* exeName) {
 static std::string ToU8(const std::wstring& w) { if (w.empty()) return ""; int n=WideCharToMultiByte(CP_UTF8,0,w.c_str(),-1,0,0,0,0); std::vector<char> b(n,0); WideCharToMultiByte(CP_UTF8,0,w.c_str(),-1,b.data(),n,0,0); return std::string(b.data()); }
 static std::wstring ToW(const std::string& s) { if (s.empty()) return L""; int n=MultiByteToWideChar(CP_UTF8,0,s.c_str(),-1,0,0); std::vector<wchar_t> b(n,0); MultiByteToWideChar(CP_UTF8,0,s.c_str(),-1,b.data(),n); return std::wstring(b.data()); }
 static std::string Low(std::string s) { for (auto& c : s) c=(char)tolower((unsigned char)c); return s; }
-static void CastLog(const std::string& msg) { if (!optDebugLogs) return; std::lock_guard<std::mutex> lk(g_logMtx); SYSTEMTIME st; GetLocalTime(&st); std::vector<wchar_t> ts(64,0); swprintf(ts.data(),64,L"[%04d-%02d-%02d %02d:%02d:%02d.%03d] ",st.wYear,st.wMonth,st.wDay,st.wHour,st.wMinute,st.wSecond,st.wMilliseconds); FILE* fp=nullptr; if(_wfopen_s(&fp,(ExeDir()+L"startup.log").c_str(),L"a, ccs=UTF-8")==0 && fp){ fwprintf(fp,L"%s[v%s] %s\n",ts.data(), GetCurrentExeVersion().c_str(), ToW(msg).c_str()); fclose(fp); } }
+static void CastLog(const std::string& msg) { if (!optDebugLogs) return; std::lock_guard<std::mutex> lk(g_logMtx); SYSTEMTIME st; GetLocalTime(&st); std::vector<wchar_t> ts(64,0); swprintf(ts.data(),64,L"[%04d-%02d-%02d %02d:%02d:%02d.%03d] ",st.wYear,st.wMonth,st.wDay,st.wHour,st.wMinute,st.wSecond,st.wMilliseconds); FILE* fp=nullptr; if(_wfopen_s(&fp,(GetExeDir()+L"startup.log").c_str(),L"a, ccs=UTF-8")==0 && fp){ fwprintf(fp,L"%s[v%s] %s\n",ts.data(), GetCurrentExeVersion().c_str(), ToW(msg).c_str()); fclose(fp); } }
 static std::string LocalIp(const std::string& dst) { SOCKET s=socket(AF_INET,SOCK_DGRAM,0); sockaddr_in d={AF_INET,htons(5555)}; d.sin_addr.s_addr=inet_addr(dst.c_str()); if(connect(s,(sockaddr*)&d,sizeof(d))!=0){closesocket(s);return "";} sockaddr_in l={}; int ln=sizeof(l); getsockname(s,(sockaddr*)&l,&ln); closesocket(s); return inet_ntoa(l.sin_addr); }
 static void SendBinHttp(SOCKET c, const std::string& req, const std::vector<char>& dat, const std::string& mime) {
   // Timeout de 5 segundos para send/recv (evita CLOSE_WAIT eterno)
@@ -306,7 +307,7 @@ void CheckAdbAuthAsync() {
   }).detach();
 }
 static void EncodeMp4AndLoad(const std::wstring& jpgPath, const std::wstring& sndPath) {
-  std::wstring dir = ExeDir();
+  std::wstring dir = GetExeDir();
   CastLog("[ADBDBG] ExeDir = " + ToU8(dir)); std::wstring mp4Path = dir + L"alarm_cast.mp4"; DeleteFileW(mp4Path.c_str());
   std::wstring ffFound = FindBinTool(L"ffmpeg.exe"); std::wstring ffExe = ffFound.empty() ? L"ffmpeg.exe" : ffFound;
   std::wstring cmd = L"\"" + ffExe + L"\" -y -loop 1 -framerate 2 -i \"" + jpgPath + L"\" ";
@@ -468,7 +469,7 @@ static void SendToTvByMethod(const std::string& tvIp, int gen) {
 void StartDlnaCast(int idx, const std::wstring& txt, const std::wstring& tgt) { g_alarmBanner = (idx >= 0 && idx < (int)alarms.size() && alarms.at(idx).type == 1) ? txt : std::wstring();
   int gen = ++g_castGen; CastLog("=== [BUILD v2.5 - LEANBACK DEBUGHTTP 20261202-A] Nueva ejecucion (metodo=" + std::to_string(optTvMethod) + ") ==="); RunHttp(); std::string tf = ToU8(tgt); if(tf.empty()) return;
   std::thread([idx, txt, tf, gen]() {
-    std::wstring dir = ExeDir();
+    std::wstring dir = GetExeDir();
   CastLog("[ADBDBG] ExeDir = " + ToU8(dir)); std::wstring jpgPath = dir + L"alarm_frame.jpg";
     Gdiplus::Bitmap bmp(1920,1080,PixelFormat24bppRGB); Gdiplus::Graphics g(&bmp);
     Gdiplus::SolidBrush bg(Gdiplus::Color(255,150,15,15)); g.FillRectangle(&bg,0,0,1920,1080);
@@ -517,7 +518,7 @@ void StartDlnaCast(int idx, const std::wstring& txt, const std::wstring& tgt) { 
 void CastCustomImageToTv(const std::wstring& imgPath, const std::wstring&, const std::wstring& tgt) {
   int gen = ++g_castGen; CastLog("=== [BUILD v2.5 - LEANBACK DEBUGHTTP 20261202-A] Nueva ejecucion (metodo=" + std::to_string(optTvMethod) + ") ==="); RunHttp(); std::string tf = ToU8(tgt); if(tf.empty()) return;
   std::wstring banner = g_alarmBanner; std::thread([imgPath, tf, gen, banner]() {
-    std::wstring dir = ExeDir();
+    std::wstring dir = GetExeDir();
   CastLog("[ADBDBG] ExeDir = " + ToU8(dir)); std::wstring jpgPath = dir + L"alarm_frame.jpg";
     Gdiplus::Bitmap bmp(1920,1080,PixelFormat24bppRGB); Gdiplus::Graphics g(&bmp);
     g.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);

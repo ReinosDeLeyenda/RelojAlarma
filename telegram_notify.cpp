@@ -1,5 +1,6 @@
 
 #include "telegram_notify.h"
+#include "paths.h"
 #include <winhttp.h>
 #include <sstream>
 #include <cstdio>
@@ -259,14 +260,7 @@ bool TelegramTestConnection() {
 }
 // ==================== Envio de fotos (multipart/form-data) ====================
 static std::wstring ResolvePhotoPath(const std::wstring& p) {
-    if (p.empty()) return L"";
-    // Si ya es absoluta (tiene ':' o empieza por '\\'), devolverla tal cual
-    if (p.find(L':') != std::wstring::npos) return p;
-    if (p.size() >= 2 && p[0] == L'\\' && p[1] == L'\\') return p;
-    wchar_t ep[MAX_PATH] = L""; GetModuleFileNameW(0, ep, MAX_PATH);
-    std::wstring dir(ep); size_t k = dir.find_last_of(L"\\/");
-    dir = (k != std::wstring::npos) ? dir.substr(0, k + 1) : L"";
-    return dir + p;
+    return ResolveRelativePath(p);
 }
 
 bool TelegramSendPhoto(const std::wstring& photoPath, const std::wstring& caption) {

@@ -1,5 +1,6 @@
 #include "config_json.h"
 #include "pharmacy_finder.h"
+#include "paths.h"
 #include "alarm_manager.h"
 #include "map_viewer.h"
 #include <fstream>
@@ -75,16 +76,10 @@ static std::wstring UrlEncodePharm(const std::wstring& wstr) {
     return encoded;
 }
 
-static std::wstring GetExeFilePharm(const std::wstring& fname) {
-    wchar_t exePath[MAX_PATH] = L"";
-    GetModuleFileNameW(NULL, exePath, MAX_PATH);
-    std::wstring p(exePath);
-    size_t pos = p.find_last_of(L"\\/");
-    return (pos != std::wstring::npos) ? (p.substr(0, pos + 1) + fname) : fname;
-}
+
 void LoadCofList() {
     if (!cofList.empty()) return;
-    std::wstring fPath = GetExeFilePharm(L"colegios_farmacia.txt");
+    std::wstring fPath = GetExeDirFile(L"colegios_farmacia.txt");
     std::ifstream f(fPath, std::ios::binary);
     if (f.is_open()) {
         std::string line;
@@ -162,7 +157,7 @@ void OpenAutoCofGuardPage() {
 
 void LoadFavoritePharmacies() {
     if (LoadAllFromJsonFile()) return;
-    std::ifstream f(GetExeFilePharm(L"farmacias_fav.txt"), std::ios::binary);
+    std::ifstream f(GetExeDirFile(L"farmacias_fav.txt"), std::ios::binary);
     if (!f.is_open()) return;
     std::string line;
     if (std::getline(f, line)) {

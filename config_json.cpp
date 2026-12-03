@@ -1,6 +1,7 @@
-﻿#include "updater.h"
+#include "updater.h"
 #include "tv_cast.h"
 #include "config_json.h"
+#include "paths.h"
 #include "alarm_manager.h"
 #include "options_window.h"
 #include "audio_ui.h"
@@ -30,11 +31,7 @@ static std::wstring Utf8ToWideJ(const std::string& str) {
 }
 
 std::wstring GetDefaultJsonPath() {
-    wchar_t exePath[MAX_PATH] = L"";
-    GetModuleFileNameW(NULL, exePath, MAX_PATH);
-    std::wstring p(exePath);
-    size_t pos = p.find_last_of(L"\\/");
-    return (pos != std::wstring::npos) ? (p.substr(0, pos + 1) + L"configuracion.json") : L"configuracion.json";
+    return GetExeDirFile(L"configuracion.json");
 }
 
 static std::string JsonEscape(const std::wstring& ws) {
@@ -56,12 +53,7 @@ static std::wstring EnsureRelativePhoto(const std::wstring& srcPath) {
     if (srcPath.empty()) return L"";
     if (srcPath.find(L':') == std::wstring::npos && srcPath.find(L"\\\\") != 0) return srcPath;
 
-    std::wstring exeDir = GetDefaultJsonPath();
-    size_t sp = exeDir.find_last_of(L"\\/");
-    exeDir = (sp != std::wstring::npos) ? exeDir.substr(0, sp + 1) : L"";
-    std::wstring imgFolder = exeDir + L"imagenes";
-    CreateDirectoryW(imgFolder.c_str(), NULL);
-
+    std::wstring imgFolder = GetImagesFolder();
     size_t np = srcPath.find_last_of(L"\\/");
     std::wstring fname = (np != std::wstring::npos) ? srcPath.substr(np + 1) : srcPath;
     std::wstring destFull = imgFolder + L"\\" + fname;

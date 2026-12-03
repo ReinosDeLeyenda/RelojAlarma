@@ -1,6 +1,7 @@
 
 #include "telegram_notify.h"
 #include "strutil.h"
+#include "applog.h"
 #include "paths.h"
 #include <winhttp.h>
 #include <sstream>
@@ -15,21 +16,7 @@ static std::string UrlEncodeBody(const std::string& s) {
     return WideToUtf8(UrlEncode(Utf8ToWide(s), true));
 }
 
-// Log de depuracion de Telegram -> startup.log (solo si optDebugLogs)
 extern bool optDebugLogs;
-static void TgLog(const std::string& msg) {
-    if (!optDebugLogs) return;
-    FILE* fp = nullptr;
-    if (_wfopen_s(&fp, GetExeDirFile(L"startup.log").c_str(), L"a, ccs=UTF-8") == 0 && fp) {
-        SYSTEMTIME st; GetLocalTime(&st);
-        int n = MultiByteToWideChar(CP_UTF8, 0, msg.c_str(), -1, 0, 0);
-        std::vector<wchar_t> wb(n > 0 ? n : 1, 0);
-        MultiByteToWideChar(CP_UTF8, 0, msg.c_str(), -1, wb.data(), n);
-        fwprintf(fp, L"[%04d-%02d-%02d %02d:%02d:%02d.%03d] [TG] %s\n",
-            st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond, st.wMilliseconds, wb.data());
-        fclose(fp);
-    }
-}
 std::wstring optTelegramBotToken;
 std::wstring optTelegramChatId;
 static std::wstring g_tgLastError = L"";   // ultimo error legible de Telegram
@@ -68,18 +55,18 @@ static bool HttpPostForm(const std::wstring& host, const std::wstring& path,
                         }
                     }
                 }
-                TgLog("POST https://api.telegram.org" + WideToUtf8(masked));
-                TgLog("Body: " + body);
+                AppLog(L"TG", "POST https://api.telegram.org" + WideToUtf8(masked));
+                AppLog(L"TG", "Body: " + body);
             }
             BOOL sendOk = WinHttpSendRequest(hR, hdr.c_str(), (DWORD)-1,
                                    (LPVOID)body.data(), (DWORD)body.size(),
                                    (DWORD)body.size(), 0);
             if (!sendOk) {
-                TgLog("FALLO WinHttpSendRequest. GetLastError=" + std::to_string(GetLastError()));
+                AppLog(L"TG", "FALLO WinHttpSendRequest. GetLastError=" + std::to_string(GetLastError()));
             } else {
                 BOOL recvOk = WinHttpReceiveResponse(hR, nullptr);
                 if (!recvOk) {
-                    TgLog("FALLO WinHttpReceiveResponse. GetLastError=" + std::to_string(GetLastError()));
+                    AppLog(L"TG", "FALLO WinHttpReceiveResponse. GetLastError=" + std::to_string(GetLastError()));
                 } else {
                     DWORD avail = 0;
                     while (WinHttpQueryDataAvailable(hR, &avail) && avail > 0) {
@@ -90,7 +77,7 @@ static bool HttpPostForm(const std::wstring& host, const std::wstring& path,
                     DWORD status = 0, sz = sizeof(status);
                     WinHttpQueryHeaders(hR, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
                                         WINHTTP_HEADER_NAME_BY_INDEX, &status, &sz, WINHTTP_NO_HEADER_INDEX);
-                    TgLog("HTTP " + std::to_string(status) + " resp: " + outResp);
+                    AppLog(L"TG", "HTTP " + std::to_string(status) + " resp: " + outResp);
                     ok = true;
                 }
             }
@@ -167,25 +154,25 @@ static void TgParseError(const std::string& resp) {
 std::wstring TelegramGetLastError() { return g_tgLastError; }
 
 static bool SendRaw(const std::string& methodPath, const std::string& body) {
-    if (!optTelegramEnabled) { TgLog("SKIP: Telegram deshabilitado"); return false; }
-    if (optTelegramBotToken.empty()) { TgLog("SKIP: token vacio"); return false; }
-    if (optTelegramChatId.empty()) { TgLog("SKIP: chatId vacio"); return false; }
+    if (!optTelegramEnabled) { AppLog(L"TG", "SKIP: Telegram deshabilitado"); return false; }
+    if (optTelegramBotToken.empty()) { AppLog(L"TG", "SKIP: token vacio"); return false; }
+    if (optTelegramChatId.empty()) { AppLog(L"TG", "SKIP: chatId vacio"); return false; }
     std::string resp;
     bool net = HttpPostForm(L"api.telegram.org",
                             L"/bot" + optTelegramBotToken + Utf8ToWide(methodPath),
                             body, resp);
     if (!net) {
         g_tgLastError = L"No se pudo conectar con api.telegram.org.\n\nComprueba tu conexi\u00F3n a Internet, firewall o antivirus.";
-        TgLog("FALLO: HttpPostForm devolvio false (red/TLS/host)");
+        AppLog(L"TG", "FALLO: HttpPostForm devolvio false (red/TLS/host)");
         return false;
     }
     bool parsed = TelegramResponseOk(resp);
     if (!parsed) {
-        TgLog("FALLO: TelegramResponseOk=false. Respuesta cruda: " + resp);
+        AppLog(L"TG", "FALLO: TelegramResponseOk=false. Respuesta cruda: " + resp);
         TgParseError(resp);
     } else {
         g_tgLastError.clear();
-        TgLog("OK: mensaje enviado correctamente");
+        AppLog(L"TG", "OK: mensaje enviado correctamente");
     }
     return parsed;
 }
@@ -251,20 +238,20 @@ bool TelegramSendPhoto(const std::wstring& photoPath, const std::wstring& captio
     HANDLE hf = CreateFileW(absPath.c_str(), GENERIC_READ, FILE_SHARE_READ, NULL,
                             OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
     if (hf == INVALID_HANDLE_VALUE) {
-        TgLog("FOTO no encontrada: " + WideToUtf8(absPath));
+        AppLog(L"TG", "FOTO no encontrada: " + WideToUtf8(absPath));
         return false;
     }
     LARGE_INTEGER sz; GetFileSizeEx(hf, &sz);
     if (sz.QuadPart <= 0 || sz.QuadPart > 10 * 1024 * 1024) {
         CloseHandle(hf);
-        TgLog("FOTO invalida (tamano): " + WideToUtf8(absPath));
+        AppLog(L"TG", "FOTO invalida (tamano): " + WideToUtf8(absPath));
         return false;
     }
     std::vector<char> fileData((size_t)sz.QuadPart);
     DWORD read = 0;
     if (!ReadFile(hf, fileData.data(), (DWORD)fileData.size(), &read, NULL) || read != fileData.size()) {
         CloseHandle(hf);
-        TgLog("FOTO error lectura: " + WideToUtf8(absPath));
+        AppLog(L"TG", "FOTO error lectura: " + WideToUtf8(absPath));
         return false;
     }
     CloseHandle(hf);
@@ -294,7 +281,7 @@ bool TelegramSendPhoto(const std::wstring& photoPath, const std::wstring& captio
     body += "\r\n--" + boundary + "--\r\n";
 
     std::wstring fullPath = L"/bot" + optTelegramBotToken + L"/sendPhoto";
-    TgLog("POST sendPhoto (" + std::to_string((int)fileData.size()) + " bytes) caption=" + WideToUtf8(caption));
+    AppLog(L"TG", "POST sendPhoto (" + std::to_string((int)fileData.size()) + " bytes) caption=" + WideToUtf8(caption));
     HINTERNET hS = WinHttpOpen(L"RelojAlarma/1.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
                                WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
     if (!hS) return false;
@@ -317,7 +304,7 @@ bool TelegramSendPhoto(const std::wstring& photoPath, const std::wstring& captio
                     if (WinHttpReadData(hR, buf.data(), avail, &rd) && rd > 0) resp.append(buf.data(), rd);
                 }
                 ok = TelegramResponseOk(resp);
-                if (!ok) TgLog("FALLO sendPhoto resp: " + resp);
+                if (!ok) AppLog(L"TG", "FALLO sendPhoto resp: " + resp);
             }
             WinHttpCloseHandle(hR);
         }

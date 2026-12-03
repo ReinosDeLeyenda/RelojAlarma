@@ -2,6 +2,7 @@
 #pragma comment(lib, "version.lib")
 #include "updater.h"
 #include "strutil.h"
+#include "applog.h"
 #include "paths.h"
 extern bool optDebugLogs;
 #include "options_window.h"
@@ -191,15 +192,7 @@ void CheckGitHubUpdatesAsync(HWND parentWnd, bool silentIfUpToDate) {
     // 1. Feed Atom (sin rate-limit de API)
     std::wstring atomUrl = L"https://github.com/" + cleanRepo + L"/releases.atom";
     std::string atomXml;
-    if (optDebugLogs) {
-        FILE* fp = nullptr;
-        std::wstring s = GetExeDirFile(L"startup.log");
-        if (_wfopen_s(&fp, s.c_str(), L"a, ccs=UTF-8") == 0 && fp) {
-            SYSTEMTIME st; GetLocalTime(&st);
-            fwprintf(fp, L"[%04d-%02d-%02d %02d:%02d:%02d.%03d] [GITHUB] Conectando a Atom: %s\n", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond, st.wMilliseconds, atomUrl.c_str());
-            fclose(fp);
-        }
-    }
+    AppLog(L"UPD", L"Conectando a Atom: " + atomUrl);
     if (HttpsGetUrl(atomUrl, atomXml, code)) {
       std::string needle = "/" + WideToUtf8(cleanRepo) + "/releases/tag/";
       size_t tp = atomXml.find(needle);
@@ -221,15 +214,7 @@ void CheckGitHubUpdatesAsync(HWND parentWnd, bool silentIfUpToDate) {
     // 2. Respaldo: API de GitHub Releases (URL corregida)
     std::wstring apiUrl = L"https://api.github.com/repos/" + cleanRepo + L"/releases/latest";
     std::string json;
-    if (optDebugLogs) {
-        FILE* fp = nullptr;
-        std::wstring s = GetExeDirFile(L"startup.log");
-        if (_wfopen_s(&fp, s.c_str(), L"a, ccs=UTF-8") == 0 && fp) {
-            SYSTEMTIME st; GetLocalTime(&st);
-            fwprintf(fp, L"[%04d-%02d-%02d %02d:%02d:%02d.%03d] [GITHUB] Conectando a API: %s\n", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond, st.wMilliseconds, apiUrl.c_str());
-            fclose(fp);
-        }
-    }
+    AppLog(L"UPD", L"Conectando a API: " + apiUrl);
     if (HttpsGetUrl(apiUrl, json, code)) {
       std::wstring apiTag = Utf8ToWide(ExtractJsonStr(json, "tag_name"));
       if (!apiTag.empty()) {

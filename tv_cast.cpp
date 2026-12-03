@@ -5,6 +5,7 @@
 #include <iphlpapi.h>
 #include "tv_cast.h"
 #include "paths.h"
+#include "applog.h"
 #include "strutil.h"
 extern bool g_tvWasOffBeforeAlarm;
 extern bool optDebugLogs;
@@ -25,16 +26,7 @@ std::wstring optTvName = L"", optTvPin = L"";
 int optTvMethod = 0;
 std::vector<std::wstring> optTvMacs;
 static bool wsaInit = false;
-static void WolLog(const std::string& msg) {
-  if (!optDebugLogs) return;
-  SYSTEMTIME st; GetLocalTime(&st);
-  std::wstring lf=GetExeDirFile(L"startup.log");
-  FILE* fp=nullptr;
-  if(_wfopen_s(&fp,lf.c_str(),L"a, ccs=UTF-8")==0 && fp){
-    fwprintf(fp,L"[%04d-%02d-%02d %02d:%02d:%02d.%03d] %S\n",st.wYear,st.wMonth,st.wDay,st.wHour,st.wMinute,st.wSecond,st.wMilliseconds,msg.c_str());
-    fclose(fp);
-  }
-}
+
 static void EnsureWsa() { if (!wsaInit) { WSADATA w; if (WSAStartup(MAKEWORD(2,2),&w)==0) wsaInit=true; } }
 
 static bool BuildWolPkt(const std::wstring& mac, std::vector<unsigned char>& pkt) {
@@ -60,7 +52,7 @@ void SendWakeOnLan(const std::wstring& mac) {
   }
 }
 void SendWakeOnLanAll() {
-  if (optDebugLogs) { FILE* f=nullptr; if(_wfopen_s(&f,GetExeDirFile(L"startup.log").c_str(),L"a, ccs=UTF-8")==0 && f){ SYSTEMTIME st; GetLocalTime(&st); fwprintf(f,L"[%04d-%02d-%02d %02d:%02d:%02d.%03d] [WOL] Enviando paquetes Wake-on-LAN a las MACs configuradas...\n", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond, st.wMilliseconds); fclose(f);} }
+  AppLog(L"WOL", L"Enviando paquetes Wake-on-LAN a las MACs configuradas...");
   EnsureWsa(); std::vector<std::wstring> macs=optTvMacs; std::wstring ipW=optTvName;
   std::thread([macs, ipW]() {
     std::vector<char> ipB(64,0); WideCharToMultiByte(CP_UTF8,0,ipW.c_str(),-1,ipB.data(),63,0,0);
@@ -77,9 +69,9 @@ void TriggerTvAlarmCast(int idx, const std::wstring& txt) {
     if (!optTvEnabled && !optServerMode) return; 
     // Notificaciones externas (Telegram, etc.) delegadas a notify.cpp
     NotifyAlarm(idx, txt);
-    WolLog("Alarma disparada -> Iniciando WOL (" + std::to_string(optTvMacs.size()) + " MACs) y DLNA Cast");
+    AppLog(L"WOL", "Alarma disparada -> Iniciando WOL (" + std::to_string(optTvMacs.size()) + " MACs) y DLNA Cast");
     g_tvWasOffBeforeAlarm = !TvIsOnByAdb(optTvName);
-    WolLog(std::string("[TV] Estado previo: ") + (g_tvWasOffBeforeAlarm ? "APAGADA (se apagara tras 5 min)" : "ENCENDIDA"));
+    AppLog(L"WOL", std::string("[TV] Estado previo: ") + (g_tvWasOffBeforeAlarm ? "APAGADA (se apagara tras 5 min)" : "ENCENDIDA"));
     SendWakeOnLanAll(); 
     StartDlnaCast(idx, txt, optTvName); 
 }

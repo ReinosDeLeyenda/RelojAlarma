@@ -19,29 +19,10 @@
 #include <algorithm>
 #include "alarm_manager.h"
 #include "paths.h"
+#include "applog.h"
 #include "audio_ui.h"
 
-static void BootLog(const wchar_t* msg)
-{
-    std::wstring s = GetExeDirFile(L"startup.log");
-    FILE* fp = nullptr;
-    if(_wfopen_s(&fp, s.c_str(), L"a, ccs=UTF-8")==0 && fp) {
-        SYSTEMTIME st; GetLocalTime(&st);
-        fwprintf(fp, L"[%04d-%02d-%02d %02d:%02d:%02d.%03d] [v%s] %s\n", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond, st.wMilliseconds, GetCurrentExeVersion().c_str(), msg);
-        fclose(fp);
-    }
-}
 
-static void BootLog(const char* msg)
-{
-    if (!msg) return;
-    int len = MultiByteToWideChar(CP_UTF8, 0, msg, -1, NULL, 0);
-    if (len > 0) {
-        std::vector<wchar_t> wbuf(len, 0);
-        MultiByteToWideChar(CP_UTF8, 0, msg, -1, wbuf.data(), len);
-        BootLog(wbuf.data());
-    }
-}
 #pragma comment(lib, "user32.lib")
 #pragma comment(lib, "comdlg32.lib")
 
@@ -278,10 +259,10 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
     switch (uMsg) {
     case WM_CREATE: {
         SetTimer(hwnd, 1, 500, NULL);
-        BootLog("WM_CREATE: bandeja, luego cargando alarmas");
+        AppLog(L"BOOT", "WM_CREATE: bandeja, luego cargando alarmas");
         AddTrayIcon(hwnd);
         LoadConfigAndAlarms();
-        BootLog("WM_CREATE: alarmas cargadas"); CheckAdbAuthAsync(); SetTimer(hwnd, 909, 30000, NULL);
+        AppLog(L"BOOT", "WM_CREATE: alarmas cargadas"); CheckAdbAuthAsync(); SetTimer(hwnd, 909, 30000, NULL);
 
         hBtnManage = CreateWindowW(L"BUTTON", L"Alarmas...",
             WS_VISIBLE | WS_CHILD, 20, 360, 120, 28, hwnd, (HMENU)ID_BTN_MANAGE, NULL, NULL);
@@ -756,16 +737,16 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
 }
 
 int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow) {
-    BootLog("==========================================");
-    BootLog("Version del programa iniciada: " APP_GIT_VERSION);
-    BootLog("==========================================");
-    BootLog("1 - main entered");
+    AppLog(L"BOOT", "==========================================");
+    AppLog(L"BOOT", "Version del programa iniciada: " APP_GIT_VERSION);
+    AppLog(L"BOOT", "==========================================");
+    AppLog(L"BOOT", "1 - main entered");
 
-    BootLog("1 - WinMain entered");
+    AppLog(L"BOOT", "1 - WinMain entered");
 
     HANDLE hSingleMutex = CreateMutexW(NULL, TRUE, L"Local\\RelojAlarmaDigital_SingleInstance_Mutex");
     if (hSingleMutex && GetLastError() == ERROR_ALREADY_EXISTS) {
-        BootLog("2 - YA HAY OTRA INSTANCIA, saliendo");
+        AppLog(L"BOOT", "2 - YA HAY OTRA INSTANCIA, saliendo");
         HWND hExisting = FindWindowW(L"DigitalClockWindowClass", NULL);
         if (hExisting) {
             ShowWindow(hExisting, SW_SHOW);
@@ -775,12 +756,12 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow) {
         CloseHandle(hSingleMutex);
         return 0;
     }
-    BootLog("3 - mutex OK");
+    AppLog(L"BOOT", "3 - mutex OK");
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     Gdiplus::GdiplusStartupInput gdiplusStartupInput;
     ULONG_PTR gdiplusToken;
     Gdiplus::GdiplusStartup(&gdiplusToken, &gdiplusStartupInput, NULL);
-    BootLog("4 - gdiplus OK");
+    AppLog(L"BOOT", "4 - gdiplus OK");
     WNDCLASSW wc = {};
     wc.lpfnWndProc = WindowProc;
     wc.hInstance = hInstance;
@@ -790,16 +771,16 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow) {
     RegisterClassW(&wc);
 
     
-    BootLog("5 - registrando clases");
+    AppLog(L"BOOT", "5 - registrando clases");
     RegisterAlarmManagerClass(hInstance);
     RegisterGroupEditorClass(hInstance);
     RegisterOptionsClass(hInstance);
     RegisterPharmacyConfigClass(hInstance);
-    BootLog("6 - cargando opciones");
+    AppLog(L"BOOT", "6 - cargando opciones");
     LoadOptionsFromFile();
-    BootLog("6b - opciones cargadas");
+    AppLog(L"BOOT", "6b - opciones cargadas");
     RegisterMapViewerClass(hInstance);
-    BootLog("7 - clases OK, creando ventana");
+    AppLog(L"BOOT", "7 - clases OK, creando ventana");
 
     DWORD style = WS_OVERLAPPEDWINDOW;
     RECT wr = { 0, 0, 740, 430 };
@@ -811,10 +792,10 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow) {
         NULL, NULL, hInstance, NULL
     );
 
-    BootLog(hMainWnd ? "9 - ventana creada" : "9 - FALLO CreateWindowEx");
+    AppLog(L"BOOT", hMainWnd ? "9 - ventana creada" : "9 - FALLO CreateWindowEx");
     if (hMainWnd == NULL) return 0;
 
-    BootLog(optStartMinimized ? "10 - arranque OCULTO (optStartMinimized)" : "10 - mostrando ventana");
+    AppLog(L"BOOT", optStartMinimized ? "10 - arranque OCULTO (optStartMinimized)" : "10 - mostrando ventana");
     if (optServerMode) {
         ShowWindow(hMainWnd, SW_HIDE);
     } else {

@@ -362,6 +362,7 @@ static void SoapPost(const std::string& url, const std::string& act, const std::
 }
 static std::string g_dlnaCtrlUrl;
 static std::string g_cachedCtrl, g_cachedCtrlIp;
+static bool g_tvIsNonAndroid = false;
 static void SendToTvByMethod(const std::string& tvIp, int gen) {
   std::string my = LocalIp(tvIp); if (my.empty()) return;
   
@@ -387,9 +388,6 @@ static void SendToTvByMethod(const std::string& tvIp, int gen) {
       m = 2;
       CastLog("[TV] Forzando método DLNA para TV no-Android.");
   }
-  std::string my = LocalIp(tvIp); if (my.empty()) return;
-  std::wstring adb = FindBinTool(L"adb.exe");
-  bool hasAdb = !adb.empty();
   
   if (m == 3) {
     if (!hasAdb) return;

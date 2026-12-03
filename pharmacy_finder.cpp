@@ -1,4 +1,4 @@
-﻿#include "config_json.h"
+#include "config_json.h"
 #include "pharmacy_finder.h"
 #include "alarm_manager.h"
 #include "map_viewer.h"
@@ -305,10 +305,14 @@ void OpenPharmacyConfigWindow(HWND parent) {
     if (!hPharmCfgWnd) {
         hPharmCfgWnd = CreateWindowExW(WS_EX_DLGMODALFRAME, L"PharmacyConfigWndClass", L"Configurar Farmacias y Colegios",
             WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_VISIBLE,
-            CW_USEDEFAULT, CW_USEDEFAULT, 475, 225, parent, NULL, GetModuleHandle(NULL), NULL);
+            CW_USEDEFAULT, CW_USEDEFAULT, 475, 225, NULL, NULL, GetModuleHandle(NULL), NULL);
+        if (hPharmCfgWnd && IsWindow(hPharmCfgWnd)) {
+            SetWindowPos(hPharmCfgWnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        }
         ShowWindow(hPharmCfgWnd, SW_SHOW);
         UpdateWindow(hPharmCfgWnd);
     } else {
+        SetWindowPos(hPharmCfgWnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
         ShowWindow(hPharmCfgWnd, SW_RESTORE);
         SetForegroundWindow(hPharmCfgWnd);
     }

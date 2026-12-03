@@ -218,12 +218,12 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     hBtnChUp   = mk(g_tvCtrls, L"BUTTON", L"+",     0, 340, 308, 80, 24, ID_OPT_TVCHUP);
 
     mk(g_tvCtrls, L"BUTTON", L"Quitar MAC", 0, 20, 340, 180, 28, ID_OPT_TVDEL);
-    mk(g_tvCtrls, L"BUTTON", L"Encender TV (WOL)", 0, 210, 340, 210, 28, ID_OPT_TVTEST);
+    mk(g_tvCtrls, L"BUTTON", L"Encender TV (WOL)", 0, 20, 412, 180, 28, ID_OPT_TVTEST);
     
     hBtnCastTest = mk(g_tvCtrls, L"BUTTON", L"Probar Enviar a TV", BS_OWNERDRAW, 20, 376, 180, 28, ID_OPT_TVCASTTEST);
     hBtnCastStop = mk(g_tvCtrls, L"BUTTON", L"Detener Prueba TV", BS_OWNERDRAW, 210, 376, 210, 28, ID_OPT_TVCASTSTOP);
     
-    mk(g_tvCtrls, L"BUTTON", L"Buscar SmartTVs", 0, 20, 412, 180, 28, ID_OPT_TVSCAN);
+    mk(g_tvCtrls, L"BUTTON", L"Buscar SmartTVs", 0, 210, 412, 210, 28, ID_OPT_TVSCAN);
     mk(g_tvCtrls, L"BUTTON", L"Apagar TV (ADB)", 0, 210, 412, 210, 28, ID_OPT_TVOFF);
 
     // ==================== PESTAÑA TELEGRAM ====================
@@ -245,7 +245,7 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     mk(g_tgCtrls, L"STATIC", L"C\u00F3mo obtenerlos:\n1. Telegram, busca @BotFather, /newbot.\n2. Env\u00EDa un mensaje al bot.\n3. Visita api.telegram.org/bot<TU_TOKEN>/getUpdates", 0, 20, 310, 400, 60, 0);
 
     // ==================== PIE: Guardar centrado ====================
-    mk(g_alwaysVisible, L"BUTTON", L"Guardar Opciones", BS_DEFPUSHBUTTON, 120, 440, 200, 32, ID_OPT_SAVE);
+    mk(g_alwaysVisible, L"BUTTON", L"Guardar Opciones", BS_DEFPUSHBUTTON, 120, 450, 200, 32, ID_OPT_SAVE);
 
     if (!optTvName.empty()) {
       std::wstring ip0 = optTvName;
@@ -423,7 +423,7 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     if (dis->CtlID == ID_OPT_TVCASTTEST || dis->CtlID == ID_OPT_TVCASTSTOP) {
       COLORREF bg = RGB(58, 66, 78);
       if (dis->CtlID == ID_OPT_TVCASTTEST) bg = g_tvTestActive ? RGB(34, 165, 72) : RGB(58, 66, 78);
-      else bg = g_tvTestActive ? RGB(210, 42, 42) : RGB(145, 45, 45);
+      else bg = g_tvTestActive ? RGB(210, 42, 42) : RGB(58, 66, 78);
       if (dis->itemState & ODS_SELECTED) bg = RGB(GetRValue(bg) * 3 / 4, GetGValue(bg) * 3 / 4, GetBValue(bg) * 3 / 4);
       HBRUSH br = CreateSolidBrush(bg); HPEN pn = CreatePen(PS_SOLID, 1, RGB(220, 220, 220));
       HGDIOBJ ob = SelectObject(dis->hDC, br); HGDIOBJ op = SelectObject(dis->hDC, pn);
@@ -451,5 +451,5 @@ void RegisterOptionsClass(HINSTANCE hInst) {
 void OpenOptionsWindow(HWND parent) {
   hMainParent = parent; if (hOptionsWnd && IsWindow(hOptionsWnd)) { SetForegroundWindow(hOptionsWnd); return; }
   RegisterOptionsClass(GetModuleHandleW(NULL));
-  hOptionsWnd = CreateWindowExW(WS_EX_DLGMODALFRAME, L"OptionsClockClass", L"Opciones del Reloj", WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, 460, 580, parent, NULL, GetModuleHandleW(NULL), NULL);
+  hOptionsWnd = CreateWindowExW(WS_EX_DLGMODALFRAME, L"OptionsClockClass", L"Opciones del Reloj", WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, 460, 540, parent, NULL, GetModuleHandleW(NULL), NULL);
 }

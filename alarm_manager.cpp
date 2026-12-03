@@ -238,81 +238,9 @@ static std::wstring GetExeDirFile(const std::wstring& filename) {
     return (pos != std::wstring::npos) ? (path.substr(0, pos + 1) + filename) : filename;
 }
 
-static std::wstring EscapeText(std::wstring s) {
-    std::wstring out;
-    for (wchar_t c : s) {
-        if (c == L'\r') continue;
-        if (c == L'\n') out += L"\\n";
-        else if (c == L'|') out += L'-';
-        else out += c;
-    }
-    return out;
-}
-
-static std::wstring UnescapeText(const std::wstring& s) {
-    std::wstring out;
-    for (size_t i = 0; i < s.size(); ++i) {
-        if (s.at(i) == L'\\' && i + 1 < s.size() && s.at(i + 1) == L'n') {
-            out += L'\n';
-            i++;
-        } else {
-            out += s.at(i);
-        }
-    }
-    return out;
-}
-
-static std::wstring JoinGroups(const std::vector<MedGroup>& groups) {
-    std::wstring out;
-    for (size_t i = 0; i < groups.size(); ++i) {
-        if (i > 0) out += L";";
-        std::wstring cleanName = groups.at(i).name;
-        std::replace(cleanName.begin(), cleanName.end(), L'^', L' ');
-        std::replace(cleanName.begin(), cleanName.end(), L';', L' ');
-        out += cleanName + L"^";
-        for (size_t p = 0; p < groups.at(i).photos.size(); ++p) {
-            if (p > 0) out += L"*";
-            out += groups.at(i).photos.at(p);
-        }
-    }
-    return out;
-}
-
-static std::vector<MedGroup> SplitGroups(const std::wstring& joined) {
-    std::vector<MedGroup> res;
-    if (joined.empty()) return res;
-    size_t start = 0;
-    while (true) {
-        size_t pos = joined.find(L';', start);
-        std::wstring token = (pos == std::wstring::npos) ? joined.substr(start) : joined.substr(start, pos - start);
-        token = TrimWString(token);
-        if (!token.empty()) {
-            size_t hat = token.find(L'^');
-            std::wstring gName = (hat != std::wstring::npos) ? token.substr(0, hat) : L"";
-            std::wstring pList = (hat != std::wstring::npos) ? token.substr(hat + 1) : token;
-            std::vector<std::wstring> photos;
-            size_t pStart = 0;
-            while (!pList.empty()) {
-                size_t star = pList.find(L'*', pStart);
-                std::wstring item = (star == std::wstring::npos) ? pList.substr(pStart) : pList.substr(pStart, star - pStart);
-                item = TrimWString(item);
-                if (!item.empty()) photos.push_back(item);
-                if (star == std::wstring::npos) break;
-                pStart = star + 1;
-            }
-            res.push_back({ gName, photos });
-        }
-        if (pos == std::wstring::npos) break;
-        start = pos + 1;
-    }
-    return res;
-}
 
 void SaveHomeAddressToFile() {
     SaveAllToJsonFile();
-    return;
-    std::ofstream file(GetExeDirFile(L"config.txt"), std::ios::binary);
-    if (file.is_open()) file << WideToUtf8(homeAddress) << "\n";
 }
 
 static void LoadDestinations() {
@@ -339,22 +267,12 @@ static void AddAndSaveDestination(const std::wstring& dest) {
 
 void SaveLibraryGroupsToFile() {
     SaveAllToJsonFile();
-    return;
-    std::ofstream file(GetExeDirFile(L"medicinas.txt"), std::ios::binary);
-    if (!file.is_open()) return;
-    file << WideToUtf8(EscapeText(JoinGroups(libraryGroups))) << "\n";
 }
 
 static void LoadLibraryGroupsFromFile() {
     libraryGroups.clear();
-    std::ifstream file(GetExeDirFile(L"medicinas.txt"), std::ios::binary);
-    if (file.is_open()) {
-        std::string line;
-        if (std::getline(file, line)) {
-            if (!line.empty() && line.back() == '\r') line.pop_back();
-            libraryGroups = SplitGroups(UnescapeText(Utf8ToWide(line)));
-        }
-    }
+    // El formato legacy medicinas.txt ya no se usa: los grupos viven en configuracion.json.
+    // Solo recopilamos los grupos referenciados por las alarmas actuales.
     for (const auto& al : alarms) {
         for (const auto& ag : al.medGroups) {
             bool found = false;
@@ -368,21 +286,6 @@ static void LoadLibraryGroupsFromFile() {
 
 void SaveAlarmsToFile() {
     SaveAllToJsonFile();
-    return;
-    std::ofstream file(GetExeDirFile(L"alarmas.txt"), std::ios::binary);
-    if (!file.is_open()) return;
-    for (const auto& a : alarms) {
-        file << (a.enabled ? 1 : 0) << "|"
-             << a.type << "|"
-             << a.hour << "|"
-             << a.minute << "|"
-             << WideToUtf8(EscapeText(a.destination)) << "|"
-             << WideToUtf8(EscapeText(a.message)) << "|"
-             << a.travelMinutes << "|"
-             << WideToUtf8(EscapeText(JoinGroups(a.medGroups))) << "|"
-             << a.soundMode << "|"
-             << WideToUtf8(EscapeText(a.soundPath)) << "\n";
-    }
 }
 
 void UpdateAlarmTravelTime(int alarmIndex, int minutes) {
@@ -414,47 +317,6 @@ void LoadConfigAndAlarms() {
         return;
     }
 
-    std::string line;
-    while (std::getline(file, line)) {
-        if (!line.empty() && line.back() == '\r') line.pop_back();
-        if (line.empty()) continue;
-
-        std::vector<size_t> sep;
-        for (size_t i = 0; i < line.size(); ++i) {
-            if (line.at(i) == '|') sep.push_back(i);
-        }
-
-        if (sep.size() >= 8) {
-            bool en = (SafeStoi(line.substr(0, sep.at(0)), 1) != 0);
-            int tp = SafeStoi(line.substr(sep.at(0) + 1, sep.at(1) - sep.at(0) - 1), 0);
-            int h = SafeStoi(line.substr(sep.at(1) + 1, sep.at(2) - sep.at(1) - 1), 9);
-            int m = SafeStoi(line.substr(sep.at(2) + 1, sep.at(3) - sep.at(2) - 1), 0);
-            std::wstring dest = UnescapeText(Utf8ToWide(line.substr(sep.at(3) + 1, sep.at(4) - sep.at(3) - 1)));
-            std::wstring msg = UnescapeText(Utf8ToWide(line.substr(sep.at(4) + 1, sep.at(5) - sep.at(4) - 1)));
-            int trav = SafeStoi(line.substr(sep.at(5) + 1, sep.at(6) - sep.at(5) - 1), 0);
-            std::string rawPhotos = line.substr(sep.at(6) + 1, sep.at(7) - sep.at(6) - 1);
-            std::vector<MedGroup> photos = SplitGroups(UnescapeText(Utf8ToWide(rawPhotos)));
-            int sMode = SafeStoi(line.substr(sep.at(7) + 1, sep.at(8) - sep.at(7) - 1), 0);
-            std::wstring sPath = UnescapeText(Utf8ToWide(line.substr(sep.at(8) + 1)));
-            alarms.push_back({ h, m, msg, dest, en, tp, trav, photos, sMode, sPath });
-        } else if (sep.size() >= 6) {
-            bool en = (SafeStoi(line.substr(0, sep.at(0)), 1) != 0);
-            int tp = SafeStoi(line.substr(sep.at(0) + 1, sep.at(1) - sep.at(0) - 1), 0);
-            int h = SafeStoi(line.substr(sep.at(1) + 1, sep.at(2) - sep.at(1) - 1), 9);
-            int m = SafeStoi(line.substr(sep.at(2) + 1, sep.at(3) - sep.at(2) - 1), 0);
-            std::wstring dest = UnescapeText(Utf8ToWide(line.substr(sep.at(3) + 1, sep.at(4) - sep.at(3) - 1)));
-            std::wstring msg = UnescapeText(Utf8ToWide(line.substr(sep.at(4) + 1, sep.at(5) - sep.at(4) - 1)));
-            int trav = SafeStoi(line.substr(sep.at(5) + 1), 0);
-            alarms.push_back({ h, m, msg, dest, en, tp, trav, {}, 0, L"" });
-        } else if (sep.size() >= 4) {
-            bool en = (SafeStoi(line.substr(0, sep.at(0)), 1) != 0);
-            int tp = SafeStoi(line.substr(sep.at(0) + 1, sep.at(1) - sep.at(0) - 1), 0);
-            int h = SafeStoi(line.substr(sep.at(1) + 1, sep.at(2) - sep.at(1) - 1), 9);
-            int m = SafeStoi(line.substr(sep.at(2) + 1, sep.at(3) - sep.at(2) - 1), 0);
-            std::wstring msg = UnescapeText(Utf8ToWide(line.substr(sep.at(3) + 1)));
-            alarms.push_back({ h, m, msg, L"", en, tp, 0, {}, 0, L"" });
-        }
-    }
     LoadLibraryGroupsFromFile();
     SaveAllToJsonFile();
 }
@@ -484,9 +346,7 @@ std::wstring BuildTransitUrlForAlarm(const std::wstring& destination, int arriva
     return url;
 }
 
-static void SetManagerLayoutWidth(HWND hwnd, bool showMap, int alarmIdxForMap = -1) {
-    (void)hwnd; (void)showMap; (void)alarmIdxForMap;
-}
+
 static void UpdateUndoAlarmButton() {
     if (!hMgrBtnUndo) return;
     int delCount = 0;
@@ -566,7 +426,7 @@ static void LoadAlarmIntoForm(int idx) {
 
     if (hMgrBtnAdd) SetWindowTextW(hMgrBtnAdd, L"Guardar Cambios");
     if (hMgrBtnCancelEdit) ShowWindow(hMgrBtnCancelEdit, SW_SHOW);
-    if (hMgrWnd) SetManagerLayoutWidth(hMgrWnd, a.type == 1 && !a.destination.empty(), idx);
+
 }
 
 static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
@@ -749,9 +609,7 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
         if (id == ID_MGR_TESTSEL) {
             int visSel = (int)SendMessageW(hListAlarms, LB_GETCURSEL, 0, 0); int sel = (visSel >= 0 && visSel < (int)visibleToRealIndex.size()) ? visibleToRealIndex.at(visSel) : -1;
             if (sel >= 0 && sel < (int)alarms.size()) {
-                if (alarms.at(sel).type == 1 && !alarms.at(sel).destination.empty()) {
-                    SetManagerLayoutWidth(hwnd, true, sel);
-                }
+
                 TriggerTestAlarm(sel);
             } else {
                 MessageBoxW(hwnd, L"Selecciona primero una alarma de la lista para probarla.", L"Probar Alarma", MB_OK | MB_ICONINFORMATION);
@@ -765,7 +623,7 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
             SetWindowTextW(hMgrLblPhotos, L"Grupos (Caja + Pastilla): 0");
             if (hMgrBtnAdd) SetWindowTextW(hMgrBtnAdd, L"A\u00F1adir Alarma");
             if (hMgrBtnCancelEdit) ShowWindow(hMgrBtnCancelEdit, SW_HIDE);
-            if (hMgrWnd) SetManagerLayoutWidth(hMgrWnd, false, -1);
+
             return 0;
         }
         if (id == ID_MGR_PHOTOS) {
@@ -850,7 +708,7 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
             SetWindowTextW(hMgrLblPhotos, L"Grupos (Caja + Pastilla): 0");
             if (hMgrBtnAdd) SetWindowTextW(hMgrBtnAdd, L"A\u00F1adir Alarma");
             if (hMgrBtnCancelEdit) ShowWindow(hMgrBtnCancelEdit, SW_HIDE);
-            if (hMgrWnd) SetManagerLayoutWidth(hMgrWnd, false, -1);
+
 
             SaveAlarmsToFile();
             RefreshAlarmList();
@@ -880,7 +738,7 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
                     editingIndex = -1;
                     if (hMgrBtnAdd) SetWindowTextW(hMgrBtnAdd, L"A\u00F1adir Alarma");
                     if (hMgrBtnCancelEdit) ShowWindow(hMgrBtnCancelEdit, SW_HIDE);
-                    if (hMgrWnd) SetManagerLayoutWidth(hMgrWnd, false, -1);
+        
                 }
                 SaveAlarmsToFile();
                 RefreshAlarmList();

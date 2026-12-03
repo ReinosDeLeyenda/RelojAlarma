@@ -1,4 +1,4 @@
-﻿#include "updater.h"
+#include "updater.h"
 #include "version.h"
 #include "tv_cast.h"
 #include "dlna_cast.h"
@@ -756,7 +756,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
 
     case WM_DESTROY:
         RemoveTrayIcon();
-        StopCustomAudio(); StopTvAlarmCast(); StopTvAlarmCast();
+        StopCustomAudio(); StopTvAlarmCast();
         KillTimer(hwnd, 1);
         PostQuitMessage(0);
         ExitProcess(0); // Forzar cierre total (hilos detach)

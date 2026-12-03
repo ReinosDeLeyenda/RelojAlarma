@@ -177,11 +177,6 @@ void LoadFavoritePharmacies() {
 
 void SaveFavoritePharmacies() {
     SaveAllToJsonFile();
-    return;
-    std::ofstream f(GetExeFilePharm(L"farmacias_fav.txt"), std::ios::binary);
-    if (!f.is_open()) return;
-    f << WideToUtf8Pharm(favPharmacy) << "\n";
-    f << WideToUtf8Pharm(favGuardPharmacy) << "\n";
 }
 
 void OpenPharmacyFinder(bool onlyOpen, bool byTransit) {

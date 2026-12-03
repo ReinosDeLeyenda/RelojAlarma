@@ -1,6 +1,7 @@
 #include "updater.h"
 #include "tv_cast.h"
 #include "config_json.h"
+#include "strutil.h"
 #include "paths.h"
 #include "alarm_manager.h"
 #include "options_window.h"
@@ -14,28 +15,13 @@
 
 extern std::vector<std::wstring> savedDestinations;
 
-static std::string WideToUtf8J(const std::wstring& wstr) {
-    if (wstr.empty()) return "";
-    int size = WideCharToMultiByte(CP_UTF8, 0, wstr.c_str(), -1, NULL, 0, NULL, NULL);
-    std::vector<char> buf(size, 0);
-    WideCharToMultiByte(CP_UTF8, 0, wstr.c_str(), -1, buf.data(), size, NULL, NULL);
-    return std::string(buf.data());
-}
-
-static std::wstring Utf8ToWideJ(const std::string& str) {
-    if (str.empty()) return L"";
-    int size = MultiByteToWideChar(CP_UTF8, 0, str.c_str(), -1, NULL, 0);
-    std::vector<wchar_t> buf(size, 0);
-    MultiByteToWideChar(CP_UTF8, 0, str.c_str(), -1, buf.data(), size);
-    return std::wstring(buf.data());
-}
 
 std::wstring GetDefaultJsonPath() {
     return GetExeDirFile(L"configuracion.json");
 }
 
 static std::string JsonEscape(const std::wstring& ws) {
-    std::string s = WideToUtf8J(ws);
+    std::string s = WideToUtf8(ws);
     std::string out = "\"";
     for (unsigned char c : s) {
         if (c == '"') out += "\\\"";
@@ -176,7 +162,7 @@ static std::wstring ParseJsonString(const std::string& s, size_t& i) {
             raw += c;
         }
     }
-    return Utf8ToWideJ(raw);
+    return Utf8ToWide(raw);
 }
 
 static int ParseJsonInt(const std::string& s, size_t& i, int defVal = 0) {

@@ -1,5 +1,6 @@
 #include "config_json.h"
 #include "pharmacy_finder.h"
+#include "strutil.h"
 #include "paths.h"
 #include "alarm_manager.h"
 #include "map_viewer.h"
@@ -21,28 +22,11 @@ static HWND hEditGuardPharm = NULL;
 #define ID_PHCFG_GUARD 1302
 #define ID_PHCFG_SAVE  1303
 
-static std::string WideToUtf8Pharm(const std::wstring& wstr) {
-    if (wstr.empty()) return "";
-    int size = WideCharToMultiByte(CP_UTF8, 0, wstr.c_str(), -1, NULL, 0, NULL, NULL);
-    std::vector<char> buf(size, 0);
-    WideCharToMultiByte(CP_UTF8, 0, wstr.c_str(), -1, buf.data(), size, NULL, NULL);
-    return std::string(buf.data());
-}
 
-static std::wstring Utf8ToWidePharm(const std::string& str) {
-    if (str.empty()) return L"";
-    int size = MultiByteToWideChar(CP_UTF8, 0, str.c_str(), -1, NULL, 0);
-    std::vector<wchar_t> buf(size, 0);
-    MultiByteToWideChar(CP_UTF8, 0, str.c_str(), -1, buf.data(), size);
-    return std::wstring(buf.data());
-}
 
-static std::wstring TrimPharm(const std::wstring& s) {
-    size_t start = s.find_first_not_of(L" \t\r\n");
-    if (start == std::wstring::npos) return L"";
-    size_t end = s.find_last_not_of(L" \t\r\n");
-    return s.substr(start, end - start + 1);
-}
+
+
+
 
 static std::wstring NormalizeLower(const std::wstring& s) {
     std::wstring out;
@@ -58,23 +42,7 @@ static std::wstring NormalizeLower(const std::wstring& s) {
     return out;
 }
 
-static std::wstring UrlEncodePharm(const std::wstring& wstr) {
-    std::string utf8 = WideToUtf8Pharm(wstr);
-    std::wstring encoded;
-    wchar_t hexBuf[8] = {};
-    for (unsigned char c : utf8) {
-        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-            (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '~') {
-            encoded += (wchar_t)c;
-        } else if (c == ' ') {
-            encoded += L'+';
-        } else {
-            swprintf(hexBuf, 8, L"%%%02X", c);
-            encoded += hexBuf;
-        }
-    }
-    return encoded;
-}
+
 
 
 void LoadCofList() {
@@ -84,11 +52,11 @@ void LoadCofList() {
     if (f.is_open()) {
         std::string line;
         while (std::getline(f, line)) {
-            std::wstring wl = TrimPharm(Utf8ToWidePharm(line));
+            std::wstring wl = Trim(Utf8ToWide(line));
             if (wl.empty() || wl.front() == L'#') continue;
             size_t p1 = wl.find(L'|'), p2 = (p1 != std::wstring::npos) ? wl.find(L'|', p1 + 1) : std::wstring::npos;
             if (p1 != std::wstring::npos && p2 != std::wstring::npos) {
-                cofList.push_back({ TrimPharm(wl.substr(0, p1)), TrimPharm(wl.substr(p1 + 1, p2 - p1 - 1)), TrimPharm(wl.substr(p2 + 1)) });
+                cofList.push_back({ Trim(wl.substr(0, p1)), Trim(wl.substr(p1 + 1, p2 - p1 - 1)), Trim(wl.substr(p2 + 1)) });
             }
         }
         f.close();
@@ -124,7 +92,7 @@ static int DetectCofIndexFromAddress(const std::wstring& addr) {
         size_t start = 0;
         while (true) {
             size_t comma = kws.find(L',', start);
-            std::wstring token = TrimPharm((comma == std::wstring::npos) ? kws.substr(start) : kws.substr(start, comma - start));
+            std::wstring token = Trim((comma == std::wstring::npos) ? kws.substr(start) : kws.substr(start, comma - start));
             if (!token.empty()) {
                 if (token.size() == 2 && iswdigit(token.at(0)) && iswdigit(token.at(1))) {
                     if (!cpPrefix.empty() && cpPrefix == token) return idx;
@@ -140,7 +108,7 @@ static int DetectCofIndexFromAddress(const std::wstring& addr) {
 }
 
 void OpenAutoCofGuardPage() {
-    std::wstring homeClean = TrimPharm(homeAddress);
+    std::wstring homeClean = Trim(homeAddress);
     if (homeClean.empty()) {
         MessageBoxW(NULL, L"Fija primero tu direcci\u00F3n de Casa (con ciudad o c\u00F3digo postal) en 'Alarmas...' para detectar autom\u00E1ticamente tu Colegio Oficial.", L"Falta direcci\u00F3n de Casa", MB_OK | MB_ICONINFORMATION);
         return;
@@ -150,7 +118,7 @@ void OpenAutoCofGuardPage() {
     if (idx >= 0 && idx < (int)cofList.size()) {
         ShowMapWebView(hMainWnd, cofList.at(idx).url, -1, true);
     } else {
-        std::wstring url = L"https://google.com" + UrlEncodePharm(L"farmacias de guardia hoy " + homeClean);
+        std::wstring url = L"https://google.com" + UrlEncode(L"farmacias de guardia hoy " + homeClean);
         ShowMapWebView(hMainWnd, url, -1, true);
     }
 }
@@ -162,11 +130,11 @@ void LoadFavoritePharmacies() {
     std::string line;
     if (std::getline(f, line)) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
-        favPharmacy = TrimPharm(Utf8ToWidePharm(line));
+        favPharmacy = Trim(Utf8ToWide(line));
     }
     if (std::getline(f, line)) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
-        favGuardPharmacy = TrimPharm(Utf8ToWidePharm(line));
+        favGuardPharmacy = Trim(Utf8ToWide(line));
     }
 }
 
@@ -176,7 +144,7 @@ void SaveFavoritePharmacies() {
 
 void OpenPharmacyFinder(bool onlyOpen, bool byTransit) {
     LoadFavoritePharmacies();
-    std::wstring homeClean = TrimPharm(homeAddress);
+    std::wstring homeClean = Trim(homeAddress);
     std::wstring url = L"https://";
     url += L"www.";
     url += L"google.";
@@ -187,10 +155,10 @@ void OpenPharmacyFinder(bool onlyOpen, bool byTransit) {
         std::wstring destQuery = onlyOpen
             ? (L"farmacia abierta ahora cerca de " + homeClean)
             : (L"farmacia cerca de " + homeClean);
-        url += L"dir/" + UrlEncodePharm(homeClean) + L"/" + UrlEncodePharm(destQuery) + L"/" + modeCode;
+        url += L"dir/" + UrlEncode(homeClean) + L"/" + UrlEncode(destQuery) + L"/" + modeCode;
     } else {
         std::wstring q = onlyOpen ? L"farmacias abiertas ahora cercanas" : L"farmacias cercanas";
-        url += L"search/" + UrlEncodePharm(q);
+        url += L"search/" + UrlEncode(q);
     }
 
     ShowMapWebView(hMainWnd, url, -1, true);
@@ -198,19 +166,19 @@ void OpenPharmacyFinder(bool onlyOpen, bool byTransit) {
 
 void OpenFavoritePharmacyRoute(bool isGuard, bool byTransit) {
     LoadFavoritePharmacies();
-    std::wstring target = isGuard ? TrimPharm(favGuardPharmacy) : TrimPharm(favPharmacy);
+    std::wstring target = isGuard ? Trim(favGuardPharmacy) : Trim(favPharmacy);
     if (target.empty()) {
         OpenPharmacyConfigWindow(NULL);
         return;
     }
 
-    std::wstring homeClean = TrimPharm(homeAddress);
+    std::wstring homeClean = Trim(homeAddress);
     std::wstring url = L"https://";
     url += L"www.";
     url += L"google.";
     url += L"com/maps/dir/";
     const wchar_t* modeCode = byTransit ? L"data=!4m2!4m1!3e3" : L"data=!4m2!4m1!3e2";
-    url += (homeClean.empty() ? L"" : UrlEncodePharm(homeClean)) + L"/" + UrlEncodePharm(target) + L"/" + modeCode;
+    url += (homeClean.empty() ? L"" : UrlEncode(homeClean)) + L"/" + UrlEncode(target) + L"/" + modeCode;
 
     ShowMapWebView(hMainWnd, url, -1, true);
 }
@@ -254,8 +222,8 @@ static LRESULT CALLBACK PharmCfgProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM
             wchar_t b1[256] = {}, b2[256] = {};
             GetWindowTextW(hEditFavPharm, b1, 256);
             GetWindowTextW(hEditGuardPharm, b2, 256);
-            favPharmacy = TrimPharm(b1);
-            favGuardPharmacy = TrimPharm(b2);
+            favPharmacy = Trim(b1);
+            favGuardPharmacy = Trim(b2);
             SaveFavoritePharmacies();
             MessageBoxW(hwnd, L"Farmacias favoritas guardadas.", L"Farmacias", MB_OK | MB_ICONINFORMATION);
             DestroyWindow(hwnd);

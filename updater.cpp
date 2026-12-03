@@ -1,6 +1,7 @@
 #include "version.h"
 #pragma comment(lib, "version.lib")
 #include "updater.h"
+#include "strutil.h"
 #include "paths.h"
 extern bool optDebugLogs;
 #include "options_window.h"
@@ -43,21 +44,7 @@ std::wstring GetCurrentExeVersion() {
   return gv.empty() ? L"0.0.0" : gv;
 }
 
-static std::string ToU8Upd(const std::wstring& w) {
-  if (w.empty()) return "";
-  int n = WideCharToMultiByte(CP_UTF8, 0, w.c_str(), -1, 0, 0, 0, 0);
-  std::vector<char> b(n, 0);
-  WideCharToMultiByte(CP_UTF8, 0, w.c_str(), -1, b.data(), n, 0, 0);
-  return std::string(b.data());
-}
 
-static std::wstring ToWUpd(const std::string& s) {
-  if (s.empty()) return L"";
-  int n = MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, 0, 0);
-  std::vector<wchar_t> b(n, 0);
-  MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, b.data(), n);
-  return std::wstring(b.data());
-}
 static std::string ExtractJsonStr(const std::string& j, const std::string& key, size_t startPos = 0) {
   std::string pat = "\"" + key + "\"";
   size_t p = j.find(pat, startPos);
@@ -214,13 +201,13 @@ void CheckGitHubUpdatesAsync(HWND parentWnd, bool silentIfUpToDate) {
         }
     }
     if (HttpsGetUrl(atomUrl, atomXml, code)) {
-      std::string needle = "/" + ToU8Upd(cleanRepo) + "/releases/tag/";
+      std::string needle = "/" + WideToUtf8(cleanRepo) + "/releases/tag/";
       size_t tp = atomXml.find(needle);
       if (tp != std::string::npos) {
         tp += needle.size();
         size_t te = atomXml.find_first_of("\"'<> \r\n\t", tp);
         if (te != std::string::npos && te > tp) {
-          rawTag = ToWUpd(atomXml.substr(tp, te - tp));
+          rawTag = Utf8ToWide(atomXml.substr(tp, te - tp));
           remoteVer = rawTag;
           if (!remoteVer.empty() && (remoteVer.front() == L'v' || remoteVer.front() == L'V')) {
             remoteVer.erase(0, 1);
@@ -244,7 +231,7 @@ void CheckGitHubUpdatesAsync(HWND parentWnd, bool silentIfUpToDate) {
         }
     }
     if (HttpsGetUrl(apiUrl, json, code)) {
-      std::wstring apiTag = ToWUpd(ExtractJsonStr(json, "tag_name"));
+      std::wstring apiTag = Utf8ToWide(ExtractJsonStr(json, "tag_name"));
       if (!apiTag.empty()) {
         rawTag = apiTag;
         remoteVer = rawTag;
@@ -252,15 +239,15 @@ void CheckGitHubUpdatesAsync(HWND parentWnd, bool silentIfUpToDate) {
           remoteVer.erase(0, 1);
         }
       }
-      std::wstring apiHtml = ToWUpd(ExtractJsonStr(json, "html_url"));
+      std::wstring apiHtml = Utf8ToWide(ExtractJsonStr(json, "html_url"));
       if (!apiHtml.empty()) htmlUrl = apiHtml;
 
-      notes = ToWUpd(ExtractJsonStr(json, "body"));
+      notes = Utf8ToWide(ExtractJsonStr(json, "body"));
       if (notes.size() > 400) notes = notes.substr(0, 400) + L"...";
 
       size_t pos = 0;
       while ((pos = json.find("\"browser_download_url\"", pos)) != std::string::npos) {
-        std::wstring u = ToWUpd(ExtractJsonStr(json, "browser_download_url", pos));
+        std::wstring u = Utf8ToWide(ExtractJsonStr(json, "browser_download_url", pos));
         if (u.find(L".exe") != std::wstring::npos) {
           dlUrl = u;
           break;
@@ -308,27 +295,27 @@ void CheckGitHubUpdatesAsync(HWND parentWnd, bool silentIfUpToDate) {
               << "cd /d \"%~dp0\"\r\n"
               << "chcp 65001 > nul\r\n"
               << "timeout /t 5 /nobreak > nul\r\n"
-              << "if not exist \"" << ToU8Upd(newExe) << "\" goto fail_no_new\r\n"
-              << "for %%A in (\"" << ToU8Upd(newExe) << "\") do if %%~zA LSS 1000 goto fail_no_new\r\n"
+              << "if not exist \"" << WideToUtf8(newExe) << "\" goto fail_no_new\r\n"
+              << "for %%A in (\"" << WideToUtf8(newExe) << "\") do if %%~zA LSS 1000 goto fail_no_new\r\n"
               << ":retry\r\n"
-              << "move /y \"" << ToU8Upd(curExe) << "\" \"" << ToU8Upd(oldExe) << "\" > nul 2>&1\r\n"
-              << "if exist \"" << ToU8Upd(curExe) << "\" (\r\n"
+              << "move /y \"" << WideToUtf8(curExe) << "\" \"" << WideToUtf8(oldExe) << "\" > nul 2>&1\r\n"
+              << "if exist \"" << WideToUtf8(curExe) << "\" (\r\n"
               << "    timeout /t 1 /nobreak > nul\r\n"
               << "    goto retry\r\n"
               << ")\r\n"
-              << "move /y \"" << ToU8Upd(newExe) << "\" \"" << ToU8Upd(curExe) << "\" > nul 2>&1\r\n"
-              << "if not exist \"" << ToU8Upd(curExe) << "\" goto fail_restore\r\n"
-              << "start \"\" /b \"" << ToU8Upd(curExe) << "\" > nul 2>&1\r\n"
+              << "move /y \"" << WideToUtf8(newExe) << "\" \"" << WideToUtf8(curExe) << "\" > nul 2>&1\r\n"
+              << "if not exist \"" << WideToUtf8(curExe) << "\" goto fail_restore\r\n"
+              << "start \"\" /b \"" << WideToUtf8(curExe) << "\" > nul 2>&1\r\n"
               << "timeout /t 3 /nobreak > nul\r\n"
-              << "del /f /q \"" << ToU8Upd(oldExe) << "\" > nul 2>&1\r\n"
+              << "del /f /q \"" << WideToUtf8(oldExe) << "\" > nul 2>&1\r\n"
               << "del \"%~f0\"\r\n"
               << "exit /b 0\r\n"
               << ":fail_no_new\r\n"
-              << "if exist \"" << ToU8Upd(oldExe) << "\" move /y \"" << ToU8Upd(oldExe) << "\" \"" << ToU8Upd(curExe) << "\" > nul 2>&1\r\n"
+              << "if exist \"" << WideToUtf8(oldExe) << "\" move /y \"" << WideToUtf8(oldExe) << "\" \"" << WideToUtf8(curExe) << "\" > nul 2>&1\r\n"
               << "del \"%~f0\"\r\n"
               << "exit /b 1\r\n"
               << ":fail_restore\r\n"
-              << "if exist \"" << ToU8Upd(oldExe) << "\" move /y \"" << ToU8Upd(oldExe) << "\" \"" << ToU8Upd(curExe) << "\" > nul 2>&1\r\n"
+              << "if exist \"" << WideToUtf8(oldExe) << "\" move /y \"" << WideToUtf8(oldExe) << "\" \"" << WideToUtf8(curExe) << "\" > nul 2>&1\r\n"
               << "del \"%~f0\"\r\n"
               << "exit /b 1\r\n";
           }

@@ -1,5 +1,6 @@
 
 #include "telegram_notify.h"
+#include "strutil.h"
 #include "paths.h"
 #include <winhttp.h>
 #include <sstream>
@@ -29,30 +30,8 @@ static std::wstring g_tgLastError = L"";   // ultimo error legible de Telegram
 bool optTelegramEnabled  = false;
 bool optTelegramSendMaps = true;
 
-static std::string W2U8(const std::wstring& w) {
-    if (w.empty()) return "";
-    int n = WideCharToMultiByte(CP_UTF8, 0, w.c_str(), -1, nullptr, 0, nullptr, nullptr);
-    std::vector<char> b(n, 0);
-    WideCharToMultiByte(CP_UTF8, 0, w.c_str(), -1, b.data(), n, nullptr, nullptr);
-    return std::string(b.data());
-}
-static std::wstring U82W(const std::string& s) {
-    if (s.empty()) return L"";
-    int n = MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, nullptr, 0);
-    std::vector<wchar_t> b(n, 0);
-    MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, b.data(), n);
-    return std::wstring(b.data());
-}
-static std::string UrlEncodeBody(const std::string& s) {
-    std::string out; char hex[8];
-    for (unsigned char c : s) {
-        if ((c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||
-             c=='-'||c=='_'||c=='.'||c=='~') out += (char)c;
-        else if (c==' ') out += '+';
-        else { sprintf_s(hex, "%%%02X", c); out += hex; }
-    }
-    return out;
-}
+
+
 static bool HttpPostForm(const std::wstring& host, const std::wstring& path,
                          const std::string& body, std::string& outResp)
 {
@@ -83,7 +62,7 @@ static bool HttpPostForm(const std::wstring& host, const std::wstring& path,
                         }
                     }
                 }
-                TgLog("POST https://api.telegram.org" + W2U8(masked));
+                TgLog("POST https://api.telegram.org" + WideToUtf8(masked));
                 TgLog("Body: " + body);
             }
             BOOL sendOk = WinHttpSendRequest(hR, hdr.c_str(), (DWORD)-1,
@@ -150,7 +129,7 @@ static void TgParseError(const std::string& resp) {
         }
     }
     // Traducir a algo util para el usuario
-    std::wstring descW = U82W(desc);
+    std::wstring descW = Utf8ToWide(desc);
     if (errCode == 401 || desc.find("Unauthorized") != std::string::npos) {
         g_tgLastError = L"El TOKEN del bot es incorrecto o ha sido revocado.\n\nRevisa el Bot Token de @BotFather en Opciones > Telegram.";
     } else if (errCode == 404 || desc.find("Not Found") != std::string::npos) {
@@ -187,7 +166,7 @@ static bool SendRaw(const std::string& methodPath, const std::string& body) {
     if (optTelegramChatId.empty()) { TgLog("SKIP: chatId vacio"); return false; }
     std::string resp;
     bool net = HttpPostForm(L"api.telegram.org",
-                            L"/bot" + optTelegramBotToken + U82W(methodPath),
+                            L"/bot" + optTelegramBotToken + Utf8ToWide(methodPath),
                             body, resp);
     if (!net) {
         g_tgLastError = L"No se pudo conectar con api.telegram.org.\n\nComprueba tu conexi\u00F3n a Internet, firewall o antivirus.";
@@ -207,8 +186,8 @@ static bool SendRaw(const std::string& methodPath, const std::string& body) {
 bool TelegramSendMessage(const std::wstring& text, bool silent) {
     if (!optTelegramEnabled || optTelegramBotToken.empty() || optTelegramChatId.empty()) return false;
     std::ostringstream body;
-    body << "chat_id=" << UrlEncodeBody(W2U8(optTelegramChatId));
-    body << "&text="    << UrlEncodeBody(W2U8(text));
+    body << "chat_id=" << WideToUtf8(UrlEncode(optTelegramChatId));
+    body << "&text="    << WideToUtf8(UrlEncode(text));
     body << "&parse_mode=HTML";
     body << "&disable_notification=" << (silent ? "true" : "false");
     return SendRaw("/sendMessage", body.str());
@@ -220,16 +199,16 @@ bool TelegramSendMessageWithButtons(const std::wstring& text,
     std::string rm = "{\"inline_keyboard\":[[";
     for (size_t i = 0; i < buttons.size(); ++i) {
         if (i) rm += ",";
-        std::string t = W2U8(buttons[i].first);
+        std::string t = WideToUtf8(buttons[i].first);
         for (char& c : t) if (c == '"') c = '\'';
-        std::string u = W2U8(buttons[i].second);
+        std::string u = WideToUtf8(buttons[i].second);
         for (char& c : u) if (c == '"') c = '%';
         rm += "{\"text\":\"" + t + "\",\"url\":\"" + u + "\"}";
     }
     rm += "]]}";
     std::ostringstream body;
-    body << "chat_id=" << UrlEncodeBody(W2U8(optTelegramChatId));
-    body << "&text="    << UrlEncodeBody(W2U8(text));
+    body << "chat_id=" << WideToUtf8(UrlEncode(optTelegramChatId));
+    body << "&text="    << WideToUtf8(UrlEncode(text));
     body << "&parse_mode=HTML";
     body << "&reply_markup=" << UrlEncodeBody(rm);
     return SendRaw("/sendMessage", body.str());
@@ -244,14 +223,14 @@ bool TelegramTestConnection() {
         g_tgLastError = L"El Chat ID est\u00E1 vac\u00EDo.\n\nUsa https://api.telegram.org/bot<TU_TOKEN>/getUpdates para obtenerlo.";
         return false;
     }
-    std::string tokenU8 = W2U8(optTelegramBotToken);
+    std::string tokenU8 = WideToUtf8(optTelegramBotToken);
     if (tokenU8.find(':') == std::string::npos) {
         g_tgLastError = L"El Bot Token no tiene el formato correcto.\n\nDebe ser algo como 123456789:AAH... (n\u00FAmeros, dos puntos, letras).";
         return false;
     }
     std::ostringstream body;
-    body << "chat_id=" << UrlEncodeBody(W2U8(optTelegramChatId));
-    body << "&text="    << UrlEncodeBody(W2U8(L"\u2705 <b>Reloj Alarma</b>: conexión Telegram OK."));
+    body << "chat_id=" << WideToUtf8(UrlEncode(optTelegramChatId));
+    body << "&text="    << WideToUtf8(UrlEncode(L"\u2705 <b>Reloj Alarma</b>: conexión Telegram OK."));
     body << "&parse_mode=HTML";
     return SendRaw("/sendMessage", body.str());
 }
@@ -266,20 +245,20 @@ bool TelegramSendPhoto(const std::wstring& photoPath, const std::wstring& captio
     HANDLE hf = CreateFileW(absPath.c_str(), GENERIC_READ, FILE_SHARE_READ, NULL,
                             OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
     if (hf == INVALID_HANDLE_VALUE) {
-        TgLog("FOTO no encontrada: " + W2U8(absPath));
+        TgLog("FOTO no encontrada: " + WideToUtf8(absPath));
         return false;
     }
     LARGE_INTEGER sz; GetFileSizeEx(hf, &sz);
     if (sz.QuadPart <= 0 || sz.QuadPart > 10 * 1024 * 1024) {
         CloseHandle(hf);
-        TgLog("FOTO invalida (tamano): " + W2U8(absPath));
+        TgLog("FOTO invalida (tamano): " + WideToUtf8(absPath));
         return false;
     }
     std::vector<char> fileData((size_t)sz.QuadPart);
     DWORD read = 0;
     if (!ReadFile(hf, fileData.data(), (DWORD)fileData.size(), &read, NULL) || read != fileData.size()) {
         CloseHandle(hf);
-        TgLog("FOTO error lectura: " + W2U8(absPath));
+        TgLog("FOTO error lectura: " + WideToUtf8(absPath));
         return false;
     }
     CloseHandle(hf);
@@ -290,12 +269,12 @@ bool TelegramSendPhoto(const std::wstring& photoPath, const std::wstring& captio
     // chat_id
     body += "--" + boundary + "\r\n";
     body += "Content-Disposition: form-data; name=\"chat_id\"\r\n\r\n";
-    body += W2U8(optTelegramChatId) + "\r\n";
+    body += WideToUtf8(optTelegramChatId) + "\r\n";
     // caption
     if (!caption.empty()) {
         body += "--" + boundary + "\r\n";
         body += "Content-Disposition: form-data; name=\"caption\"\r\n\r\n";
-        body += W2U8(caption) + "\r\n";
+        body += WideToUtf8(caption) + "\r\n";
     }
     // parse_mode
     body += "--" + boundary + "\r\n";
@@ -309,7 +288,7 @@ bool TelegramSendPhoto(const std::wstring& photoPath, const std::wstring& captio
     body += "\r\n--" + boundary + "--\r\n";
 
     std::wstring fullPath = L"/bot" + optTelegramBotToken + L"/sendPhoto";
-    TgLog("POST sendPhoto (" + std::to_string((int)fileData.size()) + " bytes) caption=" + W2U8(caption));
+    TgLog("POST sendPhoto (" + std::to_string((int)fileData.size()) + " bytes) caption=" + WideToUtf8(caption));
     HINTERNET hS = WinHttpOpen(L"RelojAlarma/1.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
                                WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
     if (!hS) return false;
@@ -321,7 +300,7 @@ bool TelegramSendPhoto(const std::wstring& photoPath, const std::wstring& captio
                                           WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
                                           WINHTTP_FLAG_SECURE);
         if (hR) {
-            std::wstring hdr = L"Content-Type: multipart/form-data; boundary=" + U82W(boundary) + L"\r\n";
+            std::wstring hdr = L"Content-Type: multipart/form-data; boundary=" + Utf8ToWide(boundary) + L"\r\n";
             if (WinHttpSendRequest(hR, hdr.c_str(), (DWORD)-1,
                                    (LPVOID)body.data(), (DWORD)body.size(), (DWORD)body.size(), 0) &&
                 WinHttpReceiveResponse(hR, nullptr)) {

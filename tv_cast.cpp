@@ -4,6 +4,7 @@
 #include <ws2tcpip.h>
 #include <iphlpapi.h>
 #include "tv_cast.h"
+#include "strutil.h"
 extern bool g_tvWasOffBeforeAlarm;
 extern bool optDebugLogs;
 #include "dlna_cast.h"
@@ -34,7 +35,7 @@ static void WolLog(const std::string& msg) {
   }
 }
 static void EnsureWsa() { if (!wsaInit) { WSADATA w; if (WSAStartup(MAKEWORD(2,2),&w)==0) wsaInit=true; } }
-static std::wstring U8ToW(const std::string& s) { if (s.empty()) return L""; int n=MultiByteToWideChar(CP_UTF8,0,s.c_str(),-1,0,0); std::vector<wchar_t> b(n,0); MultiByteToWideChar(CP_UTF8,0,s.c_str(),-1,b.data(),n); return std::wstring(b.data()); }
+
 static bool BuildWolPkt(const std::wstring& mac, std::vector<unsigned char>& pkt) {
   std::string cl; for (wchar_t c : mac) if ((c>=L'0'&&c<=L'9')||(c>=L'a'&&c<=L'f')||(c>=L'A'&&c<=L'F')) cl+=(char)c;
   if (cl.size()!=12) return false; pkt.assign(102, 0xFF);
@@ -91,7 +92,7 @@ static std::string LowTv(std::string s) {
   return s;
 }
 static std::string HttpGetTv(const std::string& url) {
-  std::wstring wu = U8ToW(url);
+  std::wstring wu = Utf8ToWide(url);
   URL_COMPONENTS uc = { sizeof(uc) };
   std::vector<wchar_t> h(256, 0), p(1024, 0);
   uc.lpszHostName = h.data(); uc.dwHostNameLength = 255;
@@ -261,10 +262,10 @@ std::vector<SmartTvDevice> DiscoverSmartTvs(int timeoutMs) {
     if (protos.empty()) protos = L"SmartTV";
 
     SmartTvDevice d;
-    d.ip = U8ToW(ip);
-    d.name = fname.empty() ? d.ip : U8ToW(fname);
+    d.ip = Utf8ToWide(ip);
+    d.name = fname.empty() ? d.ip : Utf8ToWide(fname);
     d.tvType = protos;
-    d.mac = U8ToW(GetMacForIp(ip));
+    d.mac = Utf8ToWide(GetMacForIp(ip));
     res.push_back(d);
   }
   return res;

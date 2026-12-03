@@ -8,6 +8,7 @@
 #include <ole2.h>
 #include <gdiplus.h>
 #include "dlna_cast.h"
+#include "strutil.h"
 #include "paths.h"
 #include "tv_cast.h"
 #include "alarm_manager.h"
@@ -29,18 +30,18 @@ static std::mutex g_mtx, g_logMtx;
 static bool g_srv = false; static std::string g_lastIp;
 static std::atomic<int> g_castGen{0};
 
-static std::string ToU8(const std::wstring& w);
+
 static void CastLog(const std::string& msg);
 
 static std::wstring FindBinTool(const wchar_t* exeName) {
   std::wstring dir = GetExeDir();
-  CastLog("[ADBDBG] ExeDir = " + ToU8(dir));
+  CastLog("[ADBDBG] ExeDir = " + WideToUtf8(dir));
 
   CastLog("[ADBDBG] Buscando herramienta");
-  CastLog("[ADBDBG] ExeDir=" + ToU8(dir));
+  CastLog("[ADBDBG] ExeDir=" + WideToUtf8(dir));
 
   std::wstring inBin = dir + L"bin\\" + exeName;
-  CastLog("[ADBDBG] Probe bin=" + ToU8(inBin));
+  CastLog("[ADBDBG] Probe bin=" + WideToUtf8(inBin));
 
   DWORD a1 = GetFileAttributesW(inBin.c_str());
   CastLog(std::string("[ADBDBG] bin exists=") + ((a1 != INVALID_FILE_ATTRIBUTES) ? "YES" : "NO"));
@@ -51,7 +52,7 @@ static std::wstring FindBinTool(const wchar_t* exeName) {
   }
 
   std::wstring inRoot = dir + exeName;
-  CastLog("[ADBDBG] Probe root=" + ToU8(inRoot));
+  CastLog("[ADBDBG] Probe root=" + WideToUtf8(inRoot));
 
   DWORD a2 = GetFileAttributesW(inRoot.c_str());
   CastLog(std::string("[ADBDBG] root exists=") + ((a2 != INVALID_FILE_ATTRIBUTES) ? "YES" : "NO"));
@@ -63,17 +64,16 @@ static std::wstring FindBinTool(const wchar_t* exeName) {
 
   wchar_t pBuf[MAX_PATH] = L"";
   if (SearchPathW(NULL, exeName, NULL, MAX_PATH, pBuf, NULL) > 0) {
-    CastLog("[ADBDBG] Encontrado en PATH=" + ToU8(pBuf));
+    CastLog("[ADBDBG] Encontrado en PATH=" + WideToUtf8(pBuf));
     return pBuf;
   }
 
   CastLog("[ADBDBG] NO ENCONTRADO");
   return L"";
 }
-static std::string ToU8(const std::wstring& w) { if (w.empty()) return ""; int n=WideCharToMultiByte(CP_UTF8,0,w.c_str(),-1,0,0,0,0); std::vector<char> b(n,0); WideCharToMultiByte(CP_UTF8,0,w.c_str(),-1,b.data(),n,0,0); return std::string(b.data()); }
-static std::wstring ToW(const std::string& s) { if (s.empty()) return L""; int n=MultiByteToWideChar(CP_UTF8,0,s.c_str(),-1,0,0); std::vector<wchar_t> b(n,0); MultiByteToWideChar(CP_UTF8,0,s.c_str(),-1,b.data(),n); return std::wstring(b.data()); }
+
 static std::string Low(std::string s) { for (auto& c : s) c=(char)tolower((unsigned char)c); return s; }
-static void CastLog(const std::string& msg) { if (!optDebugLogs) return; std::lock_guard<std::mutex> lk(g_logMtx); SYSTEMTIME st; GetLocalTime(&st); std::vector<wchar_t> ts(64,0); swprintf(ts.data(),64,L"[%04d-%02d-%02d %02d:%02d:%02d.%03d] ",st.wYear,st.wMonth,st.wDay,st.wHour,st.wMinute,st.wSecond,st.wMilliseconds); FILE* fp=nullptr; if(_wfopen_s(&fp,(GetExeDir()+L"startup.log").c_str(),L"a, ccs=UTF-8")==0 && fp){ fwprintf(fp,L"%s[v%s] %s\n",ts.data(), GetCurrentExeVersion().c_str(), ToW(msg).c_str()); fclose(fp); } }
+static void CastLog(const std::string& msg) { if (!optDebugLogs) return; std::lock_guard<std::mutex> lk(g_logMtx); SYSTEMTIME st; GetLocalTime(&st); std::vector<wchar_t> ts(64,0); swprintf(ts.data(),64,L"[%04d-%02d-%02d %02d:%02d:%02d.%03d] ",st.wYear,st.wMonth,st.wDay,st.wHour,st.wMinute,st.wSecond,st.wMilliseconds); FILE* fp=nullptr; if(_wfopen_s(&fp,(GetExeDir()+L"startup.log").c_str(),L"a, ccs=UTF-8")==0 && fp){ fwprintf(fp,L"%s[v%s] %s\n",ts.data(), GetCurrentExeVersion().c_str(), Utf8ToWide(msg).c_str()); fclose(fp); } }
 static std::string LocalIp(const std::string& dst) { SOCKET s=socket(AF_INET,SOCK_DGRAM,0); sockaddr_in d={AF_INET,htons(5555)}; d.sin_addr.s_addr=inet_addr(dst.c_str()); if(connect(s,(sockaddr*)&d,sizeof(d))!=0){closesocket(s);return "";} sockaddr_in l={}; int ln=sizeof(l); getsockname(s,(sockaddr*)&l,&ln); closesocket(s); return inet_ntoa(l.sin_addr); }
 static void SendBinHttp(SOCKET c, const std::string& req, const std::vector<char>& dat, const std::string& mime) {
   // Timeout de 5 segundos para send/recv (evita CLOSE_WAIT eterno)
@@ -278,7 +278,7 @@ int GetAdbWarnState() { return g_adbWarn.load(); }
 void ResetAdbWarnState() { g_adbWarn = 0; }
 static void UpdateAdbState(const std::wstring& adb, const std::wstring& wIp, const std::string& cRes) {
   std::string devs = RunAdb(adb, L"devices", 4000);
-  std::string key = ToU8(wIp) + ":5555";
+  std::string key = WideToUtf8(wIp) + ":5555";
   int st = -1;
   size_t p = devs.find(key);
   if (p != std::string::npos) {
@@ -308,7 +308,7 @@ void CheckAdbAuthAsync() {
 }
 static void EncodeMp4AndLoad(const std::wstring& jpgPath, const std::wstring& sndPath) {
   std::wstring dir = GetExeDir();
-  CastLog("[ADBDBG] ExeDir = " + ToU8(dir)); std::wstring mp4Path = dir + L"alarm_cast.mp4"; DeleteFileW(mp4Path.c_str());
+  CastLog("[ADBDBG] ExeDir = " + WideToUtf8(dir)); std::wstring mp4Path = dir + L"alarm_cast.mp4"; DeleteFileW(mp4Path.c_str());
   std::wstring ffFound = FindBinTool(L"ffmpeg.exe"); std::wstring ffExe = ffFound.empty() ? L"ffmpeg.exe" : ffFound;
   std::wstring cmd = L"\"" + ffExe + L"\" -y -loop 1 -framerate 2 -i \"" + jpgPath + L"\" ";
   if (!sndPath.empty() && GetFileAttributesW(sndPath.c_str())!=INVALID_FILE_ATTRIBUTES) cmd += L"-stream_loop -1 -i \"" + sndPath + L"\" ";
@@ -329,7 +329,7 @@ static void EncodeMp4AndLoad(const std::wstring& jpgPath, const std::wstring& sn
 }
 
 static void HttpGetVoid(const std::string& url, std::string& out) {
-  std::wstring wu = ToW(url); URL_COMPONENTS uc = { sizeof(uc) };
+  std::wstring wu = Utf8ToWide(url); URL_COMPONENTS uc = { sizeof(uc) };
   std::vector<wchar_t> h(256, 0), p(1024, 0);
   uc.lpszHostName = h.data(); uc.dwHostNameLength = 255; uc.lpszUrlPath = p.data(); uc.dwUrlPathLength = 1023;
   if (!WinHttpCrackUrl(wu.c_str(), 0, 0, &uc)) return;
@@ -347,7 +347,7 @@ static void HttpGetVoid(const std::string& url, std::string& out) {
   } WinHttpCloseHandle(s);
 }
 static void SoapPost(const std::string& url, const std::string& act, const std::string& xml) {
-  std::wstring wu = ToW(url); URL_COMPONENTS uc = { sizeof(uc) };
+  std::wstring wu = Utf8ToWide(url); URL_COMPONENTS uc = { sizeof(uc) };
   std::vector<wchar_t> h(256, 0), p(1024, 0);
   uc.lpszHostName = h.data(); uc.dwHostNameLength = 255; uc.lpszUrlPath = p.data(); uc.dwUrlPathLength = 1023;
   if (!WinHttpCrackUrl(wu.c_str(), 0, 0, &uc)) return;
@@ -356,7 +356,7 @@ static void SoapPost(const std::string& url, const std::string& act, const std::
   if (c) {
     HINTERNET r = WinHttpOpenRequest(c, L"POST", p.data(), 0, 0, 0, 0);
     if (r) {
-      std::wstring hd = L"Content-Type: text/xml; charset=\"utf-8\"\r\nSOAPACTION: \"urn:schemas-upnp-org:service:AVTransport:1#" + ToW(act) + L"\"\r\n";
+      std::wstring hd = L"Content-Type: text/xml; charset=\"utf-8\"\r\nSOAPACTION: \"urn:schemas-upnp-org:service:AVTransport:1#" + Utf8ToWide(act) + L"\"\r\n";
       WinHttpSendRequest(r, hd.c_str(), (DWORD)hd.size(), (LPVOID)xml.c_str(), (DWORD)xml.size(), (DWORD)xml.size(), 0);
       WinHttpReceiveResponse(r, 0); WinHttpCloseHandle(r);
     } WinHttpCloseHandle(c);
@@ -375,7 +375,7 @@ static void SendToTvByMethod(const std::string& tvIp, int gen) {
   
   if (hasAdb && !g_tvIsNonAndroid) {
       // Intentar conectar una vez para ver si es Android
-      std::wstring wIp = ToW(tvIp);
+      std::wstring wIp = Utf8ToWide(tvIp);
       std::string cRes = RunAdb(adb, L"connect " + wIp + L":5555", 3000);
       if (cRes.find("connected") == std::string::npos) {
           // Si falla, es probable que no sea Android (Samsung/LG)
@@ -393,25 +393,25 @@ static void SendToTvByMethod(const std::string& tvIp, int gen) {
   
   if (m == 3) {
     if (!hasAdb) return;
-    std::wstring wIp = ToW(tvIp); g_lastIp = tvIp;
+    std::wstring wIp = Utf8ToWide(tvIp); g_lastIp = tvIp;
     RunAdb(adb, L"start-server", 10000); std::string cRes = RunAdb(adb, L"connect " + wIp + L":5555", 6000);
     if (cRes.find("connected") == std::string::npos) { RunAdb(adb, L"kill-server"); RunAdb(adb, L"start-server", 10000); cRes = RunAdb(adb, L"connect " + wIp + L":5555", 6000); }
     CastLog("[ADB] connect -> " + cRes); UpdateAdbState(adb, wIp, cRes);
     RunAdb(adb, L"-s " + wIp + L":5555 shell input keyevent KEYCODE_WAKEUP");
-    std::wstring u = L"http://" + ToW(my) + L":" + std::to_wstring(optHttpPort) + L"/alarm.mp4?t=" + std::to_wstring(gen);
+    std::wstring u = L"http://" + Utf8ToWide(my) + L":" + std::to_wstring(optHttpPort) + L"/alarm.mp4?t=" + std::to_wstring(gen);
     std::wstring cmd = L"-s " + wIp + L":5555 shell am start -n com.amazon.cloud9/.browsing.BrowserActivity -a android.intent.action.VIEW -d \"" + u + L"\" -t \"video/mp4\"";
     std::string r = RunAdb(adb, cmd);
-    CastLog("[SILK] Abriendo video en Silk -> " + ToU8(u) + " | " + r);
+    CastLog("[SILK] Abriendo video en Silk -> " + WideToUtf8(u) + " | " + r);
     Sleep(2000);
     RunAdb(adb, L"-s " + wIp + L":5555 shell input keyevent 126"); // KEYCODE_MEDIA_PLAY
     Sleep(200);
     RunAdb(adb, L"-s " + wIp + L":5555 shell input keyevent 126");
-    CastLog("[SILK MP4] Abriendo video directo en TV -> " + ToU8(u) + " | " + r);
+    CastLog("[SILK MP4] Abriendo video directo en TV -> " + WideToUtf8(u) + " | " + r);
     std::thread([adb, wIp, my, gen]() {
       while (g_castGen.load() == gen) {
         for (int w = 0; w < 55 && g_castGen.load() == gen; ++w) Sleep(1000);
         if (g_castGen.load() != gen) break;
-        std::wstring uLoop = L"http://" + ToW(my) + L":" + std::to_wstring(optHttpPort) + L"/alarm.mp4?t=" + std::to_wstring(gen) + L"&r=" + std::to_wstring(GetTickCount64());
+        std::wstring uLoop = L"http://" + Utf8ToWide(my) + L":" + std::to_wstring(optHttpPort) + L"/alarm.mp4?t=" + std::to_wstring(gen) + L"&r=" + std::to_wstring(GetTickCount64());
         RunAdb(adb, L"-s " + wIp + L":5555 shell am start -n com.amazon.cloud9/.browsing.BrowserActivity -a android.intent.action.VIEW -d \"" + uLoop + L"\" -t \"video/mp4\"");
             Sleep(2000);
             RunAdb(adb, L"-s " + wIp + L":5555 shell input keyevent 126");
@@ -420,7 +420,7 @@ static void SendToTvByMethod(const std::string& tvIp, int gen) {
     return;
   }
   if ((m == 0 || m == 1) && hasAdb) {
-    std::wstring wIp = ToW(tvIp); g_lastIp = tvIp;
+    std::wstring wIp = Utf8ToWide(tvIp); g_lastIp = tvIp;
     RunAdb(adb, L"start-server", 10000); std::string cRes = RunAdb(adb, L"connect " + wIp + L":5555", 6000);
     if (cRes.find("connected") == std::string::npos) { RunAdb(adb, L"kill-server"); RunAdb(adb, L"start-server", 10000); cRes = RunAdb(adb, L"connect " + wIp + L":5555", 6000); }
     CastLog("[ADB] connect -> " + cRes); UpdateAdbState(adb, wIp, cRes);
@@ -467,10 +467,10 @@ static void SendToTvByMethod(const std::string& tvIp, int gen) {
   }
 }
 void StartDlnaCast(int idx, const std::wstring& txt, const std::wstring& tgt) { g_alarmBanner = (idx >= 0 && idx < (int)alarms.size() && alarms.at(idx).type == 1) ? txt : std::wstring();
-  int gen = ++g_castGen; CastLog("=== [BUILD v2.5 - LEANBACK DEBUGHTTP 20261202-A] Nueva ejecucion (metodo=" + std::to_string(optTvMethod) + ") ==="); RunHttp(); std::string tf = ToU8(tgt); if(tf.empty()) return;
+  int gen = ++g_castGen; CastLog("=== [BUILD v2.5 - LEANBACK DEBUGHTTP 20261202-A] Nueva ejecucion (metodo=" + std::to_string(optTvMethod) + ") ==="); RunHttp(); std::string tf = WideToUtf8(tgt); if(tf.empty()) return;
   std::thread([idx, txt, tf, gen]() {
     std::wstring dir = GetExeDir();
-  CastLog("[ADBDBG] ExeDir = " + ToU8(dir)); std::wstring jpgPath = dir + L"alarm_frame.jpg";
+  CastLog("[ADBDBG] ExeDir = " + WideToUtf8(dir)); std::wstring jpgPath = dir + L"alarm_frame.jpg";
     Gdiplus::Bitmap bmp(1920,1080,PixelFormat24bppRGB); Gdiplus::Graphics g(&bmp);
     Gdiplus::SolidBrush bg(Gdiplus::Color(255,150,15,15)); g.FillRectangle(&bg,0,0,1920,1080);
     Gdiplus::Pen pen(Gdiplus::Color(255,255,220,80),8.0f); g.DrawRectangle(&pen,30,30,1860,1020);
@@ -516,10 +516,10 @@ void StartDlnaCast(int idx, const std::wstring& txt, const std::wstring& tgt) { 
   }).detach();
 }
 void CastCustomImageToTv(const std::wstring& imgPath, const std::wstring&, const std::wstring& tgt) {
-  int gen = ++g_castGen; CastLog("=== [BUILD v2.5 - LEANBACK DEBUGHTTP 20261202-A] Nueva ejecucion (metodo=" + std::to_string(optTvMethod) + ") ==="); RunHttp(); std::string tf = ToU8(tgt); if(tf.empty()) return;
+  int gen = ++g_castGen; CastLog("=== [BUILD v2.5 - LEANBACK DEBUGHTTP 20261202-A] Nueva ejecucion (metodo=" + std::to_string(optTvMethod) + ") ==="); RunHttp(); std::string tf = WideToUtf8(tgt); if(tf.empty()) return;
   std::wstring banner = g_alarmBanner; std::thread([imgPath, tf, gen, banner]() {
     std::wstring dir = GetExeDir();
-  CastLog("[ADBDBG] ExeDir = " + ToU8(dir)); std::wstring jpgPath = dir + L"alarm_frame.jpg";
+  CastLog("[ADBDBG] ExeDir = " + WideToUtf8(dir)); std::wstring jpgPath = dir + L"alarm_frame.jpg";
     Gdiplus::Bitmap bmp(1920,1080,PixelFormat24bppRGB); Gdiplus::Graphics g(&bmp);
     g.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
     Gdiplus::SolidBrush bg(Gdiplus::Color(255,18,22,30)); g.FillRectangle(&bg,0,0,1920,1080);
@@ -552,7 +552,7 @@ void TvStandbyByAdb(const std::wstring& tvIp)
 {
     std::wstring adb = FindBinTool(L"adb.exe");
     if (adb.empty()) { CastLog("[ADB] adb.exe NO ENCONTRADO para Standby"); return; }
-    CastLog("[ADB] TV Standby -> " + ToU8(tvIp));
+    CastLog("[ADB] TV Standby -> " + WideToUtf8(tvIp));
     RunAdb(adb, L"connect " + tvIp + L":5555", 6000);
     RunAdb(adb, L"-s " + tvIp + L":5555 shell input keyevent 223", 5000);
 }
@@ -565,7 +565,7 @@ void StopDlnaCast() { g_alarmBanner.clear();
   }
   std::string ip = g_lastIp; g_lastIp.clear(); if(ip.empty()) return;
   std::wstring adb = FindBinTool(L"adb.exe"); if(adb.empty()) return;
-  std::wstring wIp = ToW(ip);
+  std::wstring wIp = Utf8ToWide(ip);
   if (optTvMethod == 3) {
     RunAdb(adb, L"-s " + wIp + L":5555 shell am force-stop com.amazon.cloud9");
   }

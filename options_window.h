@@ -4,6 +4,8 @@
 extern bool optStartMinimized;
 extern bool optDebugLogs;
 extern bool g_tvWasOffBeforeAlarm;
+extern int optAlarmDurationMins;
+extern bool optTurnOffTvAfterAlarm;
 extern int optHttpPort;
 extern bool optMuteSounds;
 extern int optDebugLevel;

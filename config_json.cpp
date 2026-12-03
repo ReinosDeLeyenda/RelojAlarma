@@ -81,6 +81,8 @@ void SaveAllToJsonFile(const std::wstring& customPath) {
     f << "    \"startMinimized\": " << (optStartMinimized ? "true" : "false") << ",\n";
     f << "    \"debugLogs\": " << optDebugLevel << ",\n";
     f << "    \"httpPort\": " << optHttpPort << ",\n";
+    f << "    \"alarmDurationMins\": " << optAlarmDurationMins << ",\n";
+    f << "    \"turnOffTvAfterAlarm\": " << (optTurnOffTvAfterAlarm ? "true" : "false") << ",\n";
     f << "    \"minimizeToTray\": " << (optMinimizeToTray ? "true" : "false") << ",\n";
     f << "    \"fontName\": " << JsonEscape(currentFontName) << ",\n";
     f << "    \"tvEnabled\": " << (optTvEnabled ? "true" : "false") << ",\n"; f << "    \"tvCastMaps\": " << (optTvCastMaps ? "true" : "false") << ",\n"; f << "    \"serverMode\": " << (optServerMode ? "true" : "false") << ",\n"; f << "    \"tvMethod\": " << optTvMethod << ",\n";

@@ -364,7 +364,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             OpenAlarmManagerWindow(hwnd);
         }
         else if (id == ID_BTN_STOPBIG) {
-            if (g_tvWasOffBeforeAlarm) {
+            if (g_tvWasOffBeforeAlarm && optTurnOffTvAfterAlarm) {
                 alarmTvOffTimer = GetTickCount64() + 300000; // 5 minutos
                 g_tvWasOffBeforeAlarm = false;
             }
@@ -426,7 +426,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                     if ((alarms[ i ].type == 0 || alarms[ i ].type == 2) && diff == 0) {
                         trigger = true;
                         swprintf(buf, 512, L"%02d:%02d\n%s", alarms[ i ].hour, alarms[ i ].minute, alarms[ i ].message.c_str());
-                        duration = 5ULL * 60ULL * 1000ULL;
+                        duration = (ULONGLONG)optAlarmDurationMins * 60ULL * 1000ULL;
                     }
                     else if (alarms[ i ].type == 1 && (alarms[ i ].year <= 2000 || (alarms[ i ].year == st.wYear && alarms[ i ].month == st.wMonth && alarms[ i ].day == st.wDay))) {
                         if (diff == 60) {
@@ -464,7 +464,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
         }
 
         if (activeRingingIndex != -1 && (GetTickCount64() - alarmStartTime >= activeMaxDurationMs)) {
-            if (g_tvWasOffBeforeAlarm) {
+            if (g_tvWasOffBeforeAlarm && optTurnOffTvAfterAlarm) {
                 alarmTvOffTimer = GetTickCount64() + 300000; // 5 minutos
                 g_tvWasOffBeforeAlarm = false; // Resetear para que no se repita
             }

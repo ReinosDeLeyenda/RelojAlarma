@@ -87,8 +87,7 @@ void SetAutoStartEnabled(bool enable) {
   HKEY hk = NULL;
   if (RegCreateKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Run", 0, NULL, 0, KEY_WRITE, NULL, &hk, NULL) != ERROR_SUCCESS) return;
   if (enable) {
-    wchar_t p[MAX_PATH] = L""; GetModuleFileNameW(NULL, p, MAX_PATH);
-    std::wstring cmd = L"\"" + std::wstring(p) + L"\"";
+    std::wstring cmd = L"\"" + GetExeFile() + L"\"";
     RegSetValueExW(hk, L"RelojAlarmaDigital", 0, REG_SZ, (const BYTE*)cmd.c_str(), (DWORD)((cmd.size() + 1) * sizeof(wchar_t)));
   } else RegDeleteValueW(hk, L"RelojAlarmaDigital");
   RegCloseKey(hk);

@@ -1,4 +1,5 @@
 #include "group_editor.h"
+#include "paths.h"
 #include <gdiplus.h>
 #include <commdlg.h>
 #include <windowsx.h>
@@ -183,14 +184,7 @@ static std::wstring ImportImageToRelativeFolder(const std::wstring& srcPath) {
         return srcPath;
     }
 
-    wchar_t exePath[MAX_PATH] = L"";
-    GetModuleFileNameW(NULL, exePath, MAX_PATH);
-    std::wstring exeDir(exePath);
-    size_t slash = exeDir.find_last_of(L"\\/");
-    exeDir = (slash != std::wstring::npos) ? exeDir.substr(0, slash + 1) : L"";
-
-    std::wstring imgFolder = exeDir + L"imagenes";
-    CreateDirectoryW(imgFolder.c_str(), NULL);
+    std::wstring imgFolder = GetImagesFolder();
 
     size_t namePos = srcPath.find_last_of(L"\\/");
     std::wstring fileName = (namePos != std::wstring::npos) ? srcPath.substr(namePos + 1) : srcPath;
@@ -540,12 +534,7 @@ static LRESULT CALLBACK GroupEditorProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPA
         graphics.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
 
         auto resolveImgPath = [&](const std::wstring& relOrAbs) -> std::wstring {
-            if (relOrAbs.find(L':') != std::wstring::npos || relOrAbs.find(L"\\\\") == 0) return relOrAbs;
-            wchar_t ep[MAX_PATH] = L"";
-            GetModuleFileNameW(NULL, ep, MAX_PATH);
-            std::wstring d(ep);
-            size_t p = d.find_last_of(L"\\/");
-            return (p != std::wstring::npos) ? (d.substr(0, p + 1) + relOrAbs) : relOrAbs;
+            return ResolveRelativePath(relOrAbs);
         };
 
         auto drawThumb = [&](const std::wstring& path, RECT r) {

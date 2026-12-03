@@ -12,11 +12,8 @@
 extern bool optDebugLogs;
 static void TgLog(const std::string& msg) {
     if (!optDebugLogs) return;
-    wchar_t ep[MAX_PATH] = L""; GetModuleFileNameW(0, ep, MAX_PATH);
-    std::wstring p(ep); size_t k = p.find_last_of(L"\\/");
-    p = (k != std::wstring::npos) ? p.substr(0, k + 1) : L"";
     FILE* fp = nullptr;
-    if (_wfopen_s(&fp, (p + L"startup.log").c_str(), L"a, ccs=UTF-8") == 0 && fp) {
+    if (_wfopen_s(&fp, GetExeDirFile(L"startup.log").c_str(), L"a, ccs=UTF-8") == 0 && fp) {
         SYSTEMTIME st; GetLocalTime(&st);
         int n = MultiByteToWideChar(CP_UTF8, 0, msg.c_str(), -1, 0, 0);
         std::vector<wchar_t> wb(n > 0 ? n : 1, 0);

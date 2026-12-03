@@ -4,6 +4,7 @@
 #include <gdiplus.h>
 #include "pharmacy_finder.h"
 #include "map_viewer.h"
+#include "paths.h"
 #include "alarm_manager.h"
 #include "WebView2.h"
 #include "WebView2EnvironmentOptions.h"
@@ -80,9 +81,7 @@ static void FocusNearestPharmacyOnPage() {
 
 static void CaptureWebViewToTv(ICoreWebView2* wv, const wchar_t* fileName) {
   if (!wv || !optTvEnabled || !optTvCastMaps) return;
-  wchar_t ep[MAX_PATH] = L""; GetModuleFileNameW(0, ep, MAX_PATH);
-  std::wstring p(ep); size_t i = p.find_last_of(L"\\/");
-  std::wstring outPath = ((i != std::wstring::npos) ? p.substr(0, i + 1) : L"") + fileName;
+  std::wstring outPath = GetExeDirFile(fileName);
 
   IStream* stream = nullptr;
   if (SUCCEEDED(SHCreateStreamOnFileEx(outPath.c_str(), STGM_CREATE | STGM_WRITE | STGM_SHARE_DENY_NONE, FILE_ATTRIBUTE_NORMAL, TRUE, nullptr, &stream))) {

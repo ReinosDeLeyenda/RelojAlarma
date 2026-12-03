@@ -10,6 +10,13 @@ std::wstring GetExeDir() {
     return (pos != std::wstring::npos) ? p.substr(0, pos + 1) : L"";
 }
 
+std::wstring GetExeFile() {
+    wchar_t exePath[MAX_PATH] = L"";
+    DWORD n = GetModuleFileNameW(NULL, exePath, MAX_PATH);
+    if (n == 0 || n >= MAX_PATH) return L"";
+    return std::wstring(exePath, n);
+}
+
 std::wstring GetExeDirFile(const std::wstring& fileName) {
     return GetExeDir() + fileName;
 }

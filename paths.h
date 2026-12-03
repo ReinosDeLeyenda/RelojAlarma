@@ -5,6 +5,9 @@
 // Devuelve la carpeta del ejecutable, con barra final: "C:\...\RelojAlarma\"
 std::wstring GetExeDir();
 
+// Devuelve la ruta completa del ejecutable: "C:\...\RelojAlarma.exe"
+std::wstring GetExeFile();
+
 // Devuelve la ruta completa de un archivo junto al ejecutable:
 // GetExeDirFile(L"config.json") -> "C:\...\RelojAlarma\config.json"
 std::wstring GetExeDirFile(const std::wstring& fileName);

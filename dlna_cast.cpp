@@ -364,9 +364,33 @@ static std::string g_dlnaCtrlUrl;
 static std::string g_cachedCtrl, g_cachedCtrlIp;
 static void SendToTvByMethod(const std::string& tvIp, int gen) {
   std::string my = LocalIp(tvIp); if (my.empty()) return;
+  
+  // Detección: si el ADB no responde o el usuario ya sabe que es Samsung/LG,
+  // forzar el método DLNA (2) en lugar de ADB (0, 1 o 3).
   std::wstring adb = FindBinTool(L"adb.exe");
   bool hasAdb = !adb.empty();
+  
+  if (hasAdb && !g_tvIsNonAndroid) {
+      // Intentar conectar una vez para ver si es Android
+      std::wstring wIp = ToW(tvIp);
+      std::string cRes = RunAdb(adb, L"connect " + wIp + L":5555", 3000);
+      if (cRes.find("connected") == std::string::npos) {
+          // Si falla, es probable que no sea Android (Samsung/LG)
+          g_tvIsNonAndroid = true;
+          CastLog("[TV] No se pudo conectar por ADB. Cambiando a modo DLNA (Samsung/LG).");
+      }
+  }
+  
   int m = optTvMethod;
+  // Si sabemos que no es Android, forzar DLNA puro
+  if (g_tvIsNonAndroid) {
+      m = 2;
+      CastLog("[TV] Forzando método DLNA para TV no-Android.");
+  }
+  std::string my = LocalIp(tvIp); if (my.empty()) return;
+  std::wstring adb = FindBinTool(L"adb.exe");
+  bool hasAdb = !adb.empty();
+  
   if (m == 3) {
     if (!hasAdb) return;
     std::wstring wIp = ToW(tvIp); g_lastIp = tvIp;

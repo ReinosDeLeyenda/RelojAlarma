@@ -44,6 +44,7 @@
 bool optStartMinimized = false;
 bool optDebugLogs = true;
 bool g_tvWasOffBeforeAlarm = false;
+bool g_tvIsNonAndroid = false;
 int optAlarmDurationMins = 5;
 bool optTurnOffTvAfterAlarm = true;
 bool optMuteSounds = true;

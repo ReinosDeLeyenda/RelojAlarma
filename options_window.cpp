@@ -391,7 +391,7 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     }
     return 0;
   }
-    case WM_DRAWITEM: {
+  case WM_DRAWITEM: {
     LPDRAWITEMSTRUCT dis = (LPDRAWITEMSTRUCT)lParam;
     if (dis->CtlID == ID_TAB_GENERAL) { PaintTabButton(dis, g_currentTab == 0); return TRUE; }
     if (dis->CtlID == ID_TAB_TV)      { PaintTabButton(dis, g_currentTab == 1); return TRUE; }
@@ -417,7 +417,6 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
   }
   case WM_CLOSE: DestroyWindow(hwnd); return 0;
   case WM_DESTROY: hOptionsWnd = NULL; hChkStartup = hChkMin = hChkTray = hLblFont = hChkTvEn = hChkTvMaps = hChkSrvMode = hEditTvName = hEditTvPin = hComboTvMethod = hEditTvMac = hListTvMacs = hEditUpdRepo = hBtnCastTest = hBtnCastStop = hLblTvState = hBtnVolUp = hBtnVolDown = hBtnChUp = hBtnChDown = hChkDebug = hChkTgEn = hChkTgMaps = hEditTgToken = hEditTgChat = NULL; g_tvTestActive = false; return 0;
-  }
   return DefWindowProcW(hwnd, msg, wParam, lParam);
 }
 void RegisterOptionsClass(HINSTANCE hInst) {

@@ -32,7 +32,7 @@ static bool g_srv = false; static std::string g_lastIp;
 static std::atomic<int> g_castGen{0};
 
 
-static void AppLog(L"CAST", const std::string& msg);
+
 
 static std::wstring FindBinTool(const wchar_t* exeName) {
   std::wstring dir = GetExeDir();

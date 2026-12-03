@@ -8,6 +8,7 @@ extern bool g_tvWasOffBeforeAlarm;
 extern bool optDebugLogs;
 #include "dlna_cast.h"
 #include "telegram_notify.h"
+#include "notify.h"
 #include <vector>
 #include <string>
 #include <map>

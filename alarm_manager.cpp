@@ -568,6 +568,26 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
             if (GetOpenFileNameW(&ofn)) pendingSoundPath = fName;
             return 0;
         }
+        if (id == ID_MGR_SNDTEST) {
+            if (isPreviewingAudio) {
+                StopAlarmSoundAsync();
+                isPreviewingAudio = false;
+                if (hMgrBtnSndTest) SetWindowTextW(hMgrBtnSndTest, L"Probar");
+            } else {
+                int sm = hMgrComboSnd ? (int)SendMessageW(hMgrComboSnd, CB_GETCURSEL, 0, 0) : 0;
+                wchar_t bMsg[512] = {};
+                if (hMgrEditMsg) GetWindowTextW(hMgrEditMsg, bMsg, 512);
+                std::wstring msg = Trim(bMsg);
+                if (msg.empty()) msg = L"Prueba de sonido de alarma";
+                StartAlarmSoundAsync(sm, pendingSoundPath, msg);
+                isPreviewingAudio = true;
+                if (hMgrBtnSndTest) SetWindowTextW(hMgrBtnSndTest, L"Detener");
+            }
+            return 0;
+        }
+        if (false) {
+            return 0;
+        }
         if (id == ID_MGR_TESTSEL) {
             int visSel = (int)SendMessageW(hListAlarms, LB_GETCURSEL, 0, 0); int sel = (visSel >= 0 && visSel < (int)visibleToRealIndex.size()) ? visibleToRealIndex.at(visSel) : -1;
             if (sel >= 0 && sel < (int)alarms.size()) {

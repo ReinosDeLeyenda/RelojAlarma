@@ -1,6 +1,7 @@
 #include "config_json.h"
 #include "alarm_manager.h"
 #include "strutil.h"
+#include "window_util.h"
 #include "paths.h"
 #include "map_viewer.h"
 #include "group_editor.h"
@@ -798,19 +799,7 @@ void RegisterAlarmManagerClass(HINSTANCE hInstance) {
 }
 
 void OpenAlarmManagerWindow(HWND parent) {
-    if (hMgrWnd && !IsWindow(hMgrWnd)) hMgrWnd = NULL;
-    if (!hMgrWnd) {
-        hMgrWnd = CreateWindowExW(WS_EX_DLGMODALFRAME, L"AlarmManagerClass", L"Administraci\u00F3n de Alarmas",
-            WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_VISIBLE,
-            CW_USEDEFAULT, CW_USEDEFAULT, 660, 575, NULL, NULL, GetModuleHandle(NULL), NULL);
-        if (hMgrWnd && IsWindow(hMgrWnd)) {
-            SetWindowPos(hMgrWnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-        }
-        ShowWindow(hMgrWnd, SW_SHOW);
-        UpdateWindow(hMgrWnd);
-    } else {
-        SetWindowPos(hMgrWnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
-        ShowWindow(hMgrWnd, SW_RESTORE);
-        SetForegroundWindow(hMgrWnd);
-    }
+    (void)parent;
+    ShowSingletonTopmostWindow(hMgrWnd, L"AlarmManagerClass", L"Administraci\u00F3n de Alarmas",
+                               CW_USEDEFAULT, CW_USEDEFAULT, 660, 575);
 }

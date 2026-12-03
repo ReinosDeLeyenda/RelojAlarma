@@ -2,6 +2,7 @@
 #include <thread>
 #include "options_window.h"
 #include "paths.h"
+#include "window_util.h"
 #include "audio_ui.h"
 #include "config_json.h"
 #include "tv_cast.h"
@@ -473,14 +474,7 @@ void RegisterOptionsClass(HINSTANCE hInst) {
 }
 void OpenOptionsWindow(HWND parent) {
   hMainParent = parent;
-  if (hOptionsWnd && IsWindow(hOptionsWnd)) {
-      SetWindowPos(hOptionsWnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
-      SetForegroundWindow(hOptionsWnd);
-      return;
-  }
   RegisterOptionsClass(GetModuleHandleW(NULL));
-  hOptionsWnd = CreateWindowExW(WS_EX_DLGMODALFRAME, L"OptionsClockClass", L"Opciones del Reloj", WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, 460, 540, NULL, NULL, GetModuleHandleW(NULL), NULL);
-  if (hOptionsWnd && IsWindow(hOptionsWnd)) {
-      SetWindowPos(hOptionsWnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-  }
+  ShowSingletonTopmostWindow(hOptionsWnd, L"OptionsClockClass", L"Opciones del Reloj",
+                             CW_USEDEFAULT, CW_USEDEFAULT, 460, 540);
 }

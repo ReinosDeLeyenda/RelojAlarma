@@ -5,6 +5,7 @@
 #include "pharmacy_finder.h"
 #include "map_viewer.h"
 #include "paths.h"
+#include "window_util.h"
 #include "alarm_manager.h"
 #include "WebView2.h"
 #include "WebView2EnvironmentOptions.h"
@@ -337,26 +338,18 @@ void ShowMapWebView(HWND parent, const std::wstring& url, int alarmIndex, bool i
         ? L"Farmacias Cercanas - Google Maps"
         : L"Ruta en Transporte P\u00FAblico - Calculando tiempo...";
 
-    if (!hMapWnd) {
-        hMapWnd = CreateWindowExW(0, L"MapViewerWebViewClass", wndTitle,
-            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
-            CW_USEDEFAULT, CW_USEDEFAULT, 1040, 740,
-            NULL, NULL, GetModuleHandle(NULL), NULL);
-        if (hMapWnd && IsWindow(hMapWnd)) {
-            SetWindowPos(hMapWnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-        }
-        ShowWindow(hMapWnd, SW_SHOW);
-        UpdateWindow(hMapWnd);
-        ResizeWebView(hMapWnd);
-        InitWebView(hMapWnd);
-    } else {
+    if (hMapWnd && IsWindow(hMapWnd)) {
         SetWindowTextW(hMapWnd, wndTitle);
-        SetWindowPos(hMapWnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
-        ShowWindow(hMapWnd, SW_RESTORE);
-        SetForegroundWindow(hMapWnd);
+        BringWindowToFront(hMapWnd, true);
         ResizeWebView(hMapWnd);
         if (webviewWindow) {
             webviewWindow->Navigate(pendingUrl.c_str());
         }
+    } else {
+        ShowSingletonTopmostWindow(hMapWnd, L"MapViewerWebViewClass", wndTitle,
+                                   CW_USEDEFAULT, CW_USEDEFAULT, 1040, 740,
+                                   WS_OVERLAPPEDWINDOW | WS_VISIBLE, 0);
+        ResizeWebView(hMapWnd);
+        InitWebView(hMapWnd);
     }
 }

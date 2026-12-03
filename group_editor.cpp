@@ -1,5 +1,6 @@
 #include "group_editor.h"
 #include "paths.h"
+#include "window_util.h"
 #include <gdiplus.h>
 #include <commdlg.h>
 #include <windowsx.h>
@@ -627,19 +628,13 @@ void OpenGroupEditorWindow(HWND parent, std::vector<MedGroup>* targetGroups, HWN
         libraryGroups.push_back({ L"Medicamento 1", {} });
     }
 
-    if (!hGeWnd) {
-        hGeWnd = CreateWindowExW(0, L"GroupEditorWndClass", L"Biblioteca Visual de Medicinas (Arrastrar y Asignar a Alarmas)",
-            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
-            CW_USEDEFAULT, CW_USEDEFAULT, 920, 620, NULL, NULL, GetModuleHandle(NULL), NULL);
-        if (hGeWnd && IsWindow(hGeWnd)) {
-            SetWindowPos(hGeWnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-        }
-        ShowWindow(hGeWnd, SW_SHOW);
-    } else {
+    if (hGeWnd && IsWindow(hGeWnd)) {
         RebuildGroupControls(hGeWnd);
-        SetWindowPos(hGeWnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
-        ShowWindow(hGeWnd, SW_RESTORE);
-        SetForegroundWindow(hGeWnd);
+        BringWindowToFront(hGeWnd, true);
         InvalidateRect(hGeWnd, NULL, FALSE);
+    } else {
+        ShowSingletonTopmostWindow(hGeWnd, L"GroupEditorWndClass", L"Biblioteca Visual de Medicinas (Arrastrar y Asignar a Alarmas)",
+                                   CW_USEDEFAULT, CW_USEDEFAULT, 920, 620,
+                                   WS_OVERLAPPEDWINDOW | WS_VISIBLE, 0);
     }
 }

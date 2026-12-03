@@ -67,6 +67,7 @@ HWND hMainWnd = NULL;
 #define ID_TRAY_ICON    1001
 #define ID_TRAY_OPEN    1002
 #define ID_TRAY_EXIT    1003
+#define ID_TRAY_OPTIONS 1004
 
 NOTIFYICONDATAW nid = {};
 bool trayAdded = false;
@@ -335,6 +336,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             GetCursorPos(&pt);
             HMENU hMenu = CreatePopupMenu();
             AppendMenuW(hMenu, MF_STRING, ID_TRAY_OPEN, L"Abrir Reloj");
+            AppendMenuW(hMenu, MF_STRING, ID_TRAY_OPTIONS, L"Opciones...");
             AppendMenuW(hMenu, MF_SEPARATOR, 0, NULL);
             AppendMenuW(hMenu, MF_STRING, ID_TRAY_EXIT, L"Salir del programa");
             if (!optServerMode) SetForegroundWindow(hwnd);
@@ -342,6 +344,9 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             DestroyMenu(hMenu);
             if (cmd == ID_TRAY_OPEN) {
                 BringAlarmToFrontMaximized(hwnd);
+            } else if (cmd == ID_TRAY_OPTIONS) {
+                RestoreFromTray(hwnd);
+                OpenOptionsWindow(hwnd);
             } else if (cmd == ID_TRAY_EXIT) {
                 RemoveTrayIcon();
                 DestroyWindow(hwnd);

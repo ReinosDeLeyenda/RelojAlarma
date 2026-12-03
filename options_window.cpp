@@ -218,12 +218,12 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     hBtnChUp   = mk(g_tvCtrls, L"BUTTON", L"+",     0, 340, 308, 80, 24, ID_OPT_TVCHUP);
 
     mk(g_tvCtrls, L"BUTTON", L"Quitar MAC", 0, 20, 340, 180, 28, ID_OPT_TVDEL);
-    mk(g_tvCtrls, L"BUTTON", L"Encender TV (WOL)", 0, 20, 412, 180, 28, ID_OPT_TVTEST);
-    
+    mk(g_tvCtrls, L"BUTTON", L"Buscar SmartTVs", 0, 210, 340, 210, 28, ID_OPT_TVSCAN);
+
     hBtnCastTest = mk(g_tvCtrls, L"BUTTON", L"Probar Enviar a TV", BS_OWNERDRAW, 20, 376, 180, 28, ID_OPT_TVCASTTEST);
     hBtnCastStop = mk(g_tvCtrls, L"BUTTON", L"Detener Prueba TV", BS_OWNERDRAW, 210, 376, 210, 28, ID_OPT_TVCASTSTOP);
-    
-    mk(g_tvCtrls, L"BUTTON", L"Buscar SmartTVs", 0, 210, 412, 210, 28, ID_OPT_TVSCAN);
+
+    mk(g_tvCtrls, L"BUTTON", L"Encender TV (WOL)", 0, 20, 412, 180, 28, ID_OPT_TVTEST);
     mk(g_tvCtrls, L"BUTTON", L"Apagar TV (ADB)", 0, 210, 412, 210, 28, ID_OPT_TVOFF);
 
     // ==================== PESTAÑA TELEGRAM ====================

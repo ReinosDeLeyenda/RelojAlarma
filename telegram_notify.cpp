@@ -1,3 +1,4 @@
+
 #include "telegram_notify.h"
 #include <winhttp.h>
 #include <sstream>
@@ -256,6 +257,129 @@ bool TelegramTestConnection() {
     body << "&parse_mode=HTML";
     return SendRaw("/sendMessage", body.str());
 }
+// ==================== Envio de fotos (multipart/form-data) ====================
+static std::wstring ResolvePhotoPath(const std::wstring& p) {
+    if (p.empty()) return L"";
+    // Si ya es absoluta (tiene ':' o empieza por '\\'), devolverla tal cual
+    if (p.find(L':') != std::wstring::npos) return p;
+    if (p.size() >= 2 && p[0] == L'\\' && p[1] == L'\\') return p;
+    wchar_t ep[MAX_PATH] = L""; GetModuleFileNameW(0, ep, MAX_PATH);
+    std::wstring dir(ep); size_t k = dir.find_last_of(L"\\/");
+    dir = (k != std::wstring::npos) ? dir.substr(0, k + 1) : L"";
+    return dir + p;
+}
+
+bool TelegramSendPhoto(const std::wstring& photoPath, const std::wstring& caption) {
+    if (!optTelegramEnabled || optTelegramBotToken.empty() || optTelegramChatId.empty()) return false;
+    std::wstring absPath = ResolvePhotoPath(photoPath);
+    HANDLE hf = CreateFileW(absPath.c_str(), GENERIC_READ, FILE_SHARE_READ, NULL,
+                            OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (hf == INVALID_HANDLE_VALUE) {
+        TgLog("FOTO no encontrada: " + W2U8(absPath));
+        return false;
+    }
+    LARGE_INTEGER sz; GetFileSizeEx(hf, &sz);
+    if (sz.QuadPart <= 0 || sz.QuadPart > 10 * 1024 * 1024) {
+        CloseHandle(hf);
+        TgLog("FOTO invalida (tamano): " + W2U8(absPath));
+        return false;
+    }
+    std::vector<char> fileData((size_t)sz.QuadPart);
+    DWORD read = 0;
+    if (!ReadFile(hf, fileData.data(), (DWORD)fileData.size(), &read, NULL) || read != fileData.size()) {
+        CloseHandle(hf);
+        TgLog("FOTO error lectura: " + W2U8(absPath));
+        return false;
+    }
+    CloseHandle(hf);
+
+    // Construir multipart/form-data
+    std::string boundary = "----RelojAlarmaBoundary" + std::to_string(GetTickCount64());
+    std::string body;
+    // chat_id
+    body += "--" + boundary + "\r\n";
+    body += "Content-Disposition: form-data; name=\"chat_id\"\r\n\r\n";
+    body += W2U8(optTelegramChatId) + "\r\n";
+    // caption
+    if (!caption.empty()) {
+        body += "--" + boundary + "\r\n";
+        body += "Content-Disposition: form-data; name=\"caption\"\r\n\r\n";
+        body += W2U8(caption) + "\r\n";
+    }
+    // parse_mode
+    body += "--" + boundary + "\r\n";
+    body += "Content-Disposition: form-data; name=\"parse_mode\"\r\n\r\n";
+    body += "HTML\r\n";
+    // photo
+    body += "--" + boundary + "\r\n";
+    body += "Content-Disposition: form-data; name=\"photo\"; filename=\"foto.jpg\"\r\n";
+    body += "Content-Type: image/jpeg\r\n\r\n";
+    body.append(fileData.data(), fileData.size());
+    body += "\r\n--" + boundary + "--\r\n";
+
+    std::wstring fullPath = L"/bot" + optTelegramBotToken + L"/sendPhoto";
+    TgLog("POST sendPhoto (" + std::to_string((int)fileData.size()) + " bytes) caption=" + W2U8(caption));
+    HINTERNET hS = WinHttpOpen(L"RelojAlarma/1.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+                               WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    if (!hS) return false;
+    WinHttpSetTimeouts(hS, 5000, 5000, 15000, 15000);
+    HINTERNET hC = WinHttpConnect(hS, L"api.telegram.org", INTERNET_DEFAULT_HTTPS_PORT, 0);
+    bool ok = false;
+    if (hC) {
+        HINTERNET hR = WinHttpOpenRequest(hC, L"POST", fullPath.c_str(), nullptr,
+                                          WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
+                                          WINHTTP_FLAG_SECURE);
+        if (hR) {
+            std::wstring hdr = L"Content-Type: multipart/form-data; boundary=" + U82W(boundary) + L"\r\n";
+            if (WinHttpSendRequest(hR, hdr.c_str(), (DWORD)-1,
+                                   (LPVOID)body.data(), (DWORD)body.size(), (DWORD)body.size(), 0) &&
+                WinHttpReceiveResponse(hR, nullptr)) {
+                std::string resp;
+                DWORD avail = 0;
+                while (WinHttpQueryDataAvailable(hR, &avail) && avail > 0) {
+                    std::vector<char> buf(avail + 1, 0); DWORD rd = 0;
+                    if (WinHttpReadData(hR, buf.data(), avail, &rd) && rd > 0) resp.append(buf.data(), rd);
+                }
+                ok = TelegramResponseOk(resp);
+                if (!ok) TgLog("FALLO sendPhoto resp: " + resp);
+            }
+            WinHttpCloseHandle(hR);
+        }
+        WinHttpCloseHandle(hC);
+    }
+    WinHttpCloseHandle(hS);
+    return ok;
+}
+
+bool TelegramNotifyAlarmWithMeds(const std::wstring& alarmText,
+                                 const std::vector<std::pair<std::wstring, std::vector<std::wstring>>>& groups)
+{
+    if (!optTelegramEnabled) return false;
+    // Mensaje 1: texto principal
+    std::wstring mainMsg = L"\xF0\x9F\x9A\xA8 <b>TOMA TU MEDICACI\xD3N</b> \xF0\x9F\x9A\xA8\n";
+    if (!alarmText.empty()) mainMsg += L"<i>" + alarmText + L"</i>\n";
+    mainMsg += L"\x23F0 ";
+    SYSTEMTIME st; GetLocalTime(&st);
+    wchar_t tbuf[64];
+    swprintf_s(tbuf, L"%04d-%02d-%02d %02d:%02d", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute);
+    mainMsg += tbuf;
+    TelegramSendMessage(mainMsg);
+
+    // Mensajes 2..N: uno por grupo con nombre + fotos
+    for (const auto& g : groups) {
+        std::wstring name = g.first.empty() ? L"Medicamento" : g.first;
+        std::wstring caption = L"\xF0\x9F\x92\x8A <b>" + name + L"</b>";
+        if (g.second.empty()) {
+            TelegramSendMessage(caption);
+        } else {
+            for (const auto& photo : g.second) {
+                TelegramSendPhoto(photo, caption);
+            }
+        }
+    }
+    return true;
+}
+
 void TelegramNotifyAlarm(const std::wstring& alarmLabel,
                          const std::wstring& extraText,
                          const std::wstring& mapUrl)

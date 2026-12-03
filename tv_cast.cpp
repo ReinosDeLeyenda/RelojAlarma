@@ -1,4 +1,4 @@
-﻿#define WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
 #define _WINSOCK_DEPRECATED_NO_WARNINGS
 #include <winsock2.h>
 #include <ws2tcpip.h>
@@ -73,9 +73,9 @@ void SendWakeOnLanAll() {
 }
 void TriggerTvAlarmCast(int idx, const std::wstring& txt) { 
     if (!optTvEnabled && !optServerMode) return; 
-    std::thread([txt]() { TelegramNotifyAlarm(txt, L"Alarma disparada en el reloj"); }).detach();
+    // Notificaciones externas (Telegram, etc.) delegadas a notify.cpp
+    NotifyAlarm(idx, txt);
     WolLog("Alarma disparada -> Iniciando WOL (" + std::to_string(optTvMacs.size()) + " MACs) y DLNA Cast");
-    // Recordar si la TV estaba apagada ANTES de encenderla
     g_tvWasOffBeforeAlarm = !TvIsOnByAdb(optTvName);
     WolLog(std::string("[TV] Estado previo: ") + (g_tvWasOffBeforeAlarm ? "APAGADA (se apagara tras 5 min)" : "ENCENDIDA"));
     SendWakeOnLanAll(); 

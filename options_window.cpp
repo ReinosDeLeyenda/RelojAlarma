@@ -104,7 +104,7 @@ static void PaintTabButton(LPDRAWITEMSTRUCT dis, bool active) {
   HDC hdc = dis->hDC;
   RECT r = dis->rcItem;
   
-  // Rellenar con el color de fondo de la ventana para borrar el relieve del botón
+  // Rellenar con el color de fondo de la ventana para borrar el relieve del botÃ³n
   FillRect(hdc, &r, (HBRUSH)(COLOR_BTNFACE + 1));
 
   // Dibujar texto
@@ -117,7 +117,7 @@ static void PaintTabButton(LPDRAWITEMSTRUCT dis, bool active) {
   DrawTextW(hdc, txt, -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
   SelectObject(hdc, of); DeleteObject(hf);
 
-  // Línea inferior azul si está activo
+  // LÃ­nea inferior azul si estÃ¡ activo
   if (active) {
     HPEN pn = CreatePen(PS_SOLID, 3, RGB(0, 102, 204));
     HGDIOBJ op = SelectObject(hdc, pn);
@@ -148,7 +148,7 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
       return c;
     };
 
-    // ==================== BARRA DE PESTAÑAS ====================
+    // ==================== BARRA DE PESTAÃ‘AS ====================
     hBtnTabGeneral = CreateWindowW(L"STATIC", L"General", WS_CHILD | WS_VISIBLE | SS_NOTIFY | SS_CENTER | SS_CENTERIMAGE, 20, 12, 130, 34, hwnd, (HMENU)ID_TAB_GENERAL, 0, 0);
     SendMessageW(hBtnTabGeneral, WM_SETFONT, (WPARAM)hf, TRUE);
     hBtnTabTv = CreateWindowW(L"STATIC", L"Televisiones", WS_CHILD | WS_VISIBLE | SS_NOTIFY | SS_CENTER | SS_CENTERIMAGE, 155, 12, 130, 34, hwnd, (HMENU)ID_TAB_TV, 0, 0);
@@ -156,7 +156,7 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     hBtnTabTg = CreateWindowW(L"STATIC", L"Telegram", WS_CHILD | WS_VISIBLE | SS_NOTIFY | SS_CENTER | SS_CENTERIMAGE, 290, 12, 130, 34, hwnd, (HMENU)ID_TAB_TG, 0, 0);
     SendMessageW(hBtnTabTg, WM_SETFONT, (WPARAM)hf, TRUE);
 
-    // ==================== PESTAÑA GENERAL ====================
+    // ==================== PESTAÃ‘A GENERAL ====================
     hChkStartup = mk(g_generalCtrls, L"BUTTON", L"Iniciar autom\u00E1ticamente con Windows", BS_AUTOCHECKBOX, 20, 60, 400, 22, ID_OPT_STARTUP);
     SendMessageW(hChkStartup, BM_SETCHECK, IsAutoStartEnabled() ? BST_CHECKED : BST_UNCHECKED, 0);
     hChkMin = mk(g_generalCtrls, L"BUTTON", L"Iniciar minimizado en la bandeja (Tray)", BS_AUTOCHECKBOX, 20, 88, 400, 22, ID_OPT_MINIMIZED);
@@ -177,7 +177,7 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     mk(g_generalCtrls, L"STATIC", (L"GitHub: " + optGithubRepo).c_str(), 0, 20, 342, 400, 22, 0);
     mk(g_generalCtrls, L"BUTTON", L"\u21BB Buscar actualizaciones", 0, 20, 372, 400, 28, ID_OPT_UPDCHECK);
 
-    // ==================== PESTAÑA TELEVISIONES ====================
+    // ==================== PESTAÃ‘A TELEVISIONES ====================
     hChkTvEn = mk(g_tvCtrls, L"BUTTON", L"Encender TVs (Wake-on-LAN)", BS_AUTOCHECKBOX, 20, 60, 400, 22, ID_OPT_TVEN);
     SendMessageW(hChkTvEn, BM_SETCHECK, optTvEnabled ? BST_CHECKED : BST_UNCHECKED, 0);
     hChkTvMaps = mk(g_tvCtrls, L"BUTTON", L"Enviar mapas (Rutas/Farmacias)", BS_AUTOCHECKBOX, 20, 88, 400, 22, ID_OPT_TVMAPS);
@@ -226,7 +226,7 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     mk(g_tvCtrls, L"BUTTON", L"Encender TV (WOL)", 0, 20, 412, 180, 28, ID_OPT_TVTEST);
     mk(g_tvCtrls, L"BUTTON", L"Apagar TV (ADB)", 0, 210, 412, 210, 28, ID_OPT_TVOFF);
 
-    // ==================== PESTAÑA TELEGRAM ====================
+    // ==================== PESTAÃ‘A TELEGRAM ====================
     hChkTgEn = mk(g_tgCtrls, L"BUTTON", L"Enviar avisos por Telegram", BS_AUTOCHECKBOX, 20, 60, 400, 22, ID_OPT_TG_EN);
     SendMessageW(hChkTgEn, BM_SETCHECK, optTelegramEnabled ? BST_CHECKED : BST_UNCHECKED, 0);
 
@@ -472,7 +472,15 @@ void RegisterOptionsClass(HINSTANCE hInst) {
   RegisterClassW(&wc);
 }
 void OpenOptionsWindow(HWND parent) {
-  hMainParent = parent; if (hOptionsWnd && IsWindow(hOptionsWnd)) { SetForegroundWindow(hOptionsWnd); return; }
+  hMainParent = parent;
+  if (hOptionsWnd && IsWindow(hOptionsWnd)) {
+      SetWindowPos(hOptionsWnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+      SetForegroundWindow(hOptionsWnd);
+      return;
+  }
   RegisterOptionsClass(GetModuleHandleW(NULL));
-  hOptionsWnd = CreateWindowExW(WS_EX_DLGMODALFRAME, L"OptionsClockClass", L"Opciones del Reloj", WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, 460, 540, parent, NULL, GetModuleHandleW(NULL), NULL);
+  hOptionsWnd = CreateWindowExW(WS_EX_DLGMODALFRAME, L"OptionsClockClass", L"Opciones del Reloj", WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, 460, 540, NULL, NULL, GetModuleHandleW(NULL), NULL);
+  if (hOptionsWnd && IsWindow(hOptionsWnd)) {
+      SetWindowPos(hOptionsWnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+  }
 }

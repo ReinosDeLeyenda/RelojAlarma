@@ -1,4 +1,4 @@
-﻿#include "version.h"
+#include "version.h"
 #pragma comment(lib, "version.lib")
 #include "updater.h"
 extern bool optDebugLogs;
@@ -321,9 +321,17 @@ void CheckGitHubUpdatesAsync(HWND parentWnd, bool silentIfUpToDate) {
               << "del \"%~f0\"\r\n";
           }
           ShellExecuteW(0, L"open", batPath.c_str(), 0, 0, SW_HIDE);
-          // Cerrar la app de forma fiable: DestroyWindow salta WM_CLOSE (tray) y dispara WM_DESTROY -> ExitProcess
-          if (IsWindow(parentWnd)) DestroyWindow(parentWnd);
-          else ExitProcess(0);
+          // Cerrar TODAS las ventanas del proceso y luego matar el proceso.
+          // DestroyWindow desde otro hilo no es fiable, y ExitProcess puede no
+          // liberar el .exe si quedan ventanas abiertas (Opciones, etc.).
+          EnumWindows([](HWND hwnd, LPARAM) -> BOOL {
+              DWORD pid = 0;
+              GetWindowThreadProcessId(hwnd, &pid);
+              if (pid == GetCurrentProcessId()) PostMessageW(hwnd, WM_CLOSE, 0, 0);
+              return TRUE;
+          }, 0);
+          Sleep(300);
+          TerminateProcess(GetCurrentProcess(), 0);
           return;
         }
       }

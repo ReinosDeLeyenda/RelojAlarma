@@ -1,4 +1,4 @@
-﻿#include "updater.h"
+#include "updater.h"
 #include <thread>
 #include "options_window.h"
 #include "audio_ui.h"
@@ -325,11 +325,17 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
       optTelegramBotToken = tk.data(); optTelegramChatId = ch.data();
       optTelegramEnabled  = true;
       bool ok = TelegramTestConnection();
+      std::wstring tgErr = TelegramGetLastError();
       optTelegramBotToken = prevTok; optTelegramChatId = prevCh; optTelegramEnabled = prevEn;
-      MessageBoxW(hwnd,
-        ok ? L"\u2705 Mensaje de prueba enviado. Revisa tu Telegram."
-           : L"\u274C No se pudo enviar. Revisa token, chat_id y conexi\u00F3n.",
-        L"Probar Telegram", MB_OK | (ok ? MB_ICONINFORMATION : MB_ICONERROR));
+      if (ok) {
+          MessageBoxW(hwnd, L"\u2705 Mensaje de prueba enviado. Revisa tu Telegram.",
+              L"Probar Telegram", MB_OK | MB_ICONINFORMATION);
+      } else {
+          std::wstring msg = L"\u274C No se pudo enviar el mensaje de prueba.\n\n";
+          if (!tgErr.empty()) msg += tgErr;
+          else msg += L"Revisa token, chat_id y conexi\u00F3n.";
+          MessageBoxW(hwnd, msg.c_str(), L"Probar Telegram", MB_OK | MB_ICONERROR);
+      }
     } else if (id == ID_OPT_EXPORT) {
       std::vector<wchar_t> fn(MAX_PATH, 0); wcscpy_s(fn.data(), MAX_PATH, L"configuracion_backup.json");
       OPENFILENAMEW ofn = { sizeof(ofn) }; ofn.hwndOwner = hwnd; ofn.lpstrFilter = L"JSON (*.json)\0*.json\0"; ofn.lpstrFile = fn.data(); ofn.nMaxFile = MAX_PATH; ofn.Flags = OFN_OVERWRITEPROMPT; ofn.lpstrDefExt = L"json";

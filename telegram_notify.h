@@ -15,4 +15,5 @@ bool TelegramSendMessageWithButtons(const std::wstring& text,
 void TelegramNotifyAlarm(const std::wstring& alarmLabel,
                          const std::wstring& extraText = L"",
                          const std::wstring& mapUrl    = L"");
+std::wstring TelegramGetLastError();
 bool TelegramTestConnection();

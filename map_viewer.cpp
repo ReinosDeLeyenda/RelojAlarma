@@ -1,4 +1,4 @@
-﻿#include <shlwapi.h>
+#include <shlwapi.h>
 #pragma comment(lib, "shlwapi.lib")
 #include "tv_cast.h"
 #include <gdiplus.h>
@@ -343,12 +343,16 @@ void ShowMapWebView(HWND parent, const std::wstring& url, int alarmIndex, bool i
             WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT, CW_USEDEFAULT, 1040, 740,
             NULL, NULL, GetModuleHandle(NULL), NULL);
+        if (hMapWnd && IsWindow(hMapWnd)) {
+            SetWindowPos(hMapWnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        }
         ShowWindow(hMapWnd, SW_SHOW);
         UpdateWindow(hMapWnd);
         ResizeWebView(hMapWnd);
         InitWebView(hMapWnd);
     } else {
         SetWindowTextW(hMapWnd, wndTitle);
+        SetWindowPos(hMapWnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
         ShowWindow(hMapWnd, SW_RESTORE);
         SetForegroundWindow(hMapWnd);
         ResizeWebView(hMapWnd);

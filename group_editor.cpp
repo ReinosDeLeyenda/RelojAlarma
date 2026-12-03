@@ -1,4 +1,4 @@
-﻿#include "group_editor.h"
+#include "group_editor.h"
 #include <gdiplus.h>
 #include <commdlg.h>
 #include <windowsx.h>
@@ -642,9 +642,13 @@ void OpenGroupEditorWindow(HWND parent, std::vector<MedGroup>* targetGroups, HWN
         hGeWnd = CreateWindowExW(0, L"GroupEditorWndClass", L"Biblioteca Visual de Medicinas (Arrastrar y Asignar a Alarmas)",
             WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT, CW_USEDEFAULT, 920, 620, NULL, NULL, GetModuleHandle(NULL), NULL);
+        if (hGeWnd && IsWindow(hGeWnd)) {
+            SetWindowPos(hGeWnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        }
         ShowWindow(hGeWnd, SW_SHOW);
     } else {
         RebuildGroupControls(hGeWnd);
+        SetWindowPos(hGeWnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
         ShowWindow(hGeWnd, SW_RESTORE);
         SetForegroundWindow(hGeWnd);
         InvalidateRect(hGeWnd, NULL, FALSE);

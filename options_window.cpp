@@ -149,11 +149,11 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     };
 
     // ==================== BARRA DE PESTAÑAS ====================
-    hBtnTabGeneral = CreateWindowW(L"BUTTON", L"General", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW, 20, 12, 130, 34, hwnd, (HMENU)ID_TAB_GENERAL, 0, 0);
+    hBtnTabGeneral = CreateWindowW(L"STATIC", L"General", WS_CHILD | WS_VISIBLE | SS_NOTIFY | SS_CENTER | SS_CENTERIMAGE, 20, 12, 130, 34, hwnd, (HMENU)ID_TAB_GENERAL, 0, 0);
     SendMessageW(hBtnTabGeneral, WM_SETFONT, (WPARAM)hf, TRUE);
-    hBtnTabTv = CreateWindowW(L"BUTTON", L"Televisiones", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW, 155, 12, 130, 34, hwnd, (HMENU)ID_TAB_TV, 0, 0);
+    hBtnTabTv = CreateWindowW(L"STATIC", L"Televisiones", WS_CHILD | WS_VISIBLE | SS_NOTIFY | SS_CENTER | SS_CENTERIMAGE, 155, 12, 130, 34, hwnd, (HMENU)ID_TAB_TV, 0, 0);
     SendMessageW(hBtnTabTv, WM_SETFONT, (WPARAM)hf, TRUE);
-    hBtnTabTg = CreateWindowW(L"BUTTON", L"Telegram", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW, 290, 12, 130, 34, hwnd, (HMENU)ID_TAB_TG, 0, 0);
+    hBtnTabTg = CreateWindowW(L"STATIC", L"Telegram", WS_CHILD | WS_VISIBLE | SS_NOTIFY | SS_CENTER | SS_CENTERIMAGE, 290, 12, 130, 34, hwnd, (HMENU)ID_TAB_TG, 0, 0);
     SendMessageW(hBtnTabTg, WM_SETFONT, (WPARAM)hf, TRUE);
 
     // ==================== PESTAÑA GENERAL ====================
@@ -255,9 +255,26 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     SwitchOptionsTab(0);
     return 0;
   }
+    case WM_CTLCOLORSTATIC: {
+    HDC hdc = (HDC)wParam;
+    HWND hCtrl = (HWND)lParam;
+    if (hCtrl == hBtnTabGeneral || hCtrl == hBtnTabTv || hCtrl == hBtnTabTg) {
+      bool active = (hCtrl == hBtnTabGeneral && g_currentTab == 0) ||
+                    (hCtrl == hBtnTabTv && g_currentTab == 1) ||
+                    (hCtrl == hBtnTabTg && g_currentTab == 2);
+      SetTextColor(hdc, active ? RGB(0, 102, 204) : RGB(90, 90, 90));
+      SetBkMode(hdc, TRANSPARENT);
+      return (LRESULT)GetSysColorBrush(COLOR_BTNFACE);
+    }
+    break;
+  }
   case WM_COMMAND: {
     int id = LOWORD(wParam);
     int code = HIWORD(wParam);
+
+    if (id == ID_TAB_GENERAL && code == STN_CLICKED) { SwitchOptionsTab(0); return 0; }
+    if (id == ID_TAB_TV      && code == STN_CLICKED) { SwitchOptionsTab(1); return 0; }
+    if (id == ID_TAB_TG      && code == STN_CLICKED) { SwitchOptionsTab(2); return 0; }
     if (id == ID_OPT_FONT) {
       LOGFONTW lf = {}; wcscpy_s(lf.lfFaceName, currentFontName.c_str());
       CHOOSEFONTW cf = { sizeof(cf) }; cf.hwndOwner = hwnd; cf.lpLogFont = &lf; cf.Flags = CF_SCREENFONTS | CF_INITTOLOGFONTSTRUCT;
@@ -403,9 +420,6 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
   }
   case WM_DRAWITEM: {
     LPDRAWITEMSTRUCT dis = (LPDRAWITEMSTRUCT)lParam;
-    if (dis->CtlID == ID_TAB_GENERAL) { PaintTabButton(dis, g_currentTab == 0); return TRUE; }
-    if (dis->CtlID == ID_TAB_TV)      { PaintTabButton(dis, g_currentTab == 1); return TRUE; }
-    if (dis->CtlID == ID_TAB_TG)      { PaintTabButton(dis, g_currentTab == 2); return TRUE; }
     if (dis->CtlID == ID_OPT_TVCASTTEST || dis->CtlID == ID_OPT_TVCASTSTOP) {
       COLORREF bg = RGB(58, 66, 78);
       if (dis->CtlID == ID_OPT_TVCASTTEST) bg = g_tvTestActive ? RGB(34, 165, 72) : RGB(58, 66, 78);

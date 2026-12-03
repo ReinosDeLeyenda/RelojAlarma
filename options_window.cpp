@@ -1,6 +1,7 @@
 #include "updater.h"
 #include <thread>
 #include "options_window.h"
+#include "paths.h"
 #include "audio_ui.h"
 #include "config_json.h"
 #include "tv_cast.h"

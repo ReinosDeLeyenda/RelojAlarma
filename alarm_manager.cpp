@@ -1,5 +1,6 @@
 ﻿#include "config_json.h"
 #include "alarm_manager.h"
+#include "audio_ui.h"
 #include "strutil.h"
 #include "window_util.h"
 #include "paths.h"
@@ -39,6 +40,8 @@ static std::vector<int> visibleToRealIndex;
 static std::vector<int> deletedAlarmHistory;
 static HWND hMgrComboSnd = NULL;
 static HWND hMgrBtnSndFile = NULL;
+static HWND hMgrBtnSndTest = NULL;
+static bool isPreviewingAudio = false;
 
 std::vector<std::wstring> savedDestinations;
 static std::vector<MedGroup> pendingGroups;
@@ -66,6 +69,7 @@ static bool mapPaneVisible = false;
 #define ID_MGR_CANCELED 220
 #define ID_MGR_SNDMODE  221
 #define ID_MGR_SNDFILE  222
+#define ID_MGR_SNDTEST  227
 #define ID_MGR_UNDO     226
 #define ID_MGR_DAY      223
 #define ID_MGR_MONTH    224
@@ -775,6 +779,7 @@ static LRESULT CALLBACK ManagerProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
         return 0;
 
     case WM_DESTROY:
+        if (isPreviewingAudio) { StopAlarmSoundAsync(); isPreviewingAudio = false; }
         mapPaneVisible = false;
         hMgrWnd = NULL;
         return 0;

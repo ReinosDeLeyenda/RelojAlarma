@@ -1,4 +1,4 @@
-#include "updater.h"
+﻿#include "updater.h"
 #include "version.h"
 #include "tv_cast.h"
 #include "dlna_cast.h"
@@ -143,7 +143,7 @@ void TriggerTestAlarm(int alarmIndex) {
         BringAlarmToFrontMaximized(hMainWnd);
         ShowWindow(hBtnStopBig, SW_SHOW);
         if (alarms[ alarmIndex ].type == 1) ShowEmbeddedCitaMapOnMain(hMainWnd, alarmIndex);
-        if (alarms[ alarmIndex ].soundMode == 2 && !alarms[ alarmIndex ].soundPath.empty()) StartCustomAudioFile(alarms[ alarmIndex ].soundPath);
+        StartAlarmSoundAsync(alarms[ alarmIndex ].soundMode, alarms[ alarmIndex ].soundPath, alarms[ alarmIndex ].message);
     }
     InvalidateRect(hMainWnd, NULL, FALSE);
 }
@@ -335,7 +335,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                     }
                     activeRingingIndex = -1;
                     ringTicks = 0;
-                    StopCustomAudio(); StopTvAlarmCast();
+                    StopAlarmSoundAsync(); StopTvAlarmCast();
                     ShowWindow(hBtnStopBig, SW_HIDE);
                     ClearAlarmTopMost(hwnd);
                     HideEmbeddedRouteMap();
@@ -379,7 +379,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             }
             activeRingingIndex = -1;
             ringTicks = 0;
-            StopCustomAudio(); StopTvAlarmCast();
+            StopAlarmSoundAsync(); StopTvAlarmCast();
             ShowWindow(hBtnStopBig, SW_HIDE);
             ClearAlarmTopMost(hwnd);
             HideEmbeddedRouteMap();
@@ -466,7 +466,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                             BringAlarmToFrontMaximized(hwnd);
                             ShowWindow(hBtnStopBig, SW_SHOW);
                             if (alarms[ i ].type == 1) {  ShowEmbeddedCitaMapOnMain(hwnd, (int)i); }
-                            if (alarms[ i ].soundMode == 2 && !alarms[ i ].soundPath.empty()) StartCustomAudioFile(alarms[ i ].soundPath);
+                            StartAlarmSoundAsync(alarms[ i ].soundMode, alarms[ i ].soundPath, alarms[ i ].message);
                         }
                         break;
                     }
@@ -481,7 +481,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             }
             activeRingingIndex = -1;
             ringTicks = 0;
-            StopCustomAudio(); StopTvAlarmCast();
+            StopAlarmSoundAsync(); StopTvAlarmCast();
             ShowWindow(hBtnStopBig, SW_HIDE);
             ClearAlarmTopMost(hwnd);
             HideEmbeddedRouteMap();
@@ -510,7 +510,10 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
 
         bool isRinging = (activeRingingIndex >= 0 && activeRingingIndex < (int)alarms.size());
 
-        HBRUSH bgBrush = CreateSolidBrush(isRinging ? RGB(150, 15, 15) : RGB(18, 18, 22));
+        bool isSeniorMode = isRinging && (alarms[ activeRingingIndex ].soundMode == 3);
+        bool flashAlt = isSeniorMode && ((ringTicks % 2) == 1);
+        COLORREF bgColor = !isRinging ? RGB(18, 18, 22) : (flashAlt ? RGB(235, 185, 0) : RGB(170, 15, 15));
+        HBRUSH bgBrush = CreateSolidBrush(bgColor);
         FillRect(memDC, &clientRect, bgBrush);
         DeleteObject(bgBrush);
 
@@ -727,7 +730,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
 
     case WM_DESTROY:
         RemoveTrayIcon();
-        StopCustomAudio(); StopTvAlarmCast();
+        StopAlarmSoundAsync(); StopTvAlarmCast();
         KillTimer(hwnd, 1);
         PostQuitMessage(0);
         ExitProcess(0); // Forzar cierre total (hilos detach)

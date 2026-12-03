@@ -315,13 +315,15 @@ void CheckGitHubUpdatesAsync(HWND parentWnd, bool silentIfUpToDate) {
               << "    goto retry\r\n"
               << ")\r\n"
               << "move /y \"" << ToU8Upd(newExe) << "\" \"" << ToU8Upd(curExe) << "\" > nul\r\n"
-              << "explorer.exe \"" << ToU8Upd(curExe) << "\"\r\n"
+              << "start \"\" \"" << ToU8Upd(curExe) << "\"\r\n"
               << "timeout /t 3 /nobreak > nul\r\n"
               << "del /f /q \"" << ToU8Upd(oldExe) << "\" > nul 2>&1\r\n"
               << "del \"%~f0\"\r\n";
           }
           ShellExecuteW(0, L"open", batPath.c_str(), 0, 0, SW_HIDE);
-          PostQuitMessage(0);
+          // Cerrar la app de forma fiable: DestroyWindow salta WM_CLOSE (tray) y dispara WM_DESTROY -> ExitProcess
+          if (IsWindow(parentWnd)) DestroyWindow(parentWnd);
+          else ExitProcess(0);
           return;
         }
       }

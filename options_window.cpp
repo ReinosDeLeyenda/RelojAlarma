@@ -16,6 +16,9 @@
 #define ID_OPT_EXPORT    805
 #define ID_OPT_IMPORT    806
 #define ID_OPT_SAVE      807
+#define ID_TAB_GENERAL     900
+#define ID_TAB_TV          901
+#define ID_TAB_TG          902
 #define ID_OPT_TVEN      808
 #define ID_OPT_TVNAME    809
 #define ID_OPT_TVMAC     810
@@ -58,6 +61,10 @@ int optDebugLevel = 0;
 int optHttpPort = 18923;
 static HWND hChkDebug = NULL;
 bool optMinimizeToTray = true;
+static HWND hBtnTabGeneral = NULL, hBtnTabTv = NULL, hBtnTabTg = NULL;
+static int  g_currentTab = 0;
+static std::vector<HWND> g_generalCtrls, g_tvCtrls, g_tgCtrls;
+static std::vector<HWND> g_alwaysVisible;
 static HWND hOptionsWnd = NULL, hMainParent = NULL;
 static HWND hChkStartup = NULL, hChkMin = NULL, hChkTray = NULL, hLblFont = NULL;
 static HWND hChkTvEn = NULL, hChkTvMaps = NULL, hChkSrvMode = NULL;
@@ -92,6 +99,41 @@ static void RefreshTvMacList() {
   SendMessageW(hListTvMacs, LB_RESETCONTENT, 0, 0);
   for (const auto& m : optTvMacs) SendMessageW(hListTvMacs, LB_ADDSTRING, 0, (LPARAM)m.c_str());
 }
+
+static void PaintTabButton(LPDRAWITEMSTRUCT dis, bool active) {
+  RECT r = dis->rcItem;
+  HDC hdc = dis->hDC;
+  COLORREF bg = active ? RGB(255,255,255) : RGB(235,235,235);
+  COLORREF fg = active ? RGB(0,102,204)   : RGB(80,80,80);
+  HBRUSH br = CreateSolidBrush(bg);
+  HPEN   pn = CreatePen(PS_SOLID, 1, active ? RGB(0,102,204) : RGB(210,210,210));
+  HGDIOBJ ob = SelectObject(hdc, br);
+  HGDIOBJ op = SelectObject(hdc, pn);
+  RoundRect(hdc, r.left, r.top, r.right, r.bottom, 10, 10);
+  SelectObject(hdc, ob); SelectObject(hdc, op);
+  DeleteObject(br); DeleteObject(pn);
+  wchar_t txt[64] = L"";
+  GetWindowTextW(dis->hwndItem, txt, 63);
+  SetBkMode(hdc, TRANSPARENT);
+  SetTextColor(hdc, fg);
+  HFONT hf = CreateFontW(15, 0, 0, 0, active ? FW_BOLD : FW_NORMAL, 0, 0, 0,
+                        DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
+  HGDIOBJ of = SelectObject(hdc, hf);
+  DrawTextW(hdc, txt, -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+  SelectObject(hdc, of);
+  DeleteObject(hf);
+}
+
+static void SwitchOptionsTab(int tab) {
+  g_currentTab = tab;
+  for (HWND h : g_generalCtrls) ShowWindow(h, tab == 0 ? SW_SHOW : SW_HIDE);
+  for (HWND h : g_tvCtrls)      ShowWindow(h, tab == 1 ? SW_SHOW : SW_HIDE);
+  for (HWND h : g_tgCtrls)      ShowWindow(h, tab == 2 ? SW_SHOW : SW_HIDE);
+  if (hBtnTabGeneral) InvalidateRect(hBtnTabGeneral, NULL, TRUE);
+  if (hBtnTabTv)      InvalidateRect(hBtnTabTv,      NULL, TRUE);
+  if (hBtnTabTg)      InvalidateRect(hBtnTabTg,      NULL, TRUE);
+}
+
 LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
   switch (msg) {
   case WM_CREATE: {
@@ -202,7 +244,8 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     SwitchOptionsTab(0);
     return 0;
   }
-  }  case WM_COMMAND: {
+  }
+  case WM_COMMAND: {
     int id = LOWORD(wParam);
     int code = HIWORD(wParam);
     if (id == ID_OPT_FONT) {
@@ -348,8 +391,11 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     }
     return 0;
   }
-  case WM_DRAWITEM: {
+    case WM_DRAWITEM: {
     LPDRAWITEMSTRUCT dis = (LPDRAWITEMSTRUCT)lParam;
+    if (dis->CtlID == ID_TAB_GENERAL) { PaintTabButton(dis, g_currentTab == 0); return TRUE; }
+    if (dis->CtlID == ID_TAB_TV)      { PaintTabButton(dis, g_currentTab == 1); return TRUE; }
+    if (dis->CtlID == ID_TAB_TG)      { PaintTabButton(dis, g_currentTab == 2); return TRUE; }
     if (dis->CtlID == ID_OPT_TVCASTTEST || dis->CtlID == ID_OPT_TVCASTSTOP) {
       COLORREF bg = RGB(58, 66, 78);
       if (dis->CtlID == ID_OPT_TVCASTTEST) bg = g_tvTestActive ? RGB(34, 165, 72) : RGB(58, 66, 78);

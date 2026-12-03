@@ -305,9 +305,9 @@ void CheckGitHubUpdatesAsync(HWND parentWnd, bool silentIfUpToDate) {
           }
           {
             std::ofstream b(batPath);
-            b << "@echo off\r\n"
+            b << "@echo off\r\n" << "cd /d \"%~dp0\"\r\n"
               << "chcp 65001 > nul\r\n"
-              << "timeout /t 2 /nobreak > nul\r\n"
+              << "timeout /t 5 /nobreak > nul\r\n"
               << ":retry\r\n"
               << "move /y \"" << ToU8Upd(curExe) << "\" \"" << ToU8Upd(oldExe) << "\" > nul 2>&1\r\n"
               << "if exist \"" << ToU8Upd(curExe) << "\" (\r\n"
@@ -315,7 +315,7 @@ void CheckGitHubUpdatesAsync(HWND parentWnd, bool silentIfUpToDate) {
               << "    goto retry\r\n"
               << ")\r\n"
               << "move /y \"" << ToU8Upd(newExe) << "\" \"" << ToU8Upd(curExe) << "\" > nul\r\n"
-              << "start \"\" \"" << ToU8Upd(curExe) << "\"\r\n"
+              << "start \"\" /b \"" << ToU8Upd(curExe) << "\" > nul 2>&1\r\n"
               << "timeout /t 3 /nobreak > nul\r\n"
               << "del /f /q \"" << ToU8Upd(oldExe) << "\" > nul 2>&1\r\n"
               << "del \"%~f0\"\r\n";

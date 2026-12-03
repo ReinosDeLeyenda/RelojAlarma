@@ -281,7 +281,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
         BootLog("WM_CREATE: bandeja, luego cargando alarmas");
         AddTrayIcon(hwnd);
         LoadConfigAndAlarms();
-        BootLog("WM_CREATE: alarmas cargadas"); CheckAdbAuthAsync(); SetTimer(hwnd, 909, 300000, NULL);
+        BootLog("WM_CREATE: alarmas cargadas"); CheckAdbAuthAsync(); SetTimer(hwnd, 909, 30000, NULL);
 
         hBtnManage = CreateWindowW(L"BUTTON", L"Alarmas...",
             WS_VISIBLE | WS_CHILD, 20, 360, 120, 28, hwnd, (HMENU)ID_BTN_MANAGE, NULL, NULL);
@@ -706,7 +706,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                 DrawBox(memDC, rWarn, blink ? RGB(200, 30, 30) : RGB(120, 15, 15), RGB(255, 220, 80));
                 DrawCenteredText(memDC, rWarn, adbWarn == 1
                     ? L"ADB SIN AUTORIZAR: acepta la ventana en la TV (Permitir siempre)"
-                    : L"ADB NO RESPONDE: activa la depuraci\u00F3n ADB en la TV", 14, RGB(255, 255, 255), false);
+                    : L"TV APAGADA O SIN ADB: enci\u00E9ndela con WOL o activa la depuraci\u00F3n ADB", 14, RGB(255, 255, 255), false);
             }
         }
         BitBlt(hdc, 0, 0, W, H, memDC, 0, 0, SRCCOPY);

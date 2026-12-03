@@ -274,6 +274,7 @@ static std::string RunAdb(const std::wstring& adb, const std::wstring& args, DWO
 }
 static std::atomic<int> g_adbWarn{0};   // 0 = ok, 1 = sin autorizar, 2 = ADB no responde
 int GetAdbWarnState() { return g_adbWarn.load(); }
+void ResetAdbWarnState() { g_adbWarn = 0; }
 static void UpdateAdbState(const std::wstring& adb, const std::wstring& wIp, const std::string& cRes) {
   std::string devs = RunAdb(adb, L"devices", 4000);
   std::string key = ToU8(wIp) + ":5555";
@@ -289,7 +290,7 @@ static void UpdateAdbState(const std::wstring& adb, const std::wstring& wIp, con
     st = 2;
   }
   if (st >= 0) {
-    if (st != g_adbWarn.load()) CastLog(st == 1 ? "[ADB] AVISO: TV sin autorizar" : (st == 2 ? "[ADB] AVISO: ADB no responde en la TV" : "[ADB] TV autorizada"));
+    if (st != g_adbWarn.load()) CastLog(st == 1 ? "[ADB] AVISO: TV sin autorizar" : (st == 2 ? "[ADB] AVISO: TV apagada o ADB inaccesible" : "[ADB] TV autorizada"));
     g_adbWarn = st;
   }
 }

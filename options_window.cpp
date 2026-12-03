@@ -296,7 +296,18 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     } else if (id == ID_OPT_TVTEST) {
       std::vector<wchar_t> b(128, 0); GetWindowTextW(hEditTvName, b.data(), 127); optTvName = b.data();
       SendWakeOnLanAll();
-      MessageBoxW(hwnd, L"Paquetes Wake-on-LAN enviados.", L"Probar WOL", MB_OK | MB_ICONINFORMATION);
+      ResetAdbWarnState();
+      if (hMainParent) InvalidateRect(hMainParent, NULL, FALSE);
+      if (hLblTvState) SetWindowTextW(hLblTvState, L"Encendiendo...");
+      std::wstring wolIp = optTvName;
+      std::thread([hwnd, wolIp]() {
+        for (int i = 0; i < 15; ++i) {
+          Sleep(2000);
+          if (TvIsOnByAdb(wolIp)) { PostMessageW(hwnd, WM_TV_STATE_DONE, 1, 0); return; }
+        }
+        PostMessageW(hwnd, WM_TV_STATE_DONE, 0, 0);
+      }).detach();
+      MessageBoxW(hwnd, L"Paquetes Wake-on-LAN enviados. Comprobando estado...", L"Probar WOL", MB_OK | MB_ICONINFORMATION);
     } else if (id == ID_OPT_TVSCAN) {
       SetWindowTextW(hwnd, L"Opciones del Reloj (Buscando SmartTVs...)");
       std::thread([hwnd]() { auto list = DiscoverSmartTvs(2200); auto* hl = new std::vector<SmartTvDevice>(std::move(list)); if (IsWindow(hwnd)) PostMessageW(hwnd, WM_TV_SCAN_DONE, 0, (LPARAM)hl); else delete hl; }).detach();
@@ -416,6 +427,7 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
       SetWindowTextW(hLblTvState, on ? L"ENCENDIDA" : L"STANDBY / APAGADA");
       InvalidateRect(hLblTvState, NULL, TRUE);
     }
+    if (wParam == 1) { ResetAdbWarnState(); if (hMainParent) InvalidateRect(hMainParent, NULL, FALSE); }
     return 0;
   }
   case WM_DRAWITEM: {

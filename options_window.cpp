@@ -5,6 +5,7 @@
 #include "config_json.h"
 #include "tv_cast.h"
 #include "dlna_cast.h"
+#include "telegram_notify.h"
 #include <commdlg.h>
 #include <cstdio>
 #pragma comment(lib, "comdlg32.lib")
@@ -38,6 +39,11 @@
 #define ID_OPT_TVVOLDN    827
 #define ID_OPT_TVCHUP     828
 #define ID_OPT_TVCHDN     829
+#define ID_OPT_TG_EN       840
+#define ID_OPT_TG_TOKEN    841
+#define ID_OPT_TG_CHATID   842
+#define ID_OPT_TG_TEST     843
+#define ID_OPT_TG_MAPS     844
 #define WM_TV_STATE_DONE  (WM_APP + 10)
 
 #define WM_TV_SCAN_DONE  (WM_USER + 77)
@@ -61,6 +67,7 @@ static HWND hBtnCastTest = NULL, hBtnCastStop = NULL;
 static HWND hLblTvState = NULL;
 static HWND hBtnVolUp = NULL, hBtnVolDown = NULL;
 static HWND hBtnChUp = NULL, hBtnChDown = NULL;
+static HWND hChkTgEn = NULL, hChkTgMaps = NULL, hEditTgToken = NULL, hEditTgChat = NULL;
 static bool g_tvTestActive = false;
 static std::vector<SmartTvDevice> lastScannedTvs;
 bool IsAutoStartEnabled() {
@@ -114,6 +121,20 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     SendMessageW(hChkTvMaps, BM_SETCHECK, optTvCastMaps ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(hChkSrvMode, BM_SETCHECK, optServerMode ? BST_CHECKED : BST_UNCHECKED, 0);
 
+    // --- Telegram ---
+    hChkTgEn = mk(L"BUTTON", L"Enviar avisos de alarma por Telegram", BS_AUTOCHECKBOX,
+                  20, 340, 280, 22, ID_OPT_TG_EN);
+    mk(L"STATIC", L"Bot Token:", 0, 20, 368, 90, 20, 0);
+    hEditTgToken = mk(L"EDIT", optTelegramBotToken.c_str(), WS_BORDER|ES_AUTOHSCROLL,
+                      115, 366, 185, 24, ID_OPT_TG_TOKEN);
+    mk(L"STATIC", L"Chat ID:", 0, 20, 396, 90, 20, 0);
+    hEditTgChat = mk(L"EDIT", optTelegramChatId.c_str(), WS_BORDER|ES_AUTOHSCROLL,
+                     115, 394, 185, 24, ID_OPT_TG_CHATID);
+    hChkTgMaps = mk(L"BUTTON", L"A\u00F1adir enlace al mapa", BS_AUTOCHECKBOX,
+                    20, 422, 280, 22, ID_OPT_TG_MAPS);
+    SendMessageW(hChkTgEn,   BM_SETCHECK, optTelegramEnabled  ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(hChkTgMaps, BM_SETCHECK, optTelegramSendMaps ? BST_CHECKED : BST_UNCHECKED, 0);
+    mk(L"BUTTON", L"Probar conexi\u00F3n Telegram", 0, 20, 448, 280, 28, ID_OPT_TG_TEST);
     mk(L"BUTTON", L"Exportar JSON...", 0, 20, 260, 280, 28, ID_OPT_EXPORT);
     mk(L"BUTTON", L"Importar JSON...", 0, 20, 296, 280, 28, ID_OPT_IMPORT);
 
@@ -204,6 +225,25 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     } else if (id == ID_OPT_TVSCAN) {
       SetWindowTextW(hwnd, L"Opciones del Reloj (Buscando SmartTVs...)");
       std::thread([hwnd]() { auto list = DiscoverSmartTvs(2200); auto* hl = new std::vector<SmartTvDevice>(std::move(list)); if (IsWindow(hwnd)) PostMessageW(hwnd, WM_TV_SCAN_DONE, 0, (LPARAM)hl); else delete hl; }).detach();
+    } else if (id == ID_OPT_TG_TEST) {
+      std::vector<wchar_t> tk(256,0), ch(128,0);
+      GetWindowTextW(hEditTgToken, tk.data(), 255);
+      GetWindowTextW(hEditTgChat,  ch.data(), 127);
+      if (tk[0] == 0 || ch[0] == 0) {
+        MessageBoxW(hwnd, L"Rellena Bot Token y Chat ID primero.",
+                    L"Telegram", MB_OK | MB_ICONWARNING);
+        return 0;
+      }
+      std::wstring prevTok = optTelegramBotToken, prevCh = optTelegramChatId;
+      bool prevEn = optTelegramEnabled;
+      optTelegramBotToken = tk.data(); optTelegramChatId = ch.data();
+      optTelegramEnabled  = true;
+      bool ok = TelegramTestConnection();
+      optTelegramBotToken = prevTok; optTelegramChatId = prevCh; optTelegramEnabled = prevEn;
+      MessageBoxW(hwnd,
+        ok ? L"\u2705 Mensaje de prueba enviado. Revisa tu Telegram."
+           : L"\u274C No se pudo enviar. Revisa token, chat_id y conexi\u00F3n.",
+        L"Probar Telegram", MB_OK | (ok ? MB_ICONINFORMATION : MB_ICONERROR));
     } else if (id == ID_OPT_EXPORT) {
       std::vector<wchar_t> fn(MAX_PATH, 0); wcscpy_s(fn.data(), MAX_PATH, L"configuracion_backup.json");
       OPENFILENAMEW ofn = { sizeof(ofn) }; ofn.hwndOwner = hwnd; ofn.lpstrFilter = L"JSON (*.json)\0*.json\0"; ofn.lpstrFile = fn.data(); ofn.nMaxFile = MAX_PATH; ofn.Flags = OFN_OVERWRITEPROMPT; ofn.lpstrDefExt = L"json";
@@ -265,6 +305,15 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
       std::vector<wchar_t> bn(128, 0), bp(32, 0); GetWindowTextW(hEditTvName, bn.data(), 127); GetWindowTextW(hEditTvPin, bp.data(), 31);
       optTvName = bn.data(); optTvPin = bp.data();
       optTvMethod = (int)SendMessageW(hComboTvMethod, CB_GETCURSEL, 0, 0); if (optTvMethod < 0) optTvMethod = 0;
+      optTelegramEnabled  = (SendMessageW(hChkTgEn,   BM_GETCHECK, 0, 0) == BST_CHECKED);
+      optTelegramSendMaps = (SendMessageW(hChkTgMaps, BM_GETCHECK, 0, 0) == BST_CHECKED);
+      {
+        std::vector<wchar_t> tt(256,0), cc(128,0);
+        GetWindowTextW(hEditTgToken, tt.data(), 255);
+        GetWindowTextW(hEditTgChat,  cc.data(), 127);
+        optTelegramBotToken = tt.data();
+        optTelegramChatId   = cc.data();
+      }
       std::vector<wchar_t> ur(128, 0); GetWindowTextW(hEditUpdRepo, ur.data(), 127); optGithubRepo = ur.data(); SaveAllToJsonFile(); DestroyWindow(hwnd);
     }
     return 0;
@@ -316,7 +365,7 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     break;
   }
   case WM_CLOSE: DestroyWindow(hwnd); return 0;
-  case WM_DESTROY: hOptionsWnd = NULL; hChkStartup = hChkMin = hChkTray = hLblFont = hChkTvEn = hChkTvMaps = hChkSrvMode = hEditTvName = hEditTvPin = hComboTvMethod = hEditTvMac = hListTvMacs = hEditUpdRepo = hBtnCastTest = hBtnCastStop = hLblTvState = hBtnVolUp = hBtnVolDown = hBtnChUp = hBtnChDown = hChkDebug = NULL; g_tvTestActive = false; return 0;
+  case WM_DESTROY: hOptionsWnd = NULL; hChkStartup = hChkMin = hChkTray = hLblFont = hChkTvEn = hChkTvMaps = hChkSrvMode = hEditTvName = hEditTvPin = hComboTvMethod = hEditTvMac = hListTvMacs = hEditUpdRepo = hBtnCastTest = hBtnCastStop = hLblTvState = hBtnVolUp = hBtnVolDown = hBtnChUp = hBtnChDown = hChkDebug = hChkTgEn = hChkTgMaps = hEditTgToken = hEditTgChat = NULL; g_tvTestActive = false; return 0;
   }
   return DefWindowProcW(hwnd, msg, wParam, lParam);
 }
@@ -327,5 +376,5 @@ void RegisterOptionsClass(HINSTANCE hInst) {
 void OpenOptionsWindow(HWND parent) {
   hMainParent = parent; if (hOptionsWnd && IsWindow(hOptionsWnd)) { SetForegroundWindow(hOptionsWnd); return; }
   RegisterOptionsClass(GetModuleHandleW(NULL));
-  hOptionsWnd = CreateWindowExW(WS_EX_DLGMODALFRAME, L"OptionsClockClass", L"Opciones del Reloj", WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, 680, 480, parent, NULL, GetModuleHandleW(NULL), NULL);
+  hOptionsWnd = CreateWindowExW(WS_EX_DLGMODALFRAME, L"OptionsClockClass", L"Opciones del Reloj", WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, 680, 580, parent, NULL, GetModuleHandleW(NULL), NULL);
 }

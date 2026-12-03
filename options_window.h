@@ -1,5 +1,6 @@
 ﻿#pragma once
 #include <windows.h>
+#include <string>
 
 extern bool optStartMinimized;
 extern bool optDebugLogs;
@@ -13,6 +14,10 @@ extern int optDebugLevel;
 extern bool optMinimizeToTray;
 
 void LoadOptionsFromFile();
+extern bool         optTelegramEnabled;
+extern std::wstring optTelegramBotToken;
+extern std::wstring optTelegramChatId;
+extern bool         optTelegramSendMaps;
 bool IsAutoStartEnabled();
 void SetAutoStartEnabled(bool enable);
 void RegisterOptionsClass(HINSTANCE hInstance);

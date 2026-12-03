@@ -5,6 +5,7 @@
 #include "options_window.h"
 #include "audio_ui.h"
 #include "pharmacy_finder.h"
+#include "telegram_notify.h"
 #include <fstream>
 #include <sstream>
 #include <vector>
@@ -85,6 +86,10 @@ void SaveAllToJsonFile(const std::wstring& customPath) {
     f << "    \"turnOffTvAfterAlarm\": " << (optTurnOffTvAfterAlarm ? "true" : "false") << ",\n";
     f << "    \"minimizeToTray\": " << (optMinimizeToTray ? "true" : "false") << ",\n";
     f << "    \"fontName\": " << JsonEscape(currentFontName) << ",\n";
+    f << "    \"telegramEnabled\": "  << (optTelegramEnabled  ? "true" : "false") << ",\n";
+    f << "    \"telegramSendMaps\": " << (optTelegramSendMaps ? "true" : "false") << ",\n";
+    f << "    \"telegramBotToken\": " << JsonEscape(optTelegramBotToken) << ",\n";
+    f << "    \"telegramChatId\": "   << JsonEscape(optTelegramChatId)   << ",\n";
     f << "    \"tvEnabled\": " << (optTvEnabled ? "true" : "false") << ",\n"; f << "    \"tvCastMaps\": " << (optTvCastMaps ? "true" : "false") << ",\n"; f << "    \"serverMode\": " << (optServerMode ? "true" : "false") << ",\n"; f << "    \"tvMethod\": " << optTvMethod << ",\n";
     f << "    \"tvName\": " << JsonEscape(optTvName) << ",\n"; f << "    \"tvPin\": " << JsonEscape(optTvPin) << ",\n"; f << "    \"tvPin\": " << JsonEscape(optTvPin) << ",\n";
     if (cofList.empty()) LoadCofList();
@@ -319,6 +324,10 @@ bool LoadAllFromJsonFile(const std::wstring& customPath) {
                     }
                     else if (ok == L"minimizeToTray") optMinimizeToTray = ParseJsonBool(s, i, true);
                     else if (ok == L"fontName") currentFontName = ParseJsonString(s, i);
+                    else if (ok == L"telegramEnabled")  optTelegramEnabled  = ParseJsonBool(s, i, false);
+                    else if (ok == L"telegramSendMaps") optTelegramSendMaps = ParseJsonBool(s, i, true);
+                    else if (ok == L"telegramBotToken") optTelegramBotToken = ParseJsonString(s, i);
+                    else if (ok == L"telegramChatId")   optTelegramChatId   = ParseJsonString(s, i);
                     else if (ok == L"tvEnabled") optTvEnabled = ParseJsonBool(s, i, false); else if (ok == L"tvCastMaps") optTvCastMaps = ParseJsonBool(s, i, true); else if (ok == L"serverMode") optServerMode = ParseJsonBool(s, i, false);
                     else if (ok == L"tvName") optTvName = ParseJsonString(s, i); else if (ok == L"tvPin") optTvPin = ParseJsonString(s, i); else if (ok == L"tvMethod") optTvMethod = ParseJsonInt(s, i, 0);
       if (ok == L"githubRepo") optGithubRepo = ParseJsonString(s, i);

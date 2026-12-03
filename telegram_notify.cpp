@@ -9,6 +9,12 @@
 
 #pragma comment(lib, "winhttp.lib")
 
+// Wrapper local: UrlEncodeBody(s) = UrlEncode(Utf8ToWide(s), true) convertido a UTF-8
+// (equivalente a application/x-www-form-urlencoded)
+static std::string UrlEncodeBody(const std::string& s) {
+    return WideToUtf8(UrlEncode(Utf8ToWide(s), true));
+}
+
 // Log de depuracion de Telegram -> startup.log (solo si optDebugLogs)
 extern bool optDebugLogs;
 static void TgLog(const std::string& msg) {

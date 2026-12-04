@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 #include <windows.h>
 #include <string>
 #include <vector>
@@ -24,3 +24,4 @@ bool TelegramNotifyAlarmWithMeds(const std::wstring& alarmText,
                                  const std::vector<std::pair<std::wstring, std::vector<std::wstring>>>& groups);
 // Envia una foto con pie de foto (multipart/form-data)
 bool TelegramSendPhoto(const std::wstring& photoPath, const std::wstring& caption);
+bool TelegramSendMediaGroup(const std::vector<std::wstring>& photoPaths, const std::wstring& caption);

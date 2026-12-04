@@ -1,4 +1,4 @@
-
+﻿
 #include "telegram_notify.h"
 #include "strutil.h"
 #include "applog.h"
@@ -305,6 +305,95 @@ bool TelegramSendPhoto(const std::wstring& photoPath, const std::wstring& captio
                 }
                 ok = TelegramResponseOk(resp);
                 if (!ok) AppLog(L"TG", "FALLO sendPhoto resp: " + resp);
+            }
+            WinHttpCloseHandle(hR);
+        }
+        WinHttpCloseHandle(hC);
+    }
+    WinHttpCloseHandle(hS);
+    return ok;
+}
+
+bool TelegramSendMediaGroup(const std::vector<std::wstring>& photoPaths, const std::wstring& caption) {
+    if (!optTelegramEnabled || optTelegramBotToken.empty() || optTelegramChatId.empty()) return false;
+    if (photoPaths.empty()) return false;
+    if (photoPaths.size() == 1) return TelegramSendPhoto(photoPaths[0], caption);
+
+    std::string boundary = "----RelojAlarmaAlbum" + std::to_string(GetTickCount64());
+    std::string body;
+    std::string mediaJson = "[";
+    int attachedCount = 0;
+
+    for (size_t i = 0; i < photoPaths.size() && attachedCount < 10; ++i) {
+        std::wstring absPath = ResolvePhotoPath(photoPaths[i]);
+        HANDLE hf = CreateFileW(absPath.c_str(), GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+        if (hf == INVALID_HANDLE_VALUE) continue;
+        LARGE_INTEGER sz; GetFileSizeEx(hf, &sz);
+        if (sz.QuadPart <= 0 || sz.QuadPart > 10 * 1024 * 1024) { CloseHandle(hf); continue; }
+        std::vector<char> fileData((size_t)sz.QuadPart);
+        DWORD read = 0;
+        if (!ReadFile(hf, fileData.data(), (DWORD)fileData.size(), &read, NULL) || read != fileData.size()) { CloseHandle(hf); continue; }
+        CloseHandle(hf);
+
+        std::string fieldName = "photo" + std::to_string(attachedCount);
+        if (attachedCount > 0) mediaJson += ",";
+        mediaJson += "{\"type\":\"photo\",\"media\":\"attach://" + fieldName + "\"";
+        if (attachedCount == 0 && !caption.empty()) {
+            std::string capUtf8 = WideToUtf8(caption);
+            std::string escCap;
+            for (char c : capUtf8) {
+                if (c == '"') escCap += "\\\"";
+                else if (c == '\\') escCap += "\\\\";
+                else if (c == '\n') escCap += "\\n";
+                else if (c != '\r') escCap += c;
+            }
+            mediaJson += ",\"caption\":\"" + escCap + "\",\"parse_mode\":\"HTML\"";
+        }
+        mediaJson += "}";
+
+        body += "--" + boundary + "\r\n";
+        body += "Content-Disposition: form-data; name=\"" + fieldName + "\"; filename=\"" + fieldName + ".jpg\"\r\n";
+        body += "Content-Type: image/jpeg\r\n\r\n";
+        body.append(fileData.data(), fileData.size());
+        body += "\r\n";
+        attachedCount++;
+    }
+    mediaJson += "]";
+
+    if (attachedCount == 0) return false;
+    if (attachedCount == 1) return TelegramSendPhoto(photoPaths[0], caption);
+
+    std::string headerFields;
+    headerFields += "--" + boundary + "\r\n";
+    headerFields += "Content-Disposition: form-data; name=\"chat_id\"\r\n\r\n";
+    headerFields += WideToUtf8(optTelegramChatId) + "\r\n";
+    headerFields += "--" + boundary + "\r\n";
+    headerFields += "Content-Disposition: form-data; name=\"media\"\r\n\r\n";
+    headerFields += mediaJson + "\r\n";
+
+    std::string fullBody = headerFields + body + "--" + boundary + "--\r\n";
+
+    std::wstring fullPath = L"/bot" + optTelegramBotToken + L"/sendMediaGroup";
+    AppLog(L"TG", "POST sendMediaGroup (" + std::to_string(attachedCount) + " fotos) caption=" + WideToUtf8(caption));
+    HINTERNET hS = WinHttpOpen(L"RelojAlarma/1.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    if (!hS) return false;
+    WinHttpSetTimeouts(hS, 5000, 5000, 20000, 20000);
+    HINTERNET hC = WinHttpConnect(hS, L"api.telegram.org", INTERNET_DEFAULT_HTTPS_PORT, 0);
+    bool ok = false;
+    if (hC) {
+        HINTERNET hR = WinHttpOpenRequest(hC, L"POST", fullPath.c_str(), nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE);
+        if (hR) {
+            std::wstring hdr = L"Content-Type: multipart/form-data; boundary=" + Utf8ToWide(boundary) + L"\r\n";
+            if (WinHttpSendRequest(hR, hdr.c_str(), (DWORD)-1, (LPVOID)fullBody.data(), (DWORD)fullBody.size(), (DWORD)fullBody.size(), 0) &&
+                WinHttpReceiveResponse(hR, nullptr)) {
+                std::string resp;
+                DWORD avail = 0;
+                while (WinHttpQueryDataAvailable(hR, &avail) && avail > 0) {
+                    std::vector<char> buf(avail + 1, 0); DWORD rd = 0;
+                    if (WinHttpReadData(hR, buf.data(), avail, &rd) && rd > 0) resp.append(buf.data(), rd);
+                }
+                ok = TelegramResponseOk(resp);
+                if (!ok) AppLog(L"TG", "FALLO sendMediaGroup resp: " + resp);
             }
             WinHttpCloseHandle(hR);
         }
